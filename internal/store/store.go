@@ -128,6 +128,10 @@ func dsn(path string, readOnly bool) string {
 		q.Set("mode", "ro")
 		q.Add("_pragma", "query_only(1)")
 	} else {
+		// Write transactions take the write lock when they begin (BEGIN IMMEDIATE). `sully watch` and a
+		// command such as `sully sync` then take turns, waiting up to busy_timeout; with the default,
+		// a transaction that reads first and writes later fails at once with "database is locked".
+		q.Set("_txlock", "immediate")
 		q.Add("_pragma", "journal_mode(WAL)")
 		q.Add("_pragma", "synchronous(NORMAL)")
 		// Overwrite deleted rows with zeros, so `sully forget` leaves no readable trace in the file.
