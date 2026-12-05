@@ -63,8 +63,10 @@ type Filer struct {
 
 // Options narrows a Plan or a Run.
 type Options struct {
-	// Backfill files the mail that was already there before sully. It ignores the delay, a rule's own
-	// delay included, so everything is due at once. Keep rules and file.keep_unread still hold.
+	// Backfill files the mail that was already there before sully (see Filer.Since), along with
+	// everything else that is due. In a backfill the delay counts from the moment a message arrived,
+	// not from when sully first saw it: old mail is due at once, while a rule such as "starred mail
+	// waits 7 days" still protects mail that arrived this week. Keep rules and file.keep_unread hold.
 	Backfill bool
 	// Refile includes mail the person moved back with `sully unfile`. Without it such mail stays where
 	// they put it, in normal runs and in backfills, and is counted under Plan.MovedBack.

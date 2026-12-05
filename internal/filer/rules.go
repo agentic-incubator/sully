@@ -186,16 +186,14 @@ func (f *Filer) judge(c store.Candidate, now time.Time, o Options) decision {
 	return d
 }
 
-// due reports whether the delay has passed. The delay counts from the moment sully first saw the
-// message, so mail that arrived while sully was off still gets its moment in the Inbox. A backfill is
-// about the mail that was there before sully: it ignores the delay, every rule's own delay included.
-// Keep rules and file.keep_unread still hold in a backfill.
+// due reports whether the delay has passed. Normally the delay counts from the moment sully first saw
+// the message, so mail that arrived while sully was off still gets its moment in the Inbox. A backfill
+// is about mail sully saw for the first time all at once, long after it came: there the delay counts
+// from the moment the message arrived. Old mail is then due at once, and a rule's own delay ("starred
+// mail waits 7 days") still protects what arrived lately.
 func (f *Filer) due(c store.Candidate, delay time.Duration, now time.Time, backfill bool) bool {
-	if backfill {
-		return true
-	}
 	from := c.FirstSeenAt
-	if from.IsZero() {
+	if backfill || from.IsZero() {
 		from = c.Received
 	}
 	return !from.Add(delay).After(now)
