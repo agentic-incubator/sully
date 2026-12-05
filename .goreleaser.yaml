@@ -1,0 +1,65 @@
+version: 2
+project_name: sully
+
+builds:
+  - main: ./cmd/sully
+    binary: sully
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{.Version}}"]
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+
+# release-please writes the release notes and CHANGELOG.md; GoReleaser only adds the files.
+changelog:
+  disable: true
+
+release:
+  # Named here so the config does not depend on what the git remote happens to be called.
+  github:
+    owner: agentic-incubator
+    name: sully
+  mode: keep-existing
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md]
+
+checksum:
+  name_template: checksums.txt
+
+# Homebrew: a cask in agentic-incubator/homebrew-tap (`brew install agentic-incubator/tap/sully`).
+# GoReleaser's older `brews:` (formulas) is deprecated and fails `goreleaser check`.
+homebrew_casks:
+  - name: sully
+    binaries: [sully]
+    # The cask is always written to dist/homebrew/Casks/sully.rb. It is pushed to the tap only when both
+    # of these hold, and skipped otherwise:
+    #   1. HOMEBREW_TAP_TOKEN is set (a token that may write to the tap; the release workflow passes the
+    #      secret through, and an unset secret arrives as an empty string);
+    #   2. SULLY_REPO_PRIVATE is exactly "false" (the release workflow sets it from the repository). While
+    #      the repository is private its release files cannot be downloaded without signing in, so a cask
+    #      in the public tap would only give people a failed install.
+    # "auto" still skips pre-releases such as v1.0.0-rc1.
+    skip_upload: '{{ if and (envOrDefault "HOMEBREW_TAP_TOKEN" "") (eq (envOrDefault "SULLY_REPO_PRIVATE" "true") "false") }}auto{{ else }}true{{ end }}'
+    repository:
+      owner: agentic-incubator
+      name: homebrew-tap
+      token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
+    homepage: https://github.com/agentic-incubator/sully
+    description: "Reads, briefs and files your mail through Apple Mail or Thunderbird; never sends"
+    caveats: |
+      Next: ask your agent to "set up sully". If it does not know how yet, run
+        sully skills install --agent all
+      and ask again. In Claude Code you can add the plugin instead:
+        /plugin marketplace add agentic-incubator/sully
+        /plugin install sully@sully
+    # The binaries are not signed by Apple yet, so macOS would refuse to start a downloaded one.
+    # Homebrew removes the "downloaded from the internet" mark after it has checked the file's checksum.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/sully"]
+          end
