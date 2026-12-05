@@ -8,6 +8,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -20,8 +22,13 @@ const DefaultPageSize = 500
 
 // Options says what Run reads.
 type Options struct {
-	Full     bool             // ignore saved cursors and read everything again
-	Accounts []string         // account emails to sync; empty = every enabled account
+	Full     bool     // ignore saved cursors and read everything again
+	Accounts []string // account emails to sync; empty = every enabled account
+	// Refresh names folder roles, typically bridge.RoleInbox and bridge.RoleSent. After reading what is
+	// new, Run lists each folder with one of these roles again from the start. That is how it learns
+	// what a cursor never tells it: that a message was read, starred or answered, and that a message
+	// left the folder by the person's own hand. The account's saved cursor is not touched.
+	Refresh  []string
 	PageSize int              // 0 = 500
 	Progress func(Progress)   // optional
 	Now      func() time.Time // optional, for tests
@@ -36,8 +43,15 @@ type Progress struct {
 }
 
 // Result adds up a run: accounts synced without error, folders recorded for them, messages read from
-// the client, and how many of those were new to the index.
-type Result struct{ Accounts, Folders, Seen, New int }
+// the client as new or changed, and how many of those were new to the index.
+//
+// Refreshed counts the messages listed again in the folders named by Options.Refresh; mail the index
+// already had is counted there only, never as Seen or New. Left counts the messages that were no
+// longer in a refreshed folder and were put aside (store.MarkLeftFolder).
+type Result struct {
+	Accounts, Folders, Seen, New int
+	Refreshed, Left              int
+}
 
 // Discover lists the client's accounts and records them (new ones enabled only if provider is gmail or
 // outlook), with their folders. Folders are listed only for accounts that are turned on: an account the
@@ -152,18 +166,18 @@ func choose(ctx context.Context, src bridge.Source, db store.Writer, names []str
 	return out, nil
 }
 
-// recordFolders lists the account's folders in the client, records them, and returns their paths by ref.
-func recordFolders(ctx context.Context, src bridge.Source, db store.Writer, a store.Account) (map[string]string, error) {
+// recordFolders lists the account's folders in the client, records them, and returns them by ref.
+func recordFolders(ctx context.Context, src bridge.Source, db store.Writer, a store.Account) (map[string]bridge.Folder, error) {
 	folders, err := src.Folders(ctx, a.ClientRef)
 	if err != nil {
 		return nil, fmt.Errorf("list the folders of %s: %w", a.Email, err)
 	}
-	known := make(map[string]string, len(folders))
+	known := make(map[string]bridge.Folder, len(folders))
 	for _, f := range folders {
 		if _, err := db.UpsertFolder(ctx, a.ID, f); err != nil {
 			return nil, fmt.Errorf("record folder %q of %s: %w", f.Path, a.Email, err)
 		}
-		known[f.Ref] = f.Path
+		known[f.Ref] = f
 	}
 	return known, nil
 }
@@ -174,6 +188,15 @@ func syncAccount(ctx context.Context, src bridge.Source, db store.Writer, a stor
 		return err
 	}
 	defer func() { res.Folders += len(known) }()
+	if known, err = readNew(ctx, src, db, a, known, opts, res); err != nil {
+		return err
+	}
+	return refresh(ctx, src, db, a, known, opts, res)
+}
+
+// readNew reads the account from its saved cursor, page by page, and saves the cursor after each page.
+// It returns the folders it knows of at the end, which may be more than it was given.
+func readNew(ctx context.Context, src bridge.Source, db store.Writer, a store.Account, known map[string]bridge.Folder, opts Options, res *Result) (map[string]bridge.Folder, error) {
 	cursor := a.SyncCursor
 	if opts.Full {
 		cursor = ""
@@ -182,11 +205,11 @@ func syncAccount(ctx context.Context, src bridge.Source, db store.Writer, a stor
 	seen, fresh := 0, 0
 	for {
 		if err := ctx.Err(); err != nil {
-			return err
+			return known, err
 		}
 		page, err := src.Messages(ctx, bridge.ListQuery{AccountRef: a.ClientRef, Cursor: cursor, Limit: opts.PageSize})
 		if err != nil {
-			return fmt.Errorf("read messages from the mail client: %w", err)
+			return known, fmt.Errorf("read messages from the mail client: %w", err)
 		}
 		folder := ""
 		for _, m := range page.Messages {
@@ -194,21 +217,17 @@ func syncAccount(ctx context.Context, src bridge.Source, db store.Writer, a stor
 				// A folder made since the list was read: read the list once more.
 				asked[m.FolderRef] = true
 				if known, err = recordFolders(ctx, src, db, a); err != nil {
-					return err
+					return known, err
 				}
 			}
-			path, ok := known[m.FolderRef]
+			in, ok := known[m.FolderRef]
 			if !ok {
 				// The cursor is not saved, so the next run starts again from this page.
-				return fmt.Errorf("the mail client reported a message in a folder it does not list (%q); check the account with `sully doctor`, then run `sully sync` again", m.FolderRef)
+				return known, fmt.Errorf("the mail client reported a message in a folder it does not list (%q); check the account with `sully doctor`, then run `sully sync` again", m.FolderRef)
 			}
-			link := ""
-			if m.MessageID != "" {
-				link = src.ClientLink(m.MessageID)
-			}
-			_, created, err := db.UpsertMessage(ctx, a.ID, m, link, opts.Now())
+			created, err := record(ctx, src, db, a, m, opts)
 			if err != nil {
-				return fmt.Errorf("record a message: %w", err)
+				return known, err
 			}
 			seen++
 			res.Seen++
@@ -216,22 +235,106 @@ func syncAccount(ctx context.Context, src bridge.Source, db store.Writer, a stor
 				fresh++
 				res.New++
 			}
-			folder = path
+			folder = in.Path
 		}
 		if page.Next != cursor {
 			if err := db.SetSyncCursor(ctx, a.ID, page.Next); err != nil {
-				return fmt.Errorf("save how far sync got: %w", err)
+				return known, fmt.Errorf("save how far sync got: %w", err)
 			}
 		}
 		if opts.Progress != nil {
 			opts.Progress(Progress{Account: a.Email, Folder: folder, Seen: seen, New: fresh})
 		}
 		if page.Done {
-			return nil
+			return known, nil
 		}
 		if page.Next == cursor {
-			return errors.New("the mail client says more mail is waiting but did not move forward; run `sully sync` again, and `sully doctor` if it keeps happening")
+			return known, errStuck
 		}
 		cursor = page.Next
 	}
+}
+
+// errStuck is returned when the client claims there is more to read but hands back the same cursor.
+var errStuck = errors.New("the mail client says more mail is waiting but did not move forward; run `sully sync` again, and `sully doctor` if it keeps happening")
+
+// record writes one message's metadata into the index and reports whether it is new there.
+func record(ctx context.Context, src bridge.Source, db store.Writer, a store.Account, m bridge.Message, opts Options) (bool, error) {
+	link := ""
+	if m.MessageID != "" {
+		link = src.ClientLink(m.MessageID)
+	}
+	_, created, err := db.UpsertMessage(ctx, a.ID, m, link, opts.Now())
+	if err != nil {
+		return false, fmt.Errorf("record a message: %w", err)
+	}
+	return created, nil
+}
+
+// refresh lists the folders whose role is named in opts.Refresh again from the start, so the index
+// catches up with what the person did there since: mail read, starred or answered, and mail moved or
+// deleted. It never moves the account's saved cursor.
+func refresh(ctx context.Context, src bridge.Source, db store.Writer, a store.Account, known map[string]bridge.Folder, opts Options, res *Result) error {
+	var folders []bridge.Folder
+	for _, f := range known {
+		if slices.Contains(opts.Refresh, f.Role) {
+			folders = append(folders, f)
+		}
+	}
+	sort.Slice(folders, func(i, j int) bool { return folders[i].Path < folders[j].Path })
+	for _, f := range folders {
+		if err := refreshFolder(ctx, src, db, a, f, opts, res); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// refreshFolder records everything the client lists in one folder, then puts aside the mail the index
+// still has there that the client no longer lists. The second step runs only after the listing was
+// read to its end: half a list would make mail look gone that is merely on the next page.
+func refreshFolder(ctx context.Context, src bridge.Source, db store.Writer, a store.Account, f bridge.Folder, opts Options, res *Result) error {
+	row, err := db.FolderByPath(ctx, a.ID, f.Path)
+	if err != nil {
+		return fmt.Errorf("find the folder %q of %s in sully's index: %w", f.Path, a.Email, err)
+	}
+	var there []string
+	cursor := ""
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		page, err := src.Messages(ctx, bridge.ListQuery{AccountRef: a.ClientRef, FolderRef: f.Ref, Cursor: cursor, Limit: opts.PageSize})
+		if err != nil {
+			return fmt.Errorf("read the folder %q again from the mail client: %w", f.Path, err)
+		}
+		for _, m := range page.Messages {
+			if m.FolderRef != f.Ref {
+				continue // not what was asked for; the next ordinary read records it
+			}
+			created, err := record(ctx, src, db, a, m, opts)
+			if err != nil {
+				return err
+			}
+			res.Refreshed++
+			if created { // it arrived while this run was under way
+				res.Seen++
+				res.New++
+			}
+			there = append(there, store.MessageKey(m))
+		}
+		if page.Done {
+			break
+		}
+		if page.Next == cursor {
+			return errStuck
+		}
+		cursor = page.Next
+	}
+	left, err := db.MarkLeftFolder(ctx, a.ID, row.ID, there)
+	if err != nil {
+		return fmt.Errorf("note the mail that left %q of %s: %w", f.Path, a.Email, err)
+	}
+	res.Left += int(left)
+	return nil
 }

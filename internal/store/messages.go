@@ -66,12 +66,9 @@ func upsertMessage(ctx context.Context, tx *sql.Tx, accountID int64, m bridge.Me
 		return 0, false, err
 	}
 
-	hdr := cleanID(m.MessageID)
+	hdr := MessageKey(m)
 	if hdr == "" {
-		if m.Ref == "" {
-			return 0, false, errors.New("a message with no Message-ID needs the mail client's own id for it")
-		}
-		hdr = noIDPrefix + m.Ref
+		return 0, false, errors.New("a message with no Message-ID needs the mail client's own id for it")
 	}
 	old, err := findMessage(ctx, tx, accountID, hdr, m.Ref)
 	if err != nil {

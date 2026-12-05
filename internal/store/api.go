@@ -164,6 +164,9 @@ type Writer interface {
 	UpsertMessage(ctx context.Context, accountID int64, m bridge.Message, clientLink string, now time.Time) (id int64, created bool, err error)
 	// MessageMoved records that the client moved a message: its folder and its new client ref.
 	MessageMoved(ctx context.Context, messageID, folderID int64, newClientRef string) error
+	// MarkLeftFolder puts aside the messages the index has in a folder that the mail client no longer
+	// lists there. stillThere is the complete listing, as message keys (see MessageKey).
+	MarkLeftFolder(ctx context.Context, accountID, folderID int64, stillThere []string) (int64, error)
 
 	// Filing.
 	Candidates(ctx context.Context, accountID int64, roles []string, limit int) ([]Candidate, error)

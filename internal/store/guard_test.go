@@ -93,6 +93,10 @@ func writeCalls(f fixture, messageID, logID, inboxID int64) map[string]func(d *D
 		},
 		"MarkMe":  func(d *DB) error { return d.MarkMe(ctx, []string{"alias@example.com"}) },
 		"SetMeta": func(d *DB) error { return d.SetMeta(ctx, MetaFilingSince, "2026-12-05T09:00:00Z") },
+		"MarkLeftFolder": func(d *DB) error {
+			_, err := d.MarkLeftFolder(ctx, f.gmail.ID, inboxID, nil)
+			return err
+		},
 		"UpsertMessage": func(d *DB) error {
 			_, _, err := d.UpsertMessage(ctx, f.gmail.ID, mail("ro@example.org", "a@example.org", "Read-only", 0), "", t0)
 			return err
