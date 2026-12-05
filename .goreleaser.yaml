@@ -42,6 +42,9 @@ homebrew_casks:
     #      the repository is private its release files cannot be downloaded without signing in, so a cask
     #      in the public tap would only give people a failed install.
     # "auto" still skips pre-releases such as v1.0.0-rc1.
+    # UNVERIFIED: the line below was rendered for all nine combinations of the two variables with a
+    # snapshot build (only token set + "false" gives "auto"), but a real publish, where GoReleaser acts
+    # on the value, has never been run.
     skip_upload: '{{ if and (envOrDefault "HOMEBREW_TAP_TOKEN" "") (eq (envOrDefault "SULLY_REPO_PRIVATE" "true") "false") }}auto{{ else }}true{{ end }}'
     repository:
       owner: agentic-incubator

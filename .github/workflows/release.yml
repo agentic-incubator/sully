@@ -83,6 +83,7 @@ jobs:
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           # .goreleaser.yaml pushes the cask only when this is exactly "false".
           SULLY_REPO_PRIVATE: ${{ github.event.repository.private }}
+      # UNVERIFIED: never run. On this plan GitHub only offers attestations for public repositories.
       - name: Attest where the release files were built (public repositories only)
         if: ${{ !github.event.repository.private }}
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -91,6 +92,10 @@ jobs:
 
   # Installs what was just published, the way a person would, on macOS and Linux. Only when the
   # repository is public: a private repository's release files and cask can't be fetched without signing in.
+  #
+  # UNVERIFIED: this job cannot run while the repository is private, so its first real run is the first
+  # public release. Least certain: installing a cask with Homebrew on Linux, and whether the Linux runner
+  # still ships Homebrew (the step says so and moves on when it does not).
   install-check:
     name: Install check (${{ matrix.os }})
     needs: [release-please, goreleaser]
