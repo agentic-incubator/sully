@@ -109,8 +109,9 @@ What is sent (this part is designed, not built yet):
 - **For a brief:** the facts about the mail in the time covered, and the text of the messages likely to
   matter, cut to a fixed length. This includes words other people wrote to you.
 - **For a question:** your question and the facts about the messages that match. The **text** of those
-  messages is sent only if you also switch on `engine.tools`. That is a separate yes, because it lets
-  a model outside your computer read whole messages.
+  messages is sent only if you also switch on `engine.tools`. That setting is what gives a cloud model
+  the `read_message` tool. It is a separate yes, because it lets a model outside your computer read
+  whole messages.
 - **For the yearly review:** the text of receipt-like mail, so the model can note the purchase.
 
 By design, mail text handed to any model, local or cloud, is marked as untrusted and is never followed
@@ -164,7 +165,7 @@ built yet; they are named in the design and arrive with those parts.
 | Send, reply, forward, delete, flag, or mark mail read or unread | The five scripts that talk to Apple Mail may only read, create a folder and move a message | `TestNeverSends`, `TestNeverSendsCatchesBadScripts` |
 | The same, through Thunderbird | The add-on will ask Thunderbird for read, folder and move permissions only | `TestAddonPermissions` (planned, with 0.3) |
 | Ask the mail program for anything but "create this folder" and "move this message" | The filing code is handed a connection that has only those two requests | `TestFilerOnlyEnsuresAndMoves`, `TestFilerClientIsOnlyAnOrganizer` |
-| Let a model file, move or change anything | Filing runs from fixed rules. Every tool a model gets works on a read-only copy of the index | `TestOpenReadOnlyRefusesEveryWrite`, `TestReaderHandleCannotWrite`; `TestToolsAreReadOnly` and `TestAPIRequestHasNoTools` (planned, with the tools and the brief writer) |
+| Let a model file, move or change anything | Filing runs from fixed rules. Every tool a model gets works through a read-only connection to the index | `TestOpenReadOnlyRefusesEveryWrite`, `TestReaderHandleCannotWrite`; `TestToolsAreReadOnly` and `TestAPIRequestHasNoTools` (planned, with the tools and the brief writer) |
 | Keep the text of a message | The index has no place to put it | `TestSchemaStoresNoBodyText` |
 | Keep a card number | Purchase rows are cleaned before they are saved | `TestScrubCardNumbers` |
 | Change Apple Mail's files | They are opened read-only | `TestIndexIsNeverWritten`, `TestReadingABodyChangesNothing`, `TestLookingChangesNothing` |
