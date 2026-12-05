@@ -17,7 +17,7 @@ import (
 // Litware, StreamCo, CloudBox and every address, subject, order number and amount.
 
 const (
-	meGmail = "dana@example.com"
+	meGmail = "dana@gmail.example"
 	meWork  = "dana.reyes@contoso.example"
 )
 
@@ -43,12 +43,12 @@ func newWorld(t *testing.T) *world {
 	t.Helper()
 	w := &world{t: t, db: storetest.OpenTemp(t), mail: fake.New(""), accounts: map[string]store.Account{}}
 	ctx := context.Background()
-	for ref, a := range map[string][2]string{"g": {bridge.ProviderGmail, meGmail}, "w": {bridge.ProviderOutlook, meWork}} {
-		acct, err := w.db.UpsertAccount(ctx, w.mail.AddAccount(ref, a[0], a[1]))
+	for _, a := range [][3]string{{"g", bridge.ProviderGmail, meGmail}, {"w", bridge.ProviderOutlook, meWork}} {
+		acct, err := w.db.UpsertAccount(ctx, w.mail.AddAccount(a[0], a[1], a[2]))
 		if err != nil {
 			t.Fatal(err)
 		}
-		w.accounts[ref] = acct
+		w.accounts[a[0]] = acct
 	}
 	if err := w.db.MarkMe(ctx, []string{meGmail, meWork}); err != nil {
 		t.Fatal(err)
@@ -140,3 +140,29 @@ func (w *world) engine() *query.Engine {
 }
 
 func addr(name, email string) bridge.Address { return bridge.Address{Name: name, Email: email} }
+
+// file records that sully moved a message out of the Inbox into its month folder, as the filer would.
+func (w *world) file(id int64, account string, received, filed time.Time) {
+	w.t.Helper()
+	ctx := context.Background()
+	acct := w.accounts[account]
+	path := received.Format("2006/01")
+	folder, err := w.db.UpsertFolder(ctx, acct.ID, bridge.Folder{AccountRef: account, Ref: account + ":" + path, Path: path, Role: bridge.RoleYearMonth})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	logID, err := w.db.LogFiling(ctx, id, "INBOX", path, filed)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	if err := w.db.ConfirmFiling(ctx, logID, filed); err != nil {
+		w.t.Fatal(err)
+	}
+	var ref string
+	if err := w.db.Reader().QueryRow(`SELECT client_ref FROM message WHERE id = ?`, id).Scan(&ref); err != nil {
+		w.t.Fatal(err)
+	}
+	if err := w.db.MessageMoved(ctx, id, folder.ID, ref); err != nil {
+		w.t.Fatal(err)
+	}
+}
