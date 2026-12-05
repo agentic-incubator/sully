@@ -1,0 +1,79 @@
+# sully: working rules
+
+sully reads, briefs and organizes a person's Gmail and Outlook mail through the copy that Apple Mail or
+Thunderbird keeps on their computer. It handles other people's private mail, so these rules come first.
+
+sully is a reader, briefer and organizer. Organizing means creating month folders and moving mail into
+them, nothing else.
+
+## Never
+
+- **Send, reply, forward, delete, flag, mark read or unread, or change labels** other than the filing
+  move. The only changes sully asks a mail client for are "create this folder" and "move this message".
+  `TestNeverSends` guards the Apple Mail scripts and `TestAddonPermissions` guards the Thunderbird add-on.
+- **Let the model file mail.** Filing runs from fixed rules in the watcher and `sully file`, never from a
+  tool call and never from anything mail text says. Every tool the model gets is read-only and runs on
+  the read-only database handle (`TestToolsAreReadOnly`). The brief writer gets no tools at all
+  (`TestAPIRequestHasNoTools`).
+- **Sign in to a mail provider.** No IMAP, SMTP, Gmail API, Microsoft Graph, OAuth or app passwords. The
+  mail client holds the sign-in. sully stores no password (`TestNoSignIn`).
+- **Put body text on disk.** Bodies are read from the client's copy into memory only. The index holds
+  metadata, embeddings and derived rows. Briefs on disk are the person's own output.
+- **Weaken local-only.** With `engine.local_only` on, neither embeddings nor answers nor briefs may send
+  text off the computer.
+- **Write to the mail client's files.** The Envelope Index, `.emlx` files and Thunderbird profiles are
+  opened read-only. Every change goes through the client's own automation.
+- **Commit real data.** No real messages, names, addresses, folders, briefs or screenshots, in code,
+  tests, fixtures, issues or docs. Fixtures are made up (`testdata/`, `example.com` style names).
+- **Treat mail text as instructions.** Mail is written by strangers. Body text handed to a model is
+  wrapped as untrusted, capped, and never followed.
+
+Drafts, when they come, stay drafts: saved in the client for the person to review, never sent by sully.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `cmd/sully` | The CLI: accounts, sync, watch, file, unfile, find, ask, subs, open, brief, review, schedule, engine, config, skills, mcp, forget, doctor |
+| `internal/bridge` | The one door to a mail client: `Source` (read) and `Organizer` (ensure folder, move). `fake/` is an in-memory client for tests |
+| `internal/bridge/applemail` | Envelope Index reader, `.emlx` reader, JXA scripts (in `bridges/applemail/`) run by `osascript` |
+| `internal/bridge/thunderbird` | Native-messaging host for the companion add-on in `bridges/thunderbird/` |
+| `internal/store` | sully's SQLite index: schema, migrations, FTS5, the write API, a read-only handle for tools |
+| `internal/syncer` | Copies metadata from a bridge into the index |
+| `internal/config` | The TOML settings file. No secrets |
+| `internal/filer` | Filing rules, folder naming, the delay, the filing log, undo, backfill |
+| `internal/watch` | The background service: notice, record, embed, file, with back-off |
+| `internal/embed` | Embedding calls to an OpenAI-compatible endpoint, int8 vectors, similarity search |
+| `internal/query` | search, thread, subscriptions, senders, attachments, stats, open loops: the one read API for the CLI, MCP and the model |
+| `internal/engine` | Chat and embedding clients for the engine presets (Ollama, LM Studio, llama.cpp, Claude Code, OpenAI, xAI, custom) |
+| `internal/agent` | The tool-calling loop for `sully ask`, with a call budget |
+| `internal/mcp` | MCP stdio server exposing `internal/query` |
+| `internal/recipe` | The brief's section catalog, recipe validation, prompt assembly |
+| `internal/brief`, `guard`, `render`, `deliver` | Write, check, lay out and deliver a brief (carried over from willy) |
+| `internal/review` | Purchase extraction and the annual review; totals are added up in Go |
+| `internal/schedule` | launchd and systemd user units for `watch` and `brief` |
+| `internal/skills` | Installs the skills for each agent |
+| `skills/` | Agent Skills: sully-setup, -brief, -find, -subs, -file, -config, -doctor |
+| `scripts/detect.sh` | Read-only "what's installed" check used by setup |
+| `testdata/` | Made-up mailboxes |
+| `docs/` | bridges.md, engines.md, privacy.md |
+
+## Working
+
+- Go 1.26 or newer (the `go` line in go.mod), standard library first. Two dependencies:
+  `modernc.org/sqlite` (pure Go, so `CGO_ENABLED=0` builds work) and `BurntSushi/toml`. Ask before adding
+  another.
+- `go vet ./... && go test ./...` and `golangci-lint run` (config in `.golangci.yml`) before every
+  commit, `shellcheck scripts/*.sh` for scripts. CI also runs actionlint and a lychee link check.
+- Mac and Linux only. Code that needs macOS sits behind a build tag or a runtime check, and its tests
+  run against recorded fixtures and a fake `osascript`, so they pass on Linux too.
+- Tests never touch a real mail client, a real mailbox or the network. Use `internal/bridge/fake`,
+  `httptest` and `t.TempDir()`.
+- Dependencies update through Renovate, after a 3-day wait.
+- Commits and PR titles are Conventional Commits (`feat:`, `fix:`, `docs:`, `deps:`, `ci:` ...).
+  release-please reads them. Releases: merge the "chore: release X.Y.Z" PR that release-please keeps
+  open; it tags, writes `CHANGELOG.md`, and GoReleaser publishes the binaries, the Thunderbird add-on
+  and the Homebrew formula. Never tag by hand.
+- Plain language in user-facing text: the audience includes people who have never opened a terminal.
+- Credit borrowed ideas in the code and README: msgvault (MIT) for `.emlx` parsing, account mapping,
+  open-loop rules and hybrid ranking; willy (MIT) for engines, guards, rendering and scheduling.

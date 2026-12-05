@@ -1,0 +1,22 @@
+/dist/
+/sully
+*.test
+coverage.out
+.DS_Store
+
+# Never commit real mail data, indexes, briefs or credentials.
+*.db
+*.db-wal
+*.db-shm
+/briefs/
+.env
+
+# Thunderbird add-on build output
+/bridges/thunderbird/*.xpi
+/bridges/thunderbird/web-ext-artifacts/
+
+# lychee link-check cache
+.lycheecache
+
+# local agent worktrees
+/.claude/worktrees/
