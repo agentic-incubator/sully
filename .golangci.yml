@@ -1,0 +1,34 @@
+version: "2"
+
+linters:
+  default: standard  # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - bodyclose
+    - gosec
+    - misspell
+    - nilerr
+    - revive
+    - unconvert
+    - whitespace
+  settings:
+    gosec:
+      excludes:
+        # sully runs osascript, open, launchctl and systemctl by design. The program names are fixed and the
+        # arguments come from the settings file and sully's own index, never from the text of a mail.
+        - G204
+        # Files are opened at paths the person configured or that the mail client reported (the Envelope
+        # Index, .emlx files, the settings file, the brief folder).
+        - G304
+        # The same two findings again, from gosec's taint analysis (paths from settings, flags, environment).
+        - G703
+    revive:
+      rules:
+        - name: exported
+          disabled: true  # internal packages; doc comments where they help, not on every name
+  exclusions:
+    presets:
+      - std-error-handling  # unchecked Close/RemoveAll in defers
+formatters:
+  enable:
+    - gofmt
+    - goimports

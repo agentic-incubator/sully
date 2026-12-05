@@ -1,0 +1,36 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "semanticCommits": "enabled",
+  "minimumReleaseAge": "3 days",
+  "postUpdateOptions": [
+    "gomodTidy"
+  ],
+  "packageRules": [
+    {
+      "description": "modernc.org/sqlite needs the exact modernc.org/libc version named in its own go.mod (its doc.go: 'Fragile modernc.org/libc dependency'). Never bump libc on its own; it moves only when a sqlite update, followed by go mod tidy, moves it.",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchPackageNames": [
+        "modernc.org/libc"
+      ],
+      "enabled": false
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Versions in workflows marked with a '# renovate:' comment: Go itself (GO_VERSION), golangci-lint, GoReleaser and actionlint",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "(?<currentValue>v?\\d+\\.\\d+\\.\\d+)\"? # renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)"
+      ]
+    }
+  ]
+}
