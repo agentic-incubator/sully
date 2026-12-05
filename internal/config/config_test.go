@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -9,7 +10,9 @@ import (
 	"time"
 )
 
-// designTOML is the settings text from the design, word for word: the filing overrides and the recipe.
+// designTOML is the settings text from the design: the filing overrides and the recipe. One line
+// differs from the design: brief.deliver names html where the design had email, because email delivery
+// was put off (see TestEmailDeliveryIsRefused).
 const designTOML = `
 [file]
 delay = "1m"            # 0 = instant
@@ -32,7 +35,7 @@ days = "mon-sun"
 quiet = "22:00-06:00"           # hourly briefs skip these hours
 skip = []                        # every section is on; list any to leave out
 length = "standard"              # short | standard | detailed
-deliver = ["markdown", "email"]  # markdown, html, email (to yourself), obsidian, notion
+deliver = ["markdown", "html"]   # markdown, html, obsidian, notion
 order = "default"                # or a list of sections, to change the order
 
 [brief.needs-you]
@@ -112,7 +115,7 @@ func TestParseDesignSettings(t *testing.T) {
 	if starred.Flagged == nil || !*starred.Flagged || starred.Delay == nil || starred.Delay.Std() != 7*24*time.Hour || starred.Keeps() {
 		t.Errorf("second rule should delay starred mail by a week, got %+v", starred)
 	}
-	if !reflect.DeepEqual(c.Brief.Deliver, []string{"markdown", "email"}) || !c.Brief.Order.IsDefault() || c.Brief.Every.Std() != 24*time.Hour {
+	if !reflect.DeepEqual(c.Brief.Deliver, []string{"markdown", "html"}) || !c.Brief.Order.IsDefault() || c.Brief.Every.Std() != 24*time.Hour {
 		t.Errorf("brief settings are wrong: %+v", c.Brief)
 	}
 	want := Sections{
@@ -330,6 +333,62 @@ func TestParseRejects(t *testing.T) {
 	}
 }
 
+// There is no email delivery for now. Settings that still ask for it get one plain sentence, whichever
+// way they ask.
+func TestEmailDeliveryIsRefused(t *testing.T) {
+	const want = "email delivery isn't available yet; use markdown, html, obsidian or notion"
+	for name, text := range map[string]string{
+		"email in brief.deliver": "[brief]\ndeliver = [\"markdown\", \"email\"]",
+		"an [email] table":       "[email]\nto = \"dana@example.com\"",
+		"an empty [email] table": "[email]\n",
+		"both":                   "[brief]\ndeliver = [\"email\"]\n\n[email]\nto = \"dana@example.com\"",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Parse([]byte(text))
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("Parse error = %v, want it to say %q", err, want)
+			}
+			if !errors.Is(err, ErrNoEmailDelivery) {
+				t.Errorf("the error should be ErrNoEmailDelivery, got %v", err)
+			}
+			if strings.Contains(err.Error(), "does not know the setting") {
+				t.Errorf("the error should be the plain sentence, not the unknown-setting one: %v", err)
+			}
+		})
+	}
+
+	c := Default()
+	for _, key := range []string{"email.to", "email"} {
+		if err := c.Set(key, "dana@example.com"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("Set(%q) error = %v, want %q", key, err, want)
+		}
+		if _, err := c.Get(key); !errors.Is(err, ErrNoEmailDelivery) {
+			t.Errorf("Get(%q) error = %v, want ErrNoEmailDelivery", key, err)
+		}
+	}
+	if err := c.Set("brief.deliver", "markdown,email"); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("Set(brief.deliver, email) error = %v, want %q", err, want)
+	}
+	if !reflect.DeepEqual(c.Brief.Deliver, []string{FormatMarkdown}) {
+		t.Errorf("a refused Set must change nothing, got %v", c.Brief.Deliver)
+	}
+	for _, f := range AllFormats {
+		if f == "email" {
+			t.Error("email must not be a delivery format")
+		}
+	}
+	if keys := strings.Join(c.Keys(), "\n"); strings.Contains(keys, "email") {
+		t.Errorf("Keys() must not list an email setting:\n%s", keys)
+	}
+	text, err := Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(text), "[email]") {
+		t.Errorf("a saved settings file must not have an [email] table:\n%s", text)
+	}
+}
+
 func TestParseAccepts(t *testing.T) {
 	cases := []struct {
 		name, toml string
@@ -450,7 +509,6 @@ func TestSetGetKeys(t *testing.T) {
 		{"engine.base_url", "http://127.0.0.1:1234/v1/", "http://127.0.0.1:1234/v1"},
 		{"engine.model", "qwen3:14b", "qwen3:14b"},
 		{"tools.sql", "true", "true"},
-		{"email.to", "dana@example.com", "dana@example.com"},
 	}
 	for _, s := range sets {
 		if err := c.Set(s.key, s.value); err != nil {

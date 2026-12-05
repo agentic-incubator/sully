@@ -15,17 +15,16 @@ import (
 	"time"
 )
 
-// Formats sully can deliver a brief in.
+// Formats sully can deliver a brief in. There is no email delivery for now: sully sends nothing.
 const (
 	FormatMarkdown = "markdown"
 	FormatHTML     = "html"
-	FormatEmail    = "email"
 	FormatObsidian = "obsidian"
 	FormatNotion   = "notion"
 )
 
 // AllFormats lists every supported delivery format.
-var AllFormats = []string{FormatMarkdown, FormatHTML, FormatEmail, FormatObsidian, FormatNotion}
+var AllFormats = []string{FormatMarkdown, FormatHTML, FormatObsidian, FormatNotion}
 
 // Brief lengths.
 const (
@@ -72,7 +71,6 @@ type Config struct {
 	Tools    Tools    `toml:"tools"`
 	Obsidian Obsidian `toml:"obsidian"`
 	Notion   Notion   `toml:"notion"`
-	Email    Email    `toml:"email"`
 }
 
 // Accounts says which mail accounts sully works with.
@@ -142,7 +140,7 @@ type Brief struct {
 	Quiet     string   `toml:"quiet"`      // "22:00-06:00"; "" = no quiet hours
 	Skip      []string `toml:"skip"`       // sections to leave out; every section is on otherwise
 	Length    string   `toml:"length"`     // short, standard or detailed
-	Deliver   []string `toml:"deliver"`    // markdown, html, email, obsidian, notion
+	Deliver   []string `toml:"deliver"`    // markdown, html, obsidian, notion
 	Order     Order    `toml:"order"`      // "default", or the sections in the order wanted
 	OutputDir string   `toml:"output_dir"` // where Markdown and HTML briefs are written
 	MyNames   []string `toml:"my_names"`   // names people call you, to spot questions aimed at you
@@ -199,11 +197,6 @@ type Obsidian struct {
 // when a brief is delivered; it is never stored.
 type Notion struct {
 	ParentPage string `toml:"parent_page"` // page ID or URL
-}
-
-// Email is where an emailed brief goes: the person's own address, nobody else's.
-type Email struct {
-	To string `toml:"to"`
 }
 
 // Default returns the settings a fresh install starts with.

@@ -9,6 +9,11 @@ import (
 	"time"
 )
 
+// ErrNoEmailDelivery is what settings get that still ask for a brief by email: "email" in brief.deliver,
+// an [email] table, or `sully config set email.to`. sully sends nothing for now, not even a brief to
+// yourself.
+var ErrNoEmailDelivery = errors.New("email delivery isn't available yet; use markdown, html, obsidian or notion")
+
 // Validate checks values that would otherwise fail later, in the background, with nobody watching.
 func (c Config) Validate() error {
 	checks := []func() error{
@@ -20,7 +25,6 @@ func (c Config) Validate() error {
 		c.validateEmbed,
 		c.Review.validate,
 		c.Tools.validate,
-		c.Email.validate,
 	}
 	for _, check := range checks {
 		if err := check(); err != nil {
@@ -160,6 +164,9 @@ func (b Brief) validate() error {
 		return fmt.Errorf("brief.deliver is empty: choose at least one of %s", strings.Join(AllFormats, ", "))
 	}
 	for _, f := range b.Deliver {
+		if strings.EqualFold(strings.TrimSpace(f), "email") {
+			return ErrNoEmailDelivery
+		}
 		if !contains(AllFormats, f) {
 			return fmt.Errorf("brief.deliver has %q, which sully can't deliver: use any of %s", f, strings.Join(AllFormats, ", "))
 		}
@@ -271,13 +278,6 @@ func (t Tools) validate() error {
 	}
 	if t.ResultLimit < 1 {
 		return fmt.Errorf("tools.result_limit must be at least 1, got %d (20 is the usual value)", t.ResultLimit)
-	}
-	return nil
-}
-
-func (e Email) validate() error {
-	if e.To != "" && !looksLikeEmail(e.To) {
-		return fmt.Errorf("email.to must be your own email address, like you@example.com, got %q", e.To)
 	}
 	return nil
 }

@@ -55,6 +55,9 @@ func Parse(data []byte) (Config, error) {
 	}
 	c.Brief.Sections = sections
 
+	if md.IsDefined("email") {
+		return c, ErrNoEmailDelivery // an [email] table, from before email delivery was put off
+	}
 	var unknown []string
 	for _, key := range md.Undecoded() {
 		if len(key) >= 2 && key[0] == "brief" {
@@ -143,8 +146,7 @@ func Marshal(c Config) ([]byte, error) {
 		Tools    Tools    `toml:"tools"`
 		Obsidian Obsidian `toml:"obsidian"`
 		Notion   Notion   `toml:"notion"`
-		Email    Email    `toml:"email"`
-	}{c.Engine, c.Embed, c.Review, c.Tools, c.Obsidian, c.Notion, c.Email}
+	}{c.Engine, c.Embed, c.Review, c.Tools, c.Obsidian, c.Notion}
 	buf.WriteString("\n")
 	if err := encode(tail); err != nil {
 		return nil, err

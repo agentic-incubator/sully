@@ -145,7 +145,6 @@ var settings = []setting{
 	textKey("obsidian.vault", func(c *Config) *string { return &c.Obsidian.Vault }),
 	textKey("obsidian.folder", func(c *Config) *string { return &c.Obsidian.Folder }),
 	textKey("notion.parent_page", func(c *Config) *string { return &c.Notion.ParentPage }),
-	textKey("email.to", func(c *Config) *string { return &c.Email.To }),
 }
 
 const merchantPrefix = "review.merchants."
@@ -192,7 +191,13 @@ func (c *Config) Set(key, value string) error {
 	return nil
 }
 
+// isEmailKey reports whether a key belongs to the email delivery sully does not have yet.
+func isEmailKey(key string) bool { return key == "email" || strings.HasPrefix(key, "email.") }
+
 func (c *Config) apply(key, value string) error {
+	if isEmailKey(key) {
+		return ErrNoEmailDelivery
+	}
 	if s, ok := findSetting(key); ok {
 		return s.set(c, value)
 	}
@@ -234,6 +239,9 @@ func (c *Config) apply(key, value string) error {
 
 // Get returns one setting as text, the way Set accepts it.
 func (c Config) Get(key string) (string, error) {
+	if isEmailKey(key) {
+		return "", ErrNoEmailDelivery
+	}
 	if s, ok := findSetting(key); ok {
 		return s.get(&c), nil
 	}
