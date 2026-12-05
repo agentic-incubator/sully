@@ -1,0 +1,21 @@
+{
+  "name": "sully",
+  "version": "0.0.0",
+  "description": "Reads, briefs and organizes your Gmail and Outlook mail through the copy Apple Mail or Thunderbird keeps on your computer. It files mail into Year/Month folders, finds things, and writes a daily brief with the AI you choose (a model on your own computer by default). It never sends, replies or deletes, and needs no mail password. Setup walks novices through everything.",
+  "author": {
+    "name": "agentic-incubator"
+  },
+  "homepage": "https://github.com/agentic-incubator/sully",
+  "repository": "https://github.com/agentic-incubator/sully",
+  "license": "MIT",
+  "keywords": [
+    "mail",
+    "gmail",
+    "outlook",
+    "apple-mail",
+    "thunderbird",
+    "daily-brief",
+    "search",
+    "local-first"
+  ]
+}
