@@ -37,11 +37,15 @@ func (d *DB) UpsertMessage(ctx context.Context, accountID int64, m bridge.Messag
 }
 
 // MessageMoved records that the client moved a message: its folder and its new client ref.
+//
+// An empty newClientRef means the client did not say what the message is called in its new folder
+// (Apple Mail never does). The ref on record is kept then: wiping it would leave sully with no way to
+// point at the message again, and `sully unfile` could not move it back.
 func (d *DB) MessageMoved(ctx context.Context, messageID, folderID int64, newClientRef string) error {
 	return d.changed(ctx, `
-		UPDATE message SET folder_id = ?, client_ref = ?
+		UPDATE message SET folder_id = ?, client_ref = CASE WHEN ? <> '' THEN ? ELSE client_ref END
 		WHERE id = ? AND EXISTS (SELECT 1 FROM folder f WHERE f.id = ? AND f.account_id = message.account_id)`,
-		folderID, newClientRef, messageID, folderID)
+		folderID, newClientRef, newClientRef, messageID, folderID)
 }
 
 type recipient struct {
