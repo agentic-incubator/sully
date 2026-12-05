@@ -1,0 +1,339 @@
+// Package engine talks to the model the person chose: a server on this computer (Ollama, LM Studio,
+// llama.cpp), a cloud provider (OpenAI, xAI, any OpenAI-compatible address) or the Claude Code program.
+//
+// It has two jobs, kept apart on purpose:
+//
+//   - Plain writing (Complete), used by the brief and the review. The request carries the instructions
+//     and the text, and nothing else: no tools, no functions, no web search. TestAPIRequestHasNoTools
+//     guards it.
+//   - Tool calling (Chat), used only by `sully ask`. The tools it offers are chosen by internal/agent,
+//     which accepts read-only tools and nothing else.
+//
+// With LocalOnly on, every request is refused before it is sent unless the server is on this computer.
+// API keys are read from the environment when a request is made and are never written anywhere.
+//
+// The engines, the presets and the error wording follow willy (MIT, same owner).
+package engine
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+
+	"github.com/agentic-incubator/sully/internal/config"
+)
+
+// API calls an OpenAI-style chat-completions server.
+type API struct {
+	Preset        string       // the preset's name (ollama, lmstudio, ...), used for plain wording; New fills it in
+	BaseURL       string       // ends in /v1, without /chat/completions
+	Model         string       // the model name the server knows
+	APIKey        string       // a key the caller already holds; usually empty
+	KeyEnv        string       // the NAME of the environment variable holding the key, read on every request
+	LocalOnly     bool         // refuse any server that is not this computer
+	ContextTokens int          // the model's context window as the person set it; 0 = not set
+	HTTP          *http.Client // nil = sully's own client
+}
+
+// writeMessage is one message of a plain writing request: a role and text, nothing else.
+type writeMessage struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+// writeRequest is the whole body of a plain writing request. It deliberately has no field for tools,
+// functions or a response format, so a brief writer can only read and answer.
+type writeRequest struct {
+	Model       string         `json:"model"`
+	Messages    []writeMessage `json:"messages"`
+	Temperature float64        `json:"temperature"`
+	Stream      bool           `json:"stream"`
+}
+
+// temperature is low so the same mail gives nearly the same brief (willy uses the same value).
+const temperature = 0.3
+
+// serverError reads the "error" field of an answer, which is an object on OpenAI-style servers and
+// plain text on some others.
+type serverError struct{ Message string }
+
+func (e *serverError) UnmarshalJSON(b []byte) error {
+	var obj struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(b, &obj) == nil && obj.Message != "" {
+		e.Message = obj.Message
+		return nil
+	}
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		e.Message = s
+		return nil
+	}
+	e.Message = snippet(b)
+	return nil
+}
+
+type writeResponse struct {
+	Choices []struct {
+		Message struct {
+			Content *string `json:"content"`
+		} `json:"message"`
+		FinishReason string `json:"finish_reason"`
+	} `json:"choices"`
+	Error *serverError `json:"error"`
+}
+
+// Request returns the exact JSON body Complete sends. It is exported so a test can prove the body
+// holds only model, messages, temperature and stream.
+func (a API) Request(system, instruction, input string) ([]byte, error) {
+	return json.Marshal(writeRequest{
+		Model: a.Model,
+		Messages: []writeMessage{
+			{Role: "system", Content: system},
+			{Role: "user", Content: instruction + "\n\n" + input},
+		},
+		Temperature: temperature,
+	})
+}
+
+// Complete sends the instructions and the text, and returns what the model wrote. The model gets no
+// tools.
+func (a API) Complete(ctx context.Context, system, instruction, input string) (string, error) {
+	if err := a.ready(); err != nil {
+		return "", err
+	}
+	body, err := a.Request(system, instruction, input)
+	if err != nil {
+		return "", err
+	}
+	var r writeResponse
+	if err := a.do(ctx, http.MethodPost, a.endpoint(chatPath), body, &r); err != nil {
+		return "", err
+	}
+	if r.Error != nil {
+		return "", fmt.Errorf("%s: %s", a.host(), r.Error.Message)
+	}
+	if len(r.Choices) == 0 {
+		return "", fmt.Errorf("%s returned no answer", a.host())
+	}
+	ch := r.Choices[0]
+	if ch.FinishReason == "length" {
+		return "", a.outOfRoom()
+	}
+	if ch.Message.Content == nil {
+		return "", fmt.Errorf("%s returned no answer", a.host())
+	}
+	return StripThinking(*ch.Message.Content), nil
+}
+
+// Models lists the models the server offers (GET /models).
+func (a API) Models(ctx context.Context) ([]string, error) {
+	var r struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := a.do(ctx, http.MethodGet, a.endpoint("/models"), nil, &r); err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(r.Data))
+	for _, m := range r.Data {
+		ids = append(ids, strings.TrimPrefix(m.ID, "models/"))
+	}
+	return ids, nil
+}
+
+// Where says in plain words where text sent to this engine goes.
+func (a API) Where() string {
+	name := serverName(a.Preset)
+	switch {
+	case config.IsLocalURL(a.BaseURL):
+		if name == "" {
+			return "a model server on this computer (" + a.BaseURL + ")"
+		}
+		return name + " on this computer"
+	case config.IsPrivateURL(a.BaseURL):
+		if name == "" {
+			name = "a model server"
+		}
+		return name + " on another computer on your network (" + a.host() + ")"
+	case a.Preset == config.PresetOpenAI || a.Preset == config.PresetXAI:
+		return name + "'s servers"
+	}
+	return a.host() + ", over the internet"
+}
+
+// serverName is the everyday name of a preset's server, or "" for a custom address.
+func serverName(preset string) string {
+	switch preset {
+	case config.PresetOllama:
+		return "Ollama"
+	case config.PresetLMStudio:
+		return "LM Studio"
+	case config.PresetLlamaCpp:
+		return "llama.cpp"
+	case config.PresetOpenAI:
+		return "OpenAI"
+	case config.PresetXAI:
+		return "xAI"
+	}
+	return ""
+}
+
+const chatPath = "/chat/completions"
+
+func (a API) endpoint(path string) string { return strings.TrimRight(a.BaseURL, "/") + path }
+
+func (a API) host() string {
+	if u, err := url.Parse(a.BaseURL); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return a.BaseURL
+}
+
+// ready checks what a chat request needs before anything is sent.
+func (a API) ready() error {
+	if err := a.allowed(); err != nil {
+		return err
+	}
+	if strings.TrimSpace(a.Model) == "" {
+		return errors.New("no model is chosen yet: run `sully engine use <engine> <model>` (`sully engine list` shows the engines)")
+	}
+	return nil
+}
+
+// allowed is the local-only promise, checked before every request: with LocalOnly on, a server that
+// is not this computer is refused and no connection is opened. It also refuses plain http across the
+// internet, which would send mail text unencrypted.
+func (a API) allowed() error {
+	u, err := url.Parse(a.BaseURL)
+	if a.BaseURL == "" || err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return fmt.Errorf("the engine's address %q is not a web address: run `sully engine use ollama`, or another engine from `sully engine list`", a.BaseURL)
+	}
+	if a.LocalOnly && !config.IsLocalURL(a.BaseURL) {
+		return fmt.Errorf("local-only is on, so mail text must stay on this computer, and %s is somewhere else. Nothing was sent. Use an engine on this computer (`sully engine use ollama`) or turn engine.local_only off", a.BaseURL)
+	}
+	if u.Scheme == "http" && !config.IsPrivateURL(a.BaseURL) {
+		return fmt.Errorf("%s would send mail text over the internet unencrypted. Nothing was sent. Use an address that starts with https://", a.BaseURL)
+	}
+	return nil
+}
+
+// key reads the API key when a request is made. It is never saved, logged or put in an error.
+func (a API) key() (string, error) {
+	if a.APIKey != "" {
+		return a.APIKey, nil
+	}
+	if a.KeyEnv == "" {
+		return "", nil
+	}
+	k := strings.TrimSpace(os.Getenv(a.KeyEnv))
+	if k == "" && !config.IsLocalURL(a.BaseURL) {
+		return "", fmt.Errorf("the API key for %s is missing: put it in the environment variable %s and try again (sully never saves keys)", a.host(), a.KeyEnv)
+	}
+	return k, nil
+}
+
+func (a API) do(ctx context.Context, method, target string, body []byte, out any) error {
+	if err := a.allowed(); err != nil {
+		return err
+	}
+	key, err := a.key()
+	if err != nil {
+		return err
+	}
+	var rd io.Reader
+	if body != nil {
+		rd = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target, rd)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	resp, err := a.client().Do(req) //nolint:gosec // the address is the engine the person chose, checked by allowed() above
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if errors.Is(err, errNotLocal) {
+			return fmt.Errorf("local-only is on and %s tried to send sully somewhere that is not this computer. Nothing more was sent (%w)", a.host(), err)
+		}
+		if isDial(err) && config.IsPrivateURL(a.BaseURL) {
+			return fmt.Errorf("nothing is answering at %s: is %s running? Start it and try again (%w)", a.BaseURL, a.program(), err)
+		}
+		return fmt.Errorf("could not reach %s: %w", a.host(), err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	if err != nil {
+		return fmt.Errorf("%s stopped answering part-way: %w", a.host(), err)
+	}
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		if a.KeyEnv != "" {
+			return fmt.Errorf("%s refused the API key (%s): check the key in the environment variable %s", a.host(), resp.Status, a.KeyEnv)
+		}
+		return fmt.Errorf("%s wants an API key (%s): set engine.api_key_env to the NAME of the environment variable that holds it", a.host(), resp.Status)
+	case resp.StatusCode == http.StatusNotFound && strings.HasSuffix(target, chatPath):
+		return a.noModel(resp.Status)
+	case resp.StatusCode >= 300:
+		return fmt.Errorf("%s answered %s: %s", a.host(), resp.Status, snippet(data))
+	}
+	if err := json.Unmarshal(data, out); err != nil {
+		return fmt.Errorf("%s sent something that isn't a model server's answer (is %s the right address?): %w", a.host(), a.BaseURL, err)
+	}
+	return nil
+}
+
+// program names what should be running at the address, for the "is it running?" message.
+func (a API) program() string {
+	if n := serverName(a.Preset); n != "" {
+		return n
+	}
+	return "the model server (Ollama, LM Studio or llama.cpp)"
+}
+
+func (a API) noModel(status string) error {
+	fix := "pick one it has with `sully engine use " + presetOr(a.Preset) + " <model>`"
+	if a.Preset == config.PresetOllama {
+		fix = "download it with `ollama pull " + a.Model + "`, or " + fix
+	}
+	return fmt.Errorf("%s has no model called %q, or the address %s is wrong (%s): %s", a.host(), a.Model, a.BaseURL, status, fix)
+}
+
+func presetOr(p string) string {
+	if p == "" {
+		return config.PresetCustom
+	}
+	return p
+}
+
+func (a API) outOfRoom() error {
+	return fmt.Errorf("%s stopped before the answer was finished: the model ran out of room. Give the model a bigger context window (docs/engines.md says how), or lower engine.context_tokens so sully sends less at a time", a.host())
+}
+
+func isDial(err error) bool {
+	var op *net.OpError
+	return errors.As(err, &op) && op.Op == "dial"
+}
+
+func snippet(b []byte) string {
+	s := strings.TrimSpace(string(b))
+	if len(s) > 300 {
+		s = strings.ToValidUTF8(s[:300], "") + "..."
+	}
+	return s
+}
