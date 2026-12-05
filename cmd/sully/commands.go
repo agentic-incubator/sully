@@ -25,6 +25,8 @@ func registry() []command {
 		accountsCommand,
 		bridgeCommand,
 		syncCommand,
+		fileCommand,
+		unfileCommand,
 		{
 			name:  "version",
 			usage: []usageLine{{"version", "print sully's version"}},
