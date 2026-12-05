@@ -15,8 +15,10 @@ JOIN account ac ON ac.id = m.account_id
 JOIN folder f ON f.id = m.folder_id
 LEFT JOIN address fa ON fa.id = m.from_address_id`
 
-// bulkExpr is true for list mail and automated mail. It is the same test the store uses to fill
-// sender_stats.bulk, so a message's "bulk" and its sender's never disagree.
+// bulkExpr is true for list mail and automated mail, going by the mail's headers. It is the same test
+// the store uses to fill sender_stats.bulk. MessageSummary.Bulk and the list_only and not_list filters
+// use it as it is. Senders, Subscriptions, the open loops and Window also count mail from an address
+// nobody writes from by hand (see looksAutomated), which no header reveals.
 const bulkExpr = `(m.list_id <> '' OR m.list_unsubscribe <> '' OR lower(m.precedence) IN ('bulk', 'list', 'junk')
   OR (m.auto_submitted <> '' AND lower(m.auto_submitted) <> 'no'))`
 

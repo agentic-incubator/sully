@@ -19,8 +19,12 @@ type WindowData struct {
 	Accounts []AccountCount `json:"accounts"` // every account that is turned on, even with no mail
 
 	// The messages, newest first, each in exactly one of three lists.
+	//
+	// In a window, a message counts as bulk when its headers say so (a list, an automated sender) or when
+	// it comes from an address nobody writes from by hand, such as no-reply@. Every message in a window
+	// carries that answer in its Bulk flag, whichever list it is in.
 	Personal MessageList `json:"personal"` // received from people
-	Bulk     MessageList `json:"bulk"`     // received from lists and machines (their Bulk flag is set)
+	Bulk     MessageList `json:"bulk"`     // received from lists and machines
 	Sent     MessageList `json:"sent"`     // written by the person
 
 	// Received mail picked out by its subject or sender (see heuristics.go). A message can be in several
@@ -270,12 +274,10 @@ func (e *Engine) Window(ctx context.Context, start, end time.Time) (WindowData, 
 		if l.to.Messages, err = e.summaries(ctx, l.from.ids); err != nil {
 			return WindowData{}, err
 		}
+		markAutomated(l.to.Messages)
 		if l.from.count > len(l.from.ids) {
 			data.Truncated = true
 		}
-	}
-	for i := range data.Bulk.Messages {
-		data.Bulk.Messages[i].Bulk = true
 	}
 
 	// New senders: those with no mail before the window.
@@ -316,6 +318,7 @@ func (e *Engine) Window(ctx context.Context, start, end time.Time) (WindowData, 
 	if err != nil {
 		return WindowData{}, err
 	}
+	markAutomated(latest)
 	byID := make(map[int64]MessageSummary, len(latest))
 	for _, s := range latest {
 		byID[s.ID] = s
@@ -338,6 +341,17 @@ func (e *Engine) Window(ctx context.Context, start, end time.Time) (WindowData, 
 		return WindowData{}, err
 	}
 	return data, nil
+}
+
+// markAutomated sets the Bulk flag of mail from a machine's address (no-reply@ and the like), so that a
+// message says the same thing about itself in every list of a window. Elsewhere the flag is read from
+// the mail's headers alone.
+func markAutomated(messages []MessageSummary) {
+	for i := range messages {
+		if looksAutomated(messages[i].From.Email) {
+			messages[i].Bulk = true
+		}
+	}
 }
 
 // wroteBefore reports which of the given addresses sent mail before a moment, to any account that is

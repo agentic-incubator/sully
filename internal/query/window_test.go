@@ -67,6 +67,15 @@ func TestWindowLastDay(t *testing.T) {
 	checkList(t, "receipts", w.Receipts, "Your order #1042 receipt", "Your order has shipped")
 	checkList(t, "travel", w.Travel, "Your flight itinerary: SEA to LIS", "Your hotel reservation is confirmed")
 	checkList(t, "deliveries", w.Deliveries, "Out for delivery: your package arrives today", "Your order has shipped")
+	// The shop's noreply@ mail has no header that marks it as automated. It still says "bulk" in every
+	// list it is in, not in one and not in another.
+	for name, list := range map[string]MessageList{"bulk": w.Bulk, "receipts": w.Receipts, "deliveries": w.Deliveries, "security": w.Security, "travel": w.Travel} {
+		for _, m := range list.Messages {
+			if !m.Bulk {
+				t.Errorf("%q is not marked bulk in the %s list", m.Subject, name)
+			}
+		}
+	}
 
 	// Three moves out of an inbox and one out of sent mail. The move that was undone and the one that
 	// failed are not counted.
