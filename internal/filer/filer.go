@@ -58,8 +58,8 @@ type Filer struct {
 
 // Options narrows a Plan or a Run.
 type Options struct {
-	// Backfill files the mail that was already there before sully. The delay then counts from the day
-	// a message arrived, not from the moment sully first saw it, so old mail is due at once.
+	// Backfill files the mail that was already there before sully. It ignores the delay, a rule's own
+	// delay included, so everything is due at once. Keep rules and file.keep_unread still hold.
 	Backfill bool
 	// AccountIDs limits the work to these accounts; empty means every account in use.
 	AccountIDs []int64
