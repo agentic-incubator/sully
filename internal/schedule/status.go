@@ -44,7 +44,11 @@ func exists(path string) bool {
 
 // launchdState reads `launchctl print gui/<uid>/<label>`. The command fails when the job is not loaded.
 // Its output is meant for people, so only three well-worn lines are read: "state = running",
-// "pid = 123" and "last exit code = 0" (or "(never exited)").
+// "pid = 123" and "last exit code = 0" (or "(never exited)"). Some macOS versions add a name after the
+// number ("78: EX_CONFIG"), so only the leading digits are read.
+//
+// UNVERIFIED: checked against `launchctl print` for a running system agent on macOS 27 only. Apple
+// does not promise this layout; if a line is missing the matching field simply stays false.
 func (t target) launchdState(ctx context.Context, s *JobStatus) {
 	out, err := runOne(ctx, []string{"launchctl", "print", "gui/" + strconv.Itoa(t.uid) + "/" + s.Unit})
 	if err != nil {
@@ -65,19 +69,32 @@ func (t target) launchdState(ctx context.Context, s *JobStatus) {
 		case "pid":
 			s.Running = true
 		case "last exit code":
-			if n, err := strconv.Atoi(v); err == nil {
+			if n, ok := leadingInt(v); ok {
 				s.Exited, s.LastExit = true, n
 			}
 		}
 	}
 }
 
+// leadingInt reads the number a value starts with: "0", "78: EX_CONFIG", "-9".
+func leadingInt(v string) (int, bool) {
+	end := 0
+	for end < len(v) && (v[end] >= '0' && v[end] <= '9' || end == 0 && v[end] == '-') {
+		end++
+	}
+	n, err := strconv.Atoi(v[:end])
+	return n, err == nil
+}
+
 // systemdState reads `systemctl --user show`, whose KEY=VALUE output is stable. trigger is the unit that
 // must be switched on (the service itself for the watcher, the timer for the brief); service is the unit
-// that runs the program.
+// that runs the program. Loaded means what it means on macOS: the job is switched on and will be started
+// at sign-in, whether or not a process is running this minute.
+//
+// UNVERIFIED: the property names are from the systemctl manual; not run on a Linux computer.
 func systemdState(ctx context.Context, s *JobStatus, trigger, service string) {
-	tp := systemdShow(ctx, trigger, "LoadState", "ActiveState")
-	s.Loaded = tp["LoadState"] == "loaded" && tp["ActiveState"] == "active"
+	tp := systemdShow(ctx, trigger, "LoadState", "UnitFileState", "ActiveState")
+	s.Loaded = tp["LoadState"] == "loaded" && (tp["UnitFileState"] == "enabled" || tp["ActiveState"] == "active")
 	sp := systemdShow(ctx, service, "ActiveState", "ExecMainStatus", "ExecMainExitTimestampMonotonic")
 	s.Running = sp["ActiveState"] == "active" || sp["ActiveState"] == "activating"
 	if service != trigger {

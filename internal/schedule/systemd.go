@@ -29,6 +29,9 @@ func systemdSafe(s string) bool {
 // a specifier and "$" as the start of a variable, so those are doubled, and anything else unusual goes
 // inside double quotes with backslashes and quotes escaped. The first word, the program, is the one
 // place where systemd does not look for variables, so its "$" stays single.
+//
+// UNVERIFIED: written from the systemd.service manual, not run on a Linux computer. In particular the
+// single "$" in the program path (a path with "$" in it is very rare) has not been tried.
 func quoteExec(args []string) string {
 	out := make([]string, len(args))
 	for i, a := range args {
@@ -56,6 +59,8 @@ func quoteEnv(e envVar) string {
 
 // logLines send stdout and stderr to a file. The path runs to the end of the line, so spaces are fine;
 // only "%" needs doubling. Needs systemd 240 or newer (2018).
+//
+// UNVERIFIED: a log path with spaces after "append:" has not been tried on a real systemd.
 func logLines(path string) string {
 	path = strings.ReplaceAll(path, "%", "%%")
 	return "StandardOutput=append:" + path + "\nStandardError=append:" + path + "\n"
@@ -118,6 +123,7 @@ func (c cadence) timerLines() string {
 	case c.interval:
 		// OnActiveSec starts the first run one interval after the timer is switched on (at sign-in);
 		// OnUnitActiveSec repeats it. Without the first line the timer would never fire.
+		// UNVERIFIED: this pair is from the systemd.timer manual and has not been run on Linux.
 		secs := int(c.every.Seconds())
 		return fmt.Sprintf("OnActiveSec=%ds\nOnUnitActiveSec=%ds\n", secs, secs)
 	}
@@ -126,6 +132,10 @@ func (c cadence) timerLines() string {
 
 // calendarLines writes the slots as OnCalendar lines, using only plain lists ("00,04,08") and "*".
 // Slots that share a minute share a line.
+//
+// UNVERIFIED: the expressions follow the systemd.time manual but were written on a Mac, which has no
+// systemd. TestSystemdAcceptsTheCalendarLines asks `systemd-analyze calendar` on any computer that has
+// it, so the Linux legs of CI are the first real check.
 func (c cadence) calendarLines() string {
 	if c.slots[0].hour == everyHour {
 		minutes := make([]string, len(c.slots))

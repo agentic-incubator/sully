@@ -89,11 +89,16 @@ func UninstallCommands() [][]string {
 }
 
 func (t target) uninstallSteps() []step {
-	steps := t.stopSteps()
+	return append(t.stopSteps(), t.forgetSteps()...)
+}
+
+// forgetSteps run after the unit files are deleted. systemd keeps a unit in memory until it is told to
+// read the folder again; launchd forgets a job at bootout.
+func (t target) forgetSteps() []step {
 	if t.goos == "linux" {
-		steps = append(steps, step{[]string{"systemctl", "--user", "daemon-reload"}, true})
+		return []step{{[]string{"systemctl", "--user", "daemon-reload"}, true}}
 	}
-	return steps
+	return nil
 }
 
 // Install writes the unit files and loads the jobs. It is safe to run again: the jobs are replaced, and
@@ -153,13 +158,16 @@ func Uninstall() error {
 }
 
 func (t target) uninstall(ctx context.Context) error {
-	for _, s := range t.uninstallSteps() {
+	for _, s := range t.stopSteps() {
 		_, _ = runOne(ctx, s.argv) // nothing to stop is fine, and so is a computer without the tool
 	}
 	for _, path := range append([]string{t.watchPath()}, t.briefPaths()...) {
 		if err := removeIfThere(path); err != nil {
 			return err
 		}
+	}
+	for _, s := range t.forgetSteps() { // only after the files are gone, or systemd would keep them
+		_, _ = runOne(ctx, s.argv)
 	}
 	return nil
 }

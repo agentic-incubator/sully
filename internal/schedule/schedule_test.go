@@ -636,7 +636,7 @@ const launchctlRunning = `gui/501/io.github.agentic-incubator.sully.watch = {
 
 	runs = 3
 	pid = 4242
-	last exit code = 2
+	last exit code = 78: EX_CONFIG
 
 	event triggers = {
 		state = not a job line
@@ -672,7 +672,7 @@ func TestStatusLaunchd(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []JobStatus{
-		{Job: "watch", Unit: WatchLabel, Path: tg.watchPath(), Installed: true, Loaded: true, Running: true, Exited: true, LastExit: 2},
+		{Job: "watch", Unit: WatchLabel, Path: tg.watchPath(), Installed: true, Loaded: true, Running: true, Exited: true, LastExit: 78},
 		{Job: "brief", Unit: BriefLabel, Path: tg.briefPaths()[0], Loaded: true},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -715,9 +715,12 @@ func TestStatusSystemd(t *testing.T) {
 	rec := &recorder{reply: func(argv []string) ([]byte, error) {
 		switch argv[3] {
 		case WatchService:
-			return []byte("LoadState=loaded\nActiveState=active\nExecMainStatus=0\nExecMainExitTimestampMonotonic=0\n"), nil
+			if strings.Contains(argv[4], "UnitFileState") { // switched on, but it exited cleanly a while ago
+				return []byte("LoadState=loaded\nUnitFileState=enabled\nActiveState=inactive\n"), nil
+			}
+			return []byte("ActiveState=inactive\nExecMainStatus=0\nExecMainExitTimestampMonotonic=5512\n"), nil
 		case BriefTimer:
-			return []byte("LoadState=loaded\nActiveState=active\n"), nil
+			return []byte("LoadState=loaded\nUnitFileState=enabled\nActiveState=active\n"), nil
 		default: // the brief service: finished its last run with exit code 1
 			return []byte("ActiveState=failed\nExecMainStatus=1\nExecMainExitTimestampMonotonic=991234\n"), nil
 		}
@@ -728,14 +731,59 @@ func TestStatusSystemd(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []JobStatus{
-		{Job: "watch", Unit: WatchService, Path: tg.watchPath(), Loaded: true, Running: true},
+		{Job: "watch", Unit: WatchService, Path: tg.watchPath(), Loaded: true, Exited: true},
 		{Job: "brief", Unit: BriefTimer, Path: tg.briefPaths()[1], Loaded: true, Exited: true, LastExit: 1},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("status:\n%+v\nwant:\n%+v", got, want)
 	}
-	wantCall := []string{"systemctl", "--user", "show", WatchService, "--property=LoadState,ActiveState"}
+	wantCall := []string{"systemctl", "--user", "show", WatchService, "--property=LoadState,UnitFileState,ActiveState"}
 	if !reflect.DeepEqual(rec.calls[0], wantCall) {
 		t.Errorf("asked %v, want %v", rec.calls[0], wantCall)
+	}
+}
+
+// systemd keeps a unit in memory until it re-reads the folder, so the reload must come after the files
+// are deleted.
+func TestUninstallReloadsAfterTheFilesAreGone(t *testing.T) {
+	tg := tempTarget(t, "linux")
+	(&recorder{}).install(t)
+	if err := both().install(context.Background(), tg); err != nil {
+		t.Fatal(err)
+	}
+	reloaded := false
+	rec := &recorder{reply: func(argv []string) ([]byte, error) {
+		if argv[2] == "daemon-reload" {
+			reloaded = true
+			if exists(tg.watchPath()) || exists(tg.briefPaths()[1]) {
+				t.Error("daemon-reload ran while the unit files were still there")
+			}
+		} else if !exists(tg.watchPath()) {
+			t.Errorf("%v ran after the unit files were deleted", argv)
+		}
+		return nil, nil
+	}}
+	rec.install(t)
+	if err := tg.uninstall(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !reloaded {
+		t.Error("systemd was never told to re-read its folder")
+	}
+}
+
+func TestLeadingInt(t *testing.T) {
+	cases := []struct {
+		in   string
+		want int
+		ok   bool
+	}{
+		{"0", 0, true}, {"2", 2, true}, {"78: EX_CONFIG", 78, true}, {"-9", -9, true},
+		{"(never exited)", 0, false}, {"", 0, false}, {"-", 0, false},
+	}
+	for _, c := range cases {
+		if got, ok := leadingInt(c.in); got != c.want || ok != c.ok {
+			t.Errorf("leadingInt(%q) = %d, %v; want %d, %v", c.in, got, ok, c.want, c.ok)
+		}
 	}
 }
