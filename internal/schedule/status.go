@@ -1,0 +1,105 @@
+package schedule
+
+import (
+	"context"
+	"os"
+	"strconv"
+	"strings"
+)
+
+// Status reports on both jobs: is the unit file there, does launchd or systemd have it, is it running,
+// and how did the last run end. A job that is not installed is reported, not an error.
+func Status(ctx context.Context) ([]JobStatus, error) {
+	t, err := current()
+	if err != nil {
+		return nil, err
+	}
+	return t.status(ctx)
+}
+
+func (t target) status(ctx context.Context) ([]JobStatus, error) {
+	watch := JobStatus{Job: "watch", Unit: WatchLabel, Path: t.watchPath()}
+	brief := JobStatus{Job: "brief", Unit: BriefLabel, Path: t.briefPaths()[0]}
+	if t.goos == "linux" {
+		watch.Unit = WatchService
+		brief.Unit = BriefTimer
+		brief.Path = t.briefPaths()[1]
+	}
+	watch.Installed = exists(watch.Path)
+	brief.Installed = exists(brief.Path)
+	if t.goos == "darwin" {
+		t.launchdState(ctx, &watch)
+		t.launchdState(ctx, &brief)
+	} else {
+		systemdState(ctx, &watch, WatchService, WatchService)
+		systemdState(ctx, &brief, BriefTimer, BriefService)
+	}
+	return []JobStatus{watch, brief}, ctx.Err()
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// launchdState reads `launchctl print gui/<uid>/<label>`. The command fails when the job is not loaded.
+// Its output is meant for people, so only three well-worn lines are read: "state = running",
+// "pid = 123" and "last exit code = 0" (or "(never exited)").
+func (t target) launchdState(ctx context.Context, s *JobStatus) {
+	out, err := runOne(ctx, []string{"launchctl", "print", "gui/" + strconv.Itoa(t.uid) + "/" + s.Unit})
+	if err != nil {
+		return
+	}
+	s.Loaded = true
+	for _, line := range strings.Split(string(out), "\n") {
+		if !strings.HasPrefix(line, "\t") || strings.HasPrefix(line, "\t\t") {
+			continue // only the job's own top-level lines, not the nested sections
+		}
+		k, v, ok := strings.Cut(strings.TrimSpace(line), " = ")
+		if !ok {
+			continue
+		}
+		switch k {
+		case "state":
+			s.Running = s.Running || v == "running"
+		case "pid":
+			s.Running = true
+		case "last exit code":
+			if n, err := strconv.Atoi(v); err == nil {
+				s.Exited, s.LastExit = true, n
+			}
+		}
+	}
+}
+
+// systemdState reads `systemctl --user show`, whose KEY=VALUE output is stable. trigger is the unit that
+// must be switched on (the service itself for the watcher, the timer for the brief); service is the unit
+// that runs the program.
+func systemdState(ctx context.Context, s *JobStatus, trigger, service string) {
+	tp := systemdShow(ctx, trigger, "LoadState", "ActiveState")
+	s.Loaded = tp["LoadState"] == "loaded" && tp["ActiveState"] == "active"
+	sp := systemdShow(ctx, service, "ActiveState", "ExecMainStatus", "ExecMainExitTimestampMonotonic")
+	s.Running = sp["ActiveState"] == "active" || sp["ActiveState"] == "activating"
+	if service != trigger {
+		s.Running = sp["ActiveState"] == "activating" // a oneshot is "activating" while it works
+	}
+	if ended := sp["ExecMainExitTimestampMonotonic"]; ended != "" && ended != "0" {
+		if n, err := strconv.Atoi(sp["ExecMainStatus"]); err == nil {
+			s.Exited, s.LastExit = true, n
+		}
+	}
+}
+
+func systemdShow(ctx context.Context, unit string, props ...string) map[string]string {
+	out, err := runOne(ctx, []string{"systemctl", "--user", "show", unit, "--property=" + strings.Join(props, ",")})
+	if err != nil {
+		return nil
+	}
+	m := map[string]string{}
+	for _, line := range strings.Split(string(out), "\n") {
+		if k, v, ok := strings.Cut(strings.TrimSpace(line), "="); ok {
+			m[k] = v
+		}
+	}
+	return m
+}

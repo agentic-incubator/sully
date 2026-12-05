@@ -1,0 +1,150 @@
+package schedule
+
+import (
+	"fmt"
+	"strings"
+)
+
+// unitNote sits at the top of each systemd unit.
+const unitNote = "# Written by `sully schedule install`. Change the schedule in sully's settings and run that again;\n" +
+	"# edits here are overwritten. Quiet hours and days off are not in this file: sully checks them each\n" +
+	"# time the brief job starts.\n"
+
+// systemdSafe reports whether an argument can stand in an ExecStart line without quotes.
+func systemdSafe(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		ok := r == '_' || r == '-' || r == '.' || r == '/' || r == ':' || r == '=' || r == ',' || r == '+' || r == '@' ||
+			(r >= '0' && r <= '9') || (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z')
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// quoteExec writes a command line for ExecStart. systemd splits it on spaces, reads "%" as the start of
+// a specifier and "$" as the start of a variable, so those are doubled, and anything else unusual goes
+// inside double quotes with backslashes and quotes escaped. The first word, the program, is the one
+// place where systemd does not look for variables, so its "$" stays single.
+func quoteExec(args []string) string {
+	out := make([]string, len(args))
+	for i, a := range args {
+		if systemdSafe(a) {
+			out[i] = a
+			continue
+		}
+		a = strings.NewReplacer(`\`, `\\`, `"`, `\"`, `%`, `%%`).Replace(a)
+		if i > 0 {
+			a = strings.ReplaceAll(a, `$`, `$$`)
+		}
+		out[i] = `"` + a + `"`
+	}
+	return strings.Join(out, " ")
+}
+
+// quoteEnv writes one Environment= assignment. "$" is not special there; "%" still is.
+func quoteEnv(e envVar) string {
+	v := e.name + "=" + e.value
+	if systemdSafe(v) {
+		return v
+	}
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, `%`, `%%`).Replace(v) + `"`
+}
+
+// logLines send stdout and stderr to a file. The path runs to the end of the line, so spaces are fine;
+// only "%" needs doubling. Needs systemd 240 or newer (2018).
+func logLines(path string) string {
+	path = strings.ReplaceAll(path, "%", "%%")
+	return "StandardOutput=append:" + path + "\nStandardError=append:" + path + "\n"
+}
+
+func (j job) envLines() string {
+	var b strings.Builder
+	for _, e := range j.env {
+		b.WriteString("Environment=" + quoteEnv(e) + "\n")
+	}
+	return b.String()
+}
+
+// watchUnit is the watcher: started at sign-in, restarted a minute after a crash, left alone after a
+// clean exit.
+func (j job) watchUnit() string {
+	return unitNote + `
+[Unit]
+Description=sully: watch for new mail, index it and file it into month folders
+
+[Service]
+ExecStart=` + quoteExec(j.watchArgs()) + "\n" + j.envLines() + `Restart=on-failure
+RestartSec=60
+` + logLines(j.watchLog()) + `
+[Install]
+WantedBy=default.target
+`
+}
+
+// briefUnit writes one brief and exits. The timer starts it.
+func (j job) briefUnit() string {
+	return unitNote + `
+[Unit]
+Description=sully: write the mail brief
+
+[Service]
+Type=oneshot
+ExecStart=` + quoteExec(j.briefArgs()) + "\n" + j.envLines() + logLines(j.briefLog())
+}
+
+// timerUnit starts the brief. Calendar times are used wherever the interval allows: with
+// Persistent=true systemd runs a start that was missed while the computer was off or asleep. Persistent
+// has no effect on a plain interval, so odd intervals (7h, 50m) are not caught up.
+func (j job) timerUnit() string {
+	return unitNote + `
+[Unit]
+Description=sully: start the mail brief ` + j.cadence.describe() + `
+
+[Timer]
+` + j.cadence.timerLines() + `
+[Install]
+WantedBy=timers.target
+`
+}
+
+func (c cadence) timerLines() string {
+	switch {
+	case c.daily:
+		return fmt.Sprintf("OnCalendar=*-*-* %02d:%02d:00\nPersistent=true\n", c.at.hour, c.at.minute)
+	case c.interval:
+		// OnActiveSec starts the first run one interval after the timer is switched on (at sign-in);
+		// OnUnitActiveSec repeats it. Without the first line the timer would never fire.
+		secs := int(c.every.Seconds())
+		return fmt.Sprintf("OnActiveSec=%ds\nOnUnitActiveSec=%ds\n", secs, secs)
+	}
+	return c.calendarLines() + "Persistent=true\n"
+}
+
+// calendarLines writes the slots as OnCalendar lines, using only plain lists ("00,04,08") and "*".
+// Slots that share a minute share a line.
+func (c cadence) calendarLines() string {
+	if c.slots[0].hour == everyHour {
+		minutes := make([]string, len(c.slots))
+		for i, s := range c.slots {
+			minutes[i] = fmt.Sprintf("%02d", s.minute)
+		}
+		return "OnCalendar=*-*-* *:" + strings.Join(minutes, ",") + ":00\n"
+	}
+	var order []int
+	hours := map[int][]string{}
+	for _, s := range c.slots {
+		if _, seen := hours[s.minute]; !seen {
+			order = append(order, s.minute)
+		}
+		hours[s.minute] = append(hours[s.minute], fmt.Sprintf("%02d", s.hour))
+	}
+	var b strings.Builder
+	for _, m := range order {
+		fmt.Fprintf(&b, "OnCalendar=*-*-* %s:%02d:00\n", strings.Join(hours[m], ","), m)
+	}
+	return b.String()
+}
