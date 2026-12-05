@@ -46,6 +46,9 @@ func TestClientRefusals(t *testing.T) {
 			if rep.Moved != 0 || rep.Failed != 0 || rep.ClientDown || rep.Remaining != 1 || len(w.store.log) != 0 {
 				t.Errorf("report = %+v, log = %v", rep, w.store.log)
 			}
+			if want := errors.Is(tc.err, bridge.ErrPermission); rep.NeedsPermission != want {
+				t.Errorf("NeedsPermission = %v, want %v", rep.NeedsPermission, want)
+			}
 		})
 	}
 }

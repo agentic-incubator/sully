@@ -40,6 +40,10 @@ type Report struct {
 	// ClientDown means the mail client was not running, so nothing more could be moved. Nothing is
 	// lost: the mail is still due and is moved on a later run, once the client is open.
 	ClientDown bool
+	// NeedsPermission means the computer or the mail client refused sully (a permission is missing),
+	// so nothing more could be moved. Nothing is lost and nothing counts as failed: `sully doctor`
+	// says which permission to give, and the mail is moved on a later run.
+	NeedsPermission bool
 }
 
 // errNoAnswer stands in when the mail client returned fewer results than messages.
@@ -48,11 +52,15 @@ var errNoAnswer = errors.New("the mail app gave no answer for this message")
 // Run files what is due: for each account and month folder it makes sure the folder exists, then
 // moves the messages in batches of file.batch per mailbox, writing every move to the filing log.
 //
-// It returns a Report even when it returns an error. Three errors mean "not finished, run again":
+// It returns a Report even when it returns an error. Four errors mean "not finished, run again":
 // the context's error when the run was stopped between batches (Report.Paused), an error wrapping
-// bridge.ErrClientNotRunning when the mail client is closed (Report.ClientDown), and any other error
+// bridge.ErrClientNotRunning when the mail client is closed (Report.ClientDown), one wrapping
+// bridge.ErrPermission when a permission is missing (Report.NeedsPermission), and any other error
 // from the client or the index. Running again carries on where it stopped: mail that was moved is no
 // longer a candidate, so nothing is done twice.
+//
+// When the client refuses a whole request for any other reason, every message of that request is
+// counted in Report.Failed and listed in Report.Failures, and the run stops.
 func (f *Filer) Run(ctx context.Context, o Options) (Report, error) {
 	if err := ctx.Err(); err != nil {
 		return Report{Paused: true}, err
@@ -181,22 +189,28 @@ func (r *runState) moveBatch(ctx context.Context, account store.Account, batch [
 		logIDs[i] = id
 		refs[i] = d.cand.Ref()
 	}
+	doing := fmt.Sprintf("move mail into %s for %s", target.Path, account.Email)
 	results, err := r.f.Client.Move(ctx, refs, target)
 	if err != nil {
 		// Nothing was attempted. Unless the run was stopped mid-call (then we can't know), say so on
-		// the rows just logged, so the log has no requests left hanging. These are not failures of the
-		// messages: they stay due and are moved on a later run.
+		// the rows just logged, so the log has no requests left hanging. A closed client or a missing
+		// permission is not a failure of these messages: they stay due and are moved on a later run.
+		// Anything else is counted against each message of the request, and sully waits before asking
+		// for them again.
 		if ctx.Err() == nil {
-			for _, id := range logIDs {
+			for i, id := range logIDs {
 				if ferr := r.f.Store.FailFiling(keep, id, plainReason(err)); ferr != nil {
 					return fmt.Errorf("write to sully's filing log: %w", ferr)
 				}
+				if !stopsRun(err) {
+					r.failed(account, batch[i], target.Path, err)
+				}
 			}
 		}
-		return r.clientError(ctx, fmt.Sprintf("move mail into %s for %s", target.Path, account.Email), err)
+		return r.clientError(ctx, doing, err)
 	}
 	moved := 0
-	clientGone := false
+	var stop error // the client went away or refused sully part-way: the reason the run ends here
 	for i, d := range batch {
 		res := bridge.MoveResult{Err: errNoAnswer}
 		if i < len(results) {
@@ -206,15 +220,13 @@ func (r *runState) moveBatch(ctx context.Context, account store.Account, batch [
 			if ferr := r.f.Store.FailFiling(keep, logIDs[i], plainReason(res.Err)); ferr != nil {
 				return fmt.Errorf("write to sully's filing log: %w", ferr)
 			}
-			if errors.Is(res.Err, bridge.ErrClientNotRunning) {
-				clientGone = true // not this message's fault: it stays due
+			if stopsRun(res.Err) {
+				if stop == nil {
+					stop = res.Err // not this message's fault: it stays due
+				}
 				continue
 			}
-			r.f.noteFailure(d.cand.MessageID, r.f.now())
-			r.rep.Failed++
-			r.rep.Failures = append(r.rep.Failures, Failure{
-				AccountID: account.ID, MessageID: d.cand.MessageID, FromFolder: d.cand.FolderPath, ToFolder: target.Path, Reason: plainReason(res.Err),
-			})
+			r.failed(account, d, target.Path, res.Err)
 			continue
 		}
 		at := r.f.now()
@@ -231,10 +243,25 @@ func (r *runState) moveBatch(ctx context.Context, account store.Account, batch [
 	if moved > 0 {
 		r.rep.Moves = append(r.rep.Moves, MoveCount{AccountID: account.ID, Email: account.Email, From: batch[0].cand.FolderPath, To: target.Path, Count: moved})
 	}
-	if clientGone {
-		return r.clientError(ctx, fmt.Sprintf("move mail into %s for %s", target.Path, account.Email), bridge.ErrClientNotRunning)
+	if stop != nil {
+		return r.clientError(ctx, doing, stop)
 	}
 	return nil
+}
+
+// stopsRun reports whether an error from the mail client is about the client as a whole, not about one
+// message: it is closed, or sully lacks a permission. The run ends and no message counts as failed.
+func stopsRun(err error) bool {
+	return errors.Is(err, bridge.ErrClientNotRunning) || errors.Is(err, bridge.ErrPermission)
+}
+
+// failed counts one message the client would not move, and makes sully wait before asking again.
+func (r *runState) failed(account store.Account, d decision, toFolder string, err error) {
+	r.f.noteFailure(d.cand.MessageID, r.f.now())
+	r.rep.Failed++
+	r.rep.Failures = append(r.rep.Failures, Failure{
+		AccountID: account.ID, MessageID: d.cand.MessageID, FromFolder: d.cand.FolderPath, ToFolder: toFolder, Reason: plainReason(err),
+	})
 }
 
 // stopped reports the context's error and marks the run paused, so a long backfill can be stopped
@@ -257,7 +284,8 @@ func (r *runState) clientError(ctx context.Context, doing string, err error) err
 		r.rep.ClientDown = true
 		return fmt.Errorf("could not %s: %w. Open your mail app; sully files the waiting mail once it is open", doing, err)
 	case errors.Is(err, bridge.ErrPermission):
-		return fmt.Errorf("could not %s: %w. Run `sully doctor` to see which permission is missing", doing, err)
+		r.rep.NeedsPermission = true
+		return fmt.Errorf("could not %s: %w. Run `sully doctor` to see which permission is missing; sully files the waiting mail once it has it", doing, err)
 	}
 	return fmt.Errorf("could not %s: %w", doing, err)
 }

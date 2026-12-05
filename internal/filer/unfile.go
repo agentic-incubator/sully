@@ -153,15 +153,17 @@ func (r *runState) unfileBatch(ctx context.Context, t trip, email string, batch 
 		return r.clientError(ctx, doing, err)
 	}
 	moved := 0
-	clientGone := false
+	var stop error // the client went away or refused sully part-way
 	for i, e := range batch {
 		res := bridge.MoveResult{Err: errNoAnswer}
 		if i < len(results) {
 			res = results[i]
 		}
 		if res.Err != nil {
-			if errors.Is(res.Err, bridge.ErrClientNotRunning) {
-				clientGone = true
+			if stopsRun(res.Err) {
+				if stop == nil {
+					stop = res.Err
+				}
 				continue
 			}
 			// The log entry stays as it is: the mail is still filed.
@@ -183,8 +185,8 @@ func (r *runState) unfileBatch(ctx context.Context, t trip, email string, batch 
 	if moved > 0 {
 		r.rep.Moves = append(r.rep.Moves, MoveCount{AccountID: t.accountID, Email: email, From: t.current, To: dest.Path, Count: moved})
 	}
-	if clientGone {
-		return r.clientError(ctx, doing, bridge.ErrClientNotRunning)
+	if stop != nil {
+		return r.clientError(ctx, doing, stop)
 	}
 	return nil
 }
