@@ -44,11 +44,12 @@ type Preset struct {
 var Presets = []Preset{
 	{PresetOllama, "Ollama on this computer (the default)", Engine{Preset: PresetOllama, BaseURL: "http://127.0.0.1:11434/v1", LocalOnly: true, ContextTokens: 8192}},
 	{PresetLMStudio, "LM Studio on this computer", Engine{Preset: PresetLMStudio, BaseURL: "http://127.0.0.1:1234/v1", LocalOnly: true, ContextTokens: 8192}},
-	// UNVERIFIED: 8080 is the llama-server port willy uses; the research notes say it may have changed.
-	{PresetLlamaCpp, "llama.cpp's llama-server on this computer", Engine{Preset: PresetLlamaCpp, BaseURL: "http://127.0.0.1:8080/v1", LocalOnly: true, ContextTokens: 8192}},
+	// llama-server's default port moved from 8080 to 9931 in October 2026. Older builds still listen on
+	// 8080: `sully engine use llamacpp` accepts another address, and `sully engine test` says when nothing answers.
+	{PresetLlamaCpp, "llama.cpp's llama-server on this computer", Engine{Preset: PresetLlamaCpp, BaseURL: "http://127.0.0.1:9931/v1", LocalOnly: true, ContextTokens: 8192}},
 	{PresetClaudeCode, "Claude Code on your Claude subscription (sends mail text to Anthropic)", Engine{Preset: PresetClaudeCode}},
-	{PresetOpenAI, "OpenAI's API, with your API key (sends mail text to OpenAI)", Engine{Preset: PresetOpenAI, BaseURL: "https://api.openai.com/v1", APIKeyEnv: "OPENAI_API_KEY"}},
-	{PresetXAI, "xAI's API, with your API key (sends mail text to xAI)", Engine{Preset: PresetXAI, BaseURL: "https://api.x.ai/v1", APIKeyEnv: "XAI_API_KEY"}},
+	{PresetOpenAI, "OpenAI's API, with your API key (sends mail text to OpenAI)", Engine{Preset: PresetOpenAI, BaseURL: "https://api.openai.com/v1", APIKeyEnv: "OPENAI_API_KEY"}}, //nolint:gosec // the name of an environment variable, not a key
+	{PresetXAI, "xAI's API, with your API key (sends mail text to xAI)", Engine{Preset: PresetXAI, BaseURL: "https://api.x.ai/v1", APIKeyEnv: "XAI_API_KEY"}},                      //nolint:gosec // the name of an environment variable, not a key
 	{PresetCustom, "Any other OpenAI-compatible server: give its address", Engine{Preset: PresetCustom}},
 }
 
