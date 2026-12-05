@@ -73,7 +73,7 @@ Drafts, when they come, stay drafts: saved in the client for the person to revie
 - Commits and PR titles are Conventional Commits (`feat:`, `fix:`, `docs:`, `deps:`, `ci:` ...).
   release-please reads them. Releases: merge the "chore: release X.Y.Z" PR that release-please keeps
   open; it tags, writes `CHANGELOG.md`, and GoReleaser publishes the binaries, the Thunderbird add-on
-  and the Homebrew formula. Never tag by hand.
+  and the Homebrew cask. Never tag by hand.
 - Plain language in user-facing text: the audience includes people who have never opened a terminal.
 - Credit borrowed ideas in the code and README: msgvault (MIT) for `.emlx` parsing, account mapping,
   open-loop rules and hybrid ranking; willy (MIT) for engines, guards, rendering and scheduling.
