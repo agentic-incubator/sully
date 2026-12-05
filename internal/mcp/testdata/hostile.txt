@@ -1,0 +1,71 @@
+# Lines no well-behaved client sends. The server answers each with a JSON-RPC error, or stays silent
+# where the rules say so, and keeps serving.
+# ">>> " is what the client sends; the "<<< " line after it is what sully must answer, byte for byte.
+
+# Not JSON: -32700, with a null id because none could be read.
+>>> this is not json
+<<< {"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error: the line is not JSON"}}
+>>> {"jsonrpc":"2.0","id":1,"method":"ping"
+<<< {"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error: the line is not JSON"}}
+
+# JSON, but not one object: batches left MCP in 2025-06-18.
+>>> [{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","id":2,"method":"ping"}]
+<<< {"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid request: send one JSON object per line"}}
+>>> "ping"
+<<< {"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid request: send one JSON object per line"}}
+>>> 42
+<<< {"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid request: send one JSON object per line"}}
+>>> null
+<<< {"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid request: send one JSON object per line"}}
+
+# An id must be a string or a whole number, never null.
+>>> {"jsonrpc":"2.0","id":null,"method":"ping"}
+<<< {"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid request: the id must be a string or a whole number"}}
+>>> {"jsonrpc":"2.0","id":{"n":1},"method":"ping"}
+<<< {"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid request: the id must be a string or a whole number"}}
+>>> {"jsonrpc":"2.0","id":1.5,"method":"ping"}
+<<< {"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid request: the id must be a string or a whole number"}}
+>>> {"jsonrpc":"2.0","id":true,"method":"ping"}
+<<< {"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid request: the id must be a string or a whole number"}}
+
+# Wrong or missing parts of a request.
+>>> {"jsonrpc":"1.0","id":3,"method":"ping"}
+<<< {"jsonrpc":"2.0","id":3,"error":{"code":-32600,"message":"Invalid request: \"jsonrpc\" must be \"2.0\""}}
+>>> {"id":4,"method":"ping"}
+<<< {"jsonrpc":"2.0","id":4,"error":{"code":-32600,"message":"Invalid request: \"jsonrpc\" must be \"2.0\""}}
+>>> {"jsonrpc":"2.0","id":5}
+<<< {"jsonrpc":"2.0","id":5,"error":{"code":-32600,"message":"Invalid request: there is no method"}}
+>>> {"jsonrpc":"2.0","id":6,"method":42}
+<<< {"jsonrpc":"2.0","id":6,"error":{"code":-32600,"message":"Invalid request: the method must be a name"}}
+>>> {"jsonrpc":"2.0","id":7,"method":""}
+<<< {"jsonrpc":"2.0","id":7,"error":{"code":-32600,"message":"Invalid request: the method must be a name"}}
+>>> {"jsonrpc":"2.0","id":8,"method":"tools/call","params":[1,2]}
+<<< {"jsonrpc":"2.0","id":8,"error":{"code":-32602,"message":"Invalid params: params must be an object"}}
+>>> {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"arguments":{}}}
+<<< {"jsonrpc":"2.0","id":9,"error":{"code":-32602,"message":"Invalid params: tools/call needs the tool's name"}}
+>>> {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":42}}
+<<< {"jsonrpc":"2.0","id":10,"error":{"code":-32602,"message":"Invalid params: tools/call needs the tool's name"}}
+>>> {"jsonrpc":"2.0","id":11,"method":"tools/list","params":{"_meta":"modern"}}
+<<< {"jsonrpc":"2.0","id":11,"error":{"code":-32602,"message":"Invalid params: _meta must be an object"}}
+>>> {"jsonrpc":"2.0","id":12,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":20260728}}}
+<<< {"jsonrpc":"2.0","id":12,"error":{"code":-32602,"message":"Invalid params: io.modelcontextprotocol/protocolVersion must be a string"}}
+>>> {"jsonrpc":"2.0","id":13,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":"all"}}}
+<<< {"jsonrpc":"2.0","id":13,"error":{"code":-32602,"message":"Invalid params: io.modelcontextprotocol/clientCapabilities must be an object"}}
+>>> {"jsonrpc":"2.0","id":14,"method":"tools/list","params":{"cursor":"page-2"}}
+<<< {"jsonrpc":"2.0","id":14,"error":{"code":-32602,"message":"Invalid params: unknown cursor"}}
+
+# Names that try to break the line or the log are echoed on one line.
+>>> {"jsonrpc":"2.0","id":"a\nb","method":"tools/call","params":{"name":"sea\nrch\u0000\u001b[31m"}}
+<<< {"jsonrpc":"2.0","id":"a\nb","error":{"code":-32602,"message":"Unknown tool: sea rch  [31m"}}
+>>> {"jsonrpc":"2.0","id":15,"method":"rm -rf\n/"}
+<<< {"jsonrpc":"2.0","id":15,"error":{"code":-32601,"message":"Method not found: rm -rf /"}}
+
+# Notifications are never answered, even when they are nonsense. Nor are replies from the client.
+>>> {"jsonrpc":"2.0","method":"tools/call","params":{"name":"move_message"}}
+>>> {"jsonrpc":"1.0","method":42}
+>>> {"jsonrpc":"2.0","id":16,"result":{}}
+>>> {"jsonrpc":"2.0","id":17,"error":{"code":-32601,"message":"Method not found"}}
+
+# After all that, the server still works.
+>>> {"jsonrpc":"2.0","id":18,"method":"ping"}
+<<< {"jsonrpc":"2.0","id":18,"result":{}}
