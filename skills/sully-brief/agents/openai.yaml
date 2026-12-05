@@ -1,0 +1,4 @@
+interface:
+  display_name: "Mail brief"
+  short_description: "Write a brief of your mail now, for another window, or for a whole year"
+  default_prompt: "Brief me on my mail."

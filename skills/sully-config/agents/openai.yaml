@@ -1,0 +1,4 @@
+interface:
+  display_name: "sully settings"
+  short_description: "Change the brief, the filing rules, the accounts or the model"
+  default_prompt: "Show my sully settings."

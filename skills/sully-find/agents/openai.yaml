@@ -1,0 +1,4 @@
+interface:
+  display_name: "Find mail"
+  short_description: "Find a message, an attachment or an answer in your mail"
+  default_prompt: "Find the mail about the venue deposit."

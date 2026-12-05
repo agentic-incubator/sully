@@ -1,0 +1,4 @@
+interface:
+  display_name: "File mail"
+  short_description: "File mail into year and month folders, or move it back"
+  default_prompt: "Show me what filing my inbox would do."

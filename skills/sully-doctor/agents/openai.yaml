@@ -1,0 +1,4 @@
+interface:
+  display_name: "Check sully"
+  short_description: "Check that sully is healthy and fix what is not"
+  default_prompt: "Check that sully is working."

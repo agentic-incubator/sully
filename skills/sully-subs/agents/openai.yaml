@@ -1,0 +1,4 @@
+interface:
+  display_name: "Subscriptions and renewals"
+  short_description: "List subscriptions, recurring charges and renewals found in your mail"
+  default_prompt: "What am I subscribed to, and what renews soon?"
