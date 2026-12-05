@@ -1,0 +1,145 @@
+# Releases are driven by release-please. Every push to main updates one "chore: release X.Y.Z" PR with the
+# next version and its CHANGELOG entry, built from Conventional Commit PR titles. Merging that PR tags the
+# release, and the goreleaser job below then builds macOS and Linux, and uploads the archives with
+# checksums.txt. The tag is made with GITHUB_TOKEN, which doesn't start other workflows, so the build
+# runs here rather than on a tag-push trigger.
+#
+# Three steps wait for the repository to be public, and switch themselves on when it is:
+#   - the Homebrew cask in agentic-incubator/homebrew-tap (also needs the HOMEBREW_TAP_TOKEN secret);
+#   - the provenance attestation (on this plan GitHub only offers it for public repositories);
+#   - the install check (a private repository's release files can't be downloaded without signing in).
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # The exact Go that builds the release. Renovate raises this after its 3-day wait.
+  GO_VERSION: "1.27.4" # renovate: datasource=golang-version depName=go
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write  # release-please labels its PRs
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  goreleaser:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    outputs:
+      cask_pushed: ${{ steps.tap.outputs.pushed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - id: tap
+        name: Will the Homebrew cask be pushed?
+        env:
+          HAS_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+          REPO_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ "$HAS_TAP_TOKEN" = "true" ] && [ "$REPO_PRIVATE" = "false" ]; then
+            echo "pushed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::The Homebrew cask is built but not pushed to the tap (tap token set: $HAS_TAP_TOKEN, repository private: $REPO_PRIVATE)."
+          fi
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.3 # renovate: datasource=github-releases depName=goreleaser/goreleaser
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Empty until someone adds the secret. .goreleaser.yaml skips the tap upload without it.
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          # .goreleaser.yaml pushes the cask only when this is exactly "false".
+          SULLY_REPO_PRIVATE: ${{ github.event.repository.private }}
+      - name: Attest where the release files were built (public repositories only)
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ./dist/checksums.txt
+
+  # Installs what was just published, the way a person would, on macOS and Linux. Only when the
+  # repository is public: a private repository's release files and cask can't be fetched without signing in.
+  install-check:
+    name: Install check (${{ matrix.os }})
+    needs: [release-please, goreleaser]
+    if: ${{ needs.release-please.outputs.release_created == 'true' && !github.event.repository.private }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      attestations: read
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Download the release without signing in, and check its checksum
+        run: |
+          case "$RUNNER_OS" in Linux) os=linux ;; macOS) os=darwin ;; esac
+          case "$RUNNER_ARCH" in X64) arch=amd64 ;; ARM64) arch=arm64 ;; esac
+          asset="sully_${TAG#v}_${os}_${arch}.tar.gz"
+          base="https://github.com/$REPO/releases/download/$TAG"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -O "$base/$asset" -O "$base/checksums.txt"
+          grep " ${asset}\$" checksums.txt > want.txt
+          if command -v sha256sum >/dev/null; then sha256sum -c want.txt; else shasum -a 256 -c want.txt; fi
+          mkdir -p unpacked && tar xzf "$asset" -C unpacked
+          echo "ASSET=$RUNNER_TEMP/$asset" >> "$GITHUB_ENV"
+      - name: sully runs and reports the released version
+        run: |
+          "$RUNNER_TEMP/unpacked/sully" version
+          "$RUNNER_TEMP/unpacked/sully" version | grep -Fx "sully ${TAG#v}"
+      - name: The download was built by this repository's release workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh attestation verify "$ASSET" --repo "$REPO"
+      - name: Install with Homebrew
+        if: needs.goreleaser.outputs.cask_pushed == 'true'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          if ! command -v brew >/dev/null; then
+            if [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
+              eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+            else
+              echo "::notice::Homebrew is not on this runner, so the Homebrew install was not checked here."
+              exit 0
+            fi
+          fi
+          brew install agentic-incubator/tap/sully
+          sully version | grep -Fx "sully ${TAG#v}"
