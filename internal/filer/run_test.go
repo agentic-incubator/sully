@@ -275,6 +275,19 @@ func TestBatching(t *testing.T) {
 	if want := []int{200, 200, 50, 200, 200, 50}; !reflect.DeepEqual(client.moves, want) {
 		t.Errorf("move requests carried %v, want %v", client.moves, want)
 	}
+	// The mail client counts requests itself: six reached it, carrying 900 messages between them.
+	if w.client.MoveCalls != 6 {
+		t.Errorf("the mail client took %d move requests, want 6", w.client.MoveCalls)
+	}
+	movedMessages := 0
+	for _, call := range w.client.Calls {
+		if strings.HasPrefix(call, "move ") {
+			movedMessages++
+		}
+	}
+	if movedMessages != 900 {
+		t.Errorf("the mail client was asked to move %d messages, want 900", movedMessages)
+	}
 	for i, source := range client.sources {
 		want := gmailRef + ":INBOX"
 		if i >= 3 {
@@ -311,6 +324,9 @@ func TestBatching(t *testing.T) {
 		mustRun(t, f, Options{})
 		if want := []int{3, 3, 1}; !reflect.DeepEqual(client.moves, want) {
 			t.Errorf("move requests carried %v, want %v", client.moves, want)
+		}
+		if w.client.MoveCalls != 3 {
+			t.Errorf("the mail client took %d move requests, want 3", w.client.MoveCalls)
 		}
 	})
 }

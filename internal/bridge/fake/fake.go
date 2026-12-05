@@ -6,6 +6,7 @@ package fake
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,9 +27,12 @@ type Client struct {
 	nextRef  int
 	notify   chan struct{}
 
-	// Calls lists every change asked of the client, in order: "ensure <account> <path>" and
-	// "move <account> <message-id> -> <path>".
+	// Calls lists every change asked of the client, in order: "ensure <account> <path>" and, for each
+	// message of a move request, "move <account> <message-id> -> <path>".
 	Calls []string
+	// MoveCalls counts the move requests the client took, one per Move call however many messages it
+	// carried. A request refused because the client is Down is not counted, as it is not in Calls.
+	MoveCalls int
 	// Down makes every Organizer call fail with bridge.ErrClientNotRunning.
 	Down bool
 	// FailMove makes Move report an error for these Message-IDs.
@@ -95,6 +99,59 @@ func (c *Client) Deliver(accountRef, path string, m bridge.Message, body string)
 	default:
 	}
 	return m
+}
+
+// MarkRead makes a message read, as when the person opens it. It is not a change sully asked for, so it
+// is not recorded in Calls. It reports whether the client has the message.
+func (c *Client) MarkRead(messageID string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e := c.entryLocked(messageID)
+	if e == nil {
+		return false
+	}
+	e.msg.Seen = true
+	return true
+}
+
+// MoveByHand puts a message into the folder at path of its account, as when the person drags it there.
+// Like a real move it gives the message a new ref. It is not recorded in Calls and, like a real client,
+// does not report the message as new mail. It reports whether the client has the message.
+func (c *Client) MoveByHand(messageID, path string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e := c.entryLocked(messageID)
+	if e == nil {
+		return false
+	}
+	c.nextRef++
+	e.msg.FolderRef = c.folderLocked(e.msg.AccountRef, path).Ref
+	e.msg.Ref = strconv.Itoa(c.nextRef)
+	return true
+}
+
+// Remove deletes a message from the client, as when the person deletes it. It is not recorded in
+// Calls. It reports whether the client had the message.
+func (c *Client) Remove(messageID string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for i, e := range c.messages {
+		if e.msg.MessageID == messageID {
+			c.messages = append(c.messages[:i], c.messages[i+1:]...)
+			delete(c.bodies, messageID)
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Client) entryLocked(messageID string) *entry {
+	for _, e := range c.messages {
+		if e.msg.MessageID == messageID {
+			return e
+		}
+	}
+	return nil
 }
 
 // Where returns the folder path a message is in, or "" when the client does not have it.
@@ -212,7 +269,13 @@ func (c *Client) ClientLink(messageID string) string { return "message://%3C" + 
 // NewMail implements bridge.Notifier.
 func (c *Client) NewMail(context.Context) <-chan struct{} { return c.notify }
 
-// EnsureFolder implements bridge.Organizer. It creates each missing level, as a real client does.
+// monthFolder is what a folder sully files into looks like: a year, then a level below it ("2026/12",
+// "2026/12 Dec", "2026/December").
+var monthFolder = regexp.MustCompile(`^\d{4}/.`)
+
+// EnsureFolder implements bridge.Organizer. It creates each missing level, as a real client does. A
+// folder it creates is a year_month folder when its path looks like one; a folder that was already
+// there keeps its role, so asking for the Inbox (as an unfile does) never re-labels it.
 func (c *Client) EnsureFolder(_ context.Context, accountRef, path string) (bridge.Folder, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -223,10 +286,19 @@ func (c *Client) EnsureFolder(_ context.Context, accountRef, path string) (bridg
 		return bridge.Folder{}, bridge.ErrNotFound
 	}
 	c.Calls = append(c.Calls, "ensure "+accountRef+" "+path)
+	existed := false
+	for _, f := range c.folders[accountRef] {
+		if f.Path == path {
+			existed = true
+		}
+	}
 	var f bridge.Folder
 	parts := strings.Split(path, "/")
 	for i := range parts {
 		f = c.folderLocked(accountRef, strings.Join(parts[:i+1], "/"))
+	}
+	if existed || !monthFolder.MatchString(path) {
+		return f, nil
 	}
 	for i := range c.folders[accountRef] {
 		if c.folders[accountRef][i].Path == path {
@@ -244,6 +316,7 @@ func (c *Client) Move(_ context.Context, refs []bridge.MessageRef, to bridge.Fol
 	if c.Down {
 		return nil, bridge.ErrClientNotRunning
 	}
+	c.MoveCalls++
 	out := make([]bridge.MoveResult, 0, len(refs))
 	for _, ref := range refs {
 		res := bridge.MoveResult{Ref: ref}
