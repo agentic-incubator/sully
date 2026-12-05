@@ -1,0 +1,312 @@
+package store
+
+import (
+	"errors"
+	"math"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/agentic-incubator/sully/internal/bridge"
+)
+
+func TestEmbedQueueAndPutEmbedding(t *testing.T) {
+	f := newFixture(t)
+	older := f.put(t, mail("e1@example.org", "a@example.org", "Older", 0))
+	newer := f.put(t, mail("e2@example.org", "a@example.org", "Newer", time.Hour))
+	noID := mail("", "a@example.org", "No id", -time.Hour)
+	noID.Ref = "77"
+	third := f.put(t, noID)
+	work := mail("e3@acme.example", "billing@acme.example", "Turned off", 2*time.Hour)
+	work.AccountRef, work.FolderRef = "o", inboxO
+	f.putIn(t, f.outlook.ID, work)
+	if err := f.SetAccountEnabled(ctx, f.outlook.ID, false); err != nil {
+		t.Fatal(err)
+	}
+
+	queue := func(model string, limit int) []int64 {
+		t.Helper()
+		jobs, err := f.EmbedQueue(ctx, model, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []int64
+		for _, j := range jobs {
+			ids = append(ids, j.MessageID)
+		}
+		return ids
+	}
+	if got := queue("nomic-embed-text", 0); !slices.Equal(got, []int64{newer, older, third}) {
+		t.Fatalf("queue = %v, want newest first and only accounts that are on", got)
+	}
+	if got := queue("nomic-embed-text", 1); !slices.Equal(got, []int64{newer}) {
+		t.Errorf("limit 1: %v", got)
+	}
+	jobs, _ := f.EmbedQueue(ctx, "nomic-embed-text", 0)
+	if jobs[0].Subject != "Newer" || jobs[0].Ref != (bridge.MessageRef{AccountRef: "g", FolderRef: inboxG, Ref: "ref-e2@example.org", MessageID: "e2@example.org"}) {
+		t.Errorf("job = %+v", jobs[0])
+	}
+	if jobs[2].Ref.MessageID != "" || jobs[2].Ref.Ref != "77" {
+		t.Errorf("a message without a Message-ID must be handed over by its client ref: %+v", jobs[2].Ref)
+	}
+
+	vec := []int8{-128, -1, 0, 1, 127}
+	at := t0.Add(5 * time.Minute)
+	if err := f.PutEmbedding(ctx, newer, "nomic-embed-text", vec, 180.5, at); err != nil {
+		t.Fatal(err)
+	}
+	if got := queue("nomic-embed-text", 0); !slices.Equal(got, []int64{older, third}) {
+		t.Errorf("after embedding: %v", got)
+	}
+	if got := queue("bge-m3", 0); !slices.Equal(got, []int64{newer, older, third}) {
+		t.Errorf("another model must see everything as waiting: %v", got)
+	}
+	var blob []byte
+	var dims int
+	var norm float64
+	var model string
+	if err := f.Reader().QueryRow(`SELECT vector, dims, norm, model FROM embedding WHERE message_id = ?`, newer).Scan(&blob, &dims, &norm, &model); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(BlobVector(blob), vec) || dims != 5 || norm != 180.5 || model != "nomic-embed-text" {
+		t.Errorf("stored embedding: %v dims %d norm %v model %q", blob, dims, norm, model)
+	}
+	if got := one[string](t, f.DB, `SELECT embedded_at || '|' || embed_model FROM message WHERE id = ?`, newer); got != num(at.Unix())+"|nomic-embed-text" {
+		t.Errorf("message after embedding: %q", got)
+	}
+
+	// A second embedding replaces the first.
+	if err := f.PutEmbedding(ctx, newer, "bge-m3", []int8{1, 2}, 2.2, at.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got := one[string](t, f.DB, `SELECT count(*) || '|' || max(model) || '|' || max(dims) FROM embedding`); got != "1|bge-m3|2" {
+		t.Errorf("after re-embedding: %q", got)
+	}
+	if err := f.PutEmbedding(ctx, 999, "bge-m3", []int8{1}, 1, at); !errors.Is(err, ErrNotFound) {
+		t.Errorf("embedding for an unknown message = %v, want ErrNotFound", err)
+	}
+	if err := f.PutEmbedding(ctx, newer, "", nil, 0, at); err == nil {
+		t.Error("an empty embedding must be refused")
+	}
+}
+
+func TestRebuildSenderStats(t *testing.T) {
+	f := newFixture(t)
+	day := 24 * time.Hour
+
+	// A weekly newsletter: four issues, gaps of 7, 7 and 8 days; one was opened.
+	for i, after := range []time.Duration{0, 7 * day, 14 * day, 22 * day} {
+		m := mail("news"+num(int64(i))+"@tailspin.example", "news@tailspin.example", "The week in climate "+num(int64(i)), after)
+		m.ListUnsubscribe = "<https://tailspin.example/unsub>"
+		m.Seen = i == 0
+		f.put(t, m)
+	}
+	// A person you answered, by In-Reply-To.
+	f.put(t, mail("sam1@northwind.example", "sam@northwind.example", "Venue deposit", day))
+	f.put(t, mail("sam2@northwind.example", "sam@northwind.example", "Venue deposit again", 5*day))
+	reply := mail("re1@example.com", me, "Re: Venue deposit", 2*day)
+	reply.FolderRef, reply.InReplyTo = sentG, "sam1@northwind.example"
+	reply.To = []bridge.Address{{Email: "sam@northwind.example"}}
+	f.put(t, reply)
+	// A person you wrote back to in the same conversation, without reply headers.
+	lee := mail("lee1@fabrikam.example", "lee@fabrikam.example", "Quote for the laptop", day)
+	lee.ProviderThreadID = "T-lee"
+	f.put(t, lee)
+	back := mail("re2@example.com", me, "Quote for the laptop", 2*day)
+	back.FolderRef, back.ProviderThreadID = sentG, "T-lee"
+	back.To = []bridge.Address{{Email: "lee@fabrikam.example"}}
+	f.put(t, back)
+	// A person you wrote to first: that is not a reply.
+	first := mail("re3@example.com", me, "Hello Pat", day)
+	first.FolderRef, first.ProviderThreadID = sentG, "T-pat"
+	first.To = []bridge.Address{{Email: "pat@contoso.example"}}
+	f.put(t, first)
+	pat := mail("pat1@contoso.example", "pat@contoso.example", "Re: Hello Pat", 2*day)
+	pat.ProviderThreadID = "T-pat"
+	f.put(t, pat)
+	// Automated mail, one message only.
+	auto := mail("auto1@acme.example", "noreply@acme.example", "Password reset", 0)
+	auto.AutoSubmitted = "auto-generated"
+	f.put(t, auto)
+	human := mail("human1@acme.example", "ana@acme.example", "Not automated", 0)
+	human.AutoSubmitted, human.Precedence = "no", "first-class"
+	f.put(t, human)
+	junk := mail("junk1@acme.example", "offers@acme.example", "Offer", 0)
+	junk.Precedence = "Bulk"
+	f.put(t, junk)
+
+	if err := f.RebuildSenderStats(ctx); err != nil {
+		t.Fatal(err)
+	}
+	type stats struct {
+		count, seen   int
+		gap           float64
+		bulk, replied bool
+		first, last   int64
+	}
+	get := func(email string) stats {
+		t.Helper()
+		var s stats
+		err := f.Reader().QueryRow(`
+			SELECT s.count, s.seen_count, s.median_gap_days, s.bulk, s.you_replied, s.first_seen, s.last_seen
+			FROM sender_stats s JOIN address a ON a.id = s.address_id WHERE a.email = ?`, email).
+			Scan(&s.count, &s.seen, &s.gap, &s.bulk, &s.replied, &s.first, &s.last)
+		if err != nil {
+			t.Fatalf("stats for %s: %v", email, err)
+		}
+		return s
+	}
+	for email, want := range map[string]stats{
+		"news@tailspin.example": {count: 4, seen: 1, gap: 7, bulk: true, first: t0.Unix(), last: t0.Add(22 * day).Unix()},
+		"sam@northwind.example": {count: 2, gap: 4, replied: true, first: t0.Add(day).Unix(), last: t0.Add(5 * day).Unix()},
+		"lee@fabrikam.example":  {count: 1, replied: true, first: t0.Add(day).Unix(), last: t0.Add(day).Unix()},
+		"pat@contoso.example":   {count: 1, first: t0.Add(2 * day).Unix(), last: t0.Add(2 * day).Unix()},
+		"noreply@acme.example":  {count: 1, bulk: true, first: t0.Unix(), last: t0.Unix()},
+		"ana@acme.example":      {count: 1, first: t0.Unix(), last: t0.Unix()},
+		"offers@acme.example":   {count: 1, bulk: true, first: t0.Unix(), last: t0.Unix()},
+	} {
+		got := get(email)
+		if math.Abs(got.gap-want.gap) > 1e-9 {
+			t.Errorf("%s: median gap = %v days, want %v", email, got.gap, want.gap)
+		}
+		got.gap, want.gap = 0, 0
+		if got != want {
+			t.Errorf("%s:\n got %+v\nwant %+v", email, got, want)
+		}
+	}
+
+	// Rebuilding is a full replace: a sender whose mail is gone drops out.
+	exec(t, f.DB, `DELETE FROM message WHERE message_id_hdr = 'junk1@acme.example'`)
+	if err := f.RebuildSenderStats(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := one[int](t, f.DB, `SELECT count(*) FROM sender_stats s JOIN address a ON a.id = s.address_id WHERE a.email = 'offers@acme.example'`); n != 0 {
+		t.Error("a sender with no mail left must have no stats row")
+	}
+}
+
+func TestMedian(t *testing.T) {
+	for _, tc := range []struct {
+		in   []int64
+		want float64
+	}{
+		{[]int64{5}, 5},
+		{[]int64{9, 1}, 5},
+		{[]int64{3, 1, 2}, 2},
+		{[]int64{4, 1, 3, 2}, 2.5},
+	} {
+		if got := median(slices.Clone(tc.in)); got != tc.want {
+			t.Errorf("median(%v) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestScrubCardNumbers(t *testing.T) {
+	for in, want := range map[string]string{
+		// Kept: ordinary text, prices, dates and order numbers.
+		"2 flights to Lisbon":                "2 flights to Lisbon",
+		"Order 123-1234567-1234567":          "Order 123-1234567-1234567",
+		"NW-2291-88":                         "NW-2291-88",
+		"Laptop 14 inch, 2026 model, $1,899": "Laptop 14 inch, 2026 model, $1,899",
+		"Invoice #20261205":                  "Invoice #20261205",
+		"T.J. Maxx 2 coats":                  "T.J. Maxx 2 coats",
+		"Gift card for Sam":                  "Gift card for Sam",
+		// Removed: anything card-shaped.
+		"Paid with 4111111111111111":       "Paid with",
+		"Card 4111 1111 1111 1111 charged": "Card charged",
+		"Card 4111-1111-1111-1111 charged": "Card charged",
+		"Amex 3782 822463 10005":           "Amex",
+		"Visa ending in 4242":              "Visa",
+		"Visa ending 4242":                 "Visa",
+		"card ends with 4242, thanks":      "card , thanks",
+		"Mastercard ****4242":              "Mastercard",
+		"MasterCard xxxx xxxx xxxx 4242":   "MasterCard",
+		"Paid by card •••• 4242":           "Paid by card",
+		"Paid (Visa 4242)":                 "Paid (Visa)",
+		"card no. 4242":                    "card",
+		"last 4 digits: 4242":              "",
+		"Last four 4242 of your card":      "of your card",
+		"account ...4242":                  "account",
+		"NW-2291 4111 1111 1111 1111":      "NW-",
+		"ref 1234 5678 9012":               "ref",
+		"0000111122223333":                 "",
+	} {
+		if got := ScrubCardNumbers(in); got != want {
+			t.Errorf("ScrubCardNumbers(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestPutPurchases(t *testing.T) {
+	f := newFixture(t)
+	id := f.put(t, mail("rcpt1@northwind.example", "orders@northwind.example", "Your receipt", 0))
+	at := t0.Add(time.Minute)
+	rows := []Purchase{
+		{Kind: "purchase", OccurredAt: t0, Merchant: "Northwind Market", AmountMinor: 6400, Currency: "usd", Category: "Groceries",
+			OrderNumber: "NW-2291, card 4111 1111 1111 1111", Description: "Weekly groceries, paid with Visa ending in 4242 (card 4111111111111111)", Model: "qwen3:14b"},
+		{OccurredAt: t0, Merchant: "Northwind Market", AmountMinor: 500, Currency: "USD"},
+	}
+	if err := f.PutPurchases(ctx, id, rows, at); err != nil {
+		t.Fatal(err)
+	}
+	if got := one[string](t, f.DB, `SELECT kind || '|' || occurred_at || '|' || merchant || '|' || amount_minor || '|' || currency || '|' || category || '|' || order_number || '|' || description || '|' || model || '|' || extracted_at || '|' || coalesce(dup_of, 0) FROM purchase ORDER BY id LIMIT 1`); got !=
+		"purchase|"+num(t0.Unix())+"|Northwind Market|6400|USD|Groceries|NW-2291, card|Weekly groceries, paid with Visa (card )|qwen3:14b|"+num(at.Unix())+"|0" {
+		t.Errorf("first row = %q", got)
+	}
+	if got := one[string](t, f.DB, `SELECT kind || '|' || category FROM purchase ORDER BY id DESC LIMIT 1`); got != "purchase|Other" {
+		t.Errorf("defaults = %q", got)
+	}
+	// Nothing in the table may look like a card number, whatever was passed in.
+	if n := one[int](t, f.DB, `SELECT count(*) FROM purchase WHERE description GLOB '*[0-9][0-9][0-9][0-9]*' OR order_number GLOB '*4111*' OR description LIKE '%4242%'`); n != 0 {
+		t.Errorf("%d purchase rows still hold card digits", n)
+	}
+	if got := one[int64](t, f.DB, `SELECT extracted_at FROM message WHERE id = ?`, id); got != at.Unix() {
+		t.Errorf("extracted_at = %d", got)
+	}
+
+	// A duplicate points at the first row; replacing the rows of the first message clears the pointer.
+	other := f.put(t, mail("ship1@northwind.example", "orders@northwind.example", "Your order has shipped", time.Hour))
+	firstRow := one[int64](t, f.DB, `SELECT min(id) FROM purchase`)
+	if err := f.PutPurchases(ctx, other, []Purchase{{OccurredAt: t0, Merchant: "Northwind Market", AmountMinor: 6400, Currency: "USD", DupOf: firstRow}}, at); err != nil {
+		t.Fatal(err)
+	}
+	if got := one[int64](t, f.DB, `SELECT dup_of FROM purchase WHERE message_id = ?`, other); got != firstRow {
+		t.Errorf("dup_of = %d, want %d", got, firstRow)
+	}
+
+	// Replacing with nothing still records that the mail was read, so it is not read again.
+	later := at.Add(time.Hour)
+	if err := f.PutPurchases(ctx, id, nil, later); err != nil {
+		t.Fatal(err)
+	}
+	if got := one[string](t, f.DB, `SELECT (SELECT count(*) FROM purchase WHERE message_id = ?) || '|' || extracted_at FROM message WHERE id = ?`, id, id); got != "0|"+num(later.Unix()) {
+		t.Errorf("after replacing with nothing: %q", got)
+	}
+	if got := one[int64](t, f.DB, `SELECT coalesce(dup_of, 0) FROM purchase WHERE message_id = ?`, other); got != 0 {
+		t.Errorf("dup_of must be cleared when the row it points at is gone, got %d", got)
+	}
+	if err := f.PutPurchases(ctx, 999, nil, at); !errors.Is(err, ErrNotFound) {
+		t.Errorf("purchases for an unknown message = %v, want ErrNotFound", err)
+	}
+}
+
+func TestRecordBrief(t *testing.T) {
+	f := newFixture(t)
+	now := t0.Add(72 * time.Hour)
+	f.SetClock(func() time.Time { return now })
+	id, err := f.RecordBrief(ctx, BriefRecord{Recipe: `{"length":"standard"}`, WindowStart: t0, WindowEnd: t0.Add(24 * time.Hour), Engine: "ollama", Model: "qwen3:14b", Path: "/tmp/brief.md"})
+	if err != nil || id == 0 {
+		t.Fatal(id, err)
+	}
+	if got := one[string](t, f.DB, `SELECT recipe || '|' || window_start || '|' || window_end || '|' || engine || '|' || model || '|' || path || '|' || created_at FROM brief WHERE id = ?`, id); got !=
+		`{"length":"standard"}|`+num(t0.Unix())+"|"+num(t0.Add(24*time.Hour).Unix())+"|ollama|qwen3:14b|/tmp/brief.md|"+num(now.Unix()) {
+		t.Errorf("brief = %q", got)
+	}
+	id2, err := f.RecordBrief(ctx, BriefRecord{WindowStart: t0, WindowEnd: t0, CreatedAt: t0})
+	if err != nil || id2 == id {
+		t.Fatal(id2, err)
+	}
+	if got := one[int64](t, f.DB, `SELECT created_at FROM brief WHERE id = ?`, id2); got != t0.Unix() {
+		t.Errorf("created_at = %d, want the time given", got)
+	}
+}
