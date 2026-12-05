@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"testing"
 	"time"
@@ -267,5 +268,34 @@ func TestForgetNeedsExactlyOneChoice(t *testing.T) {
 	}
 	if got := one[int](t, f.DB, `SELECT count(*) FROM message`); got != 5 {
 		t.Errorf("a refused forget deleted mail: %d messages left", got)
+	}
+}
+
+// While something is still reading the index (a search in `sully watch`, say), the log file cannot be
+// emptied. Forget must say so instead of reporting a clean result.
+func TestForgetSaysWhenTheLogCouldNotBeCleared(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits out the index's five-second busy timeout")
+	}
+	f := newFixture(t)
+	fillForForget(t, f)
+	rows, err := f.Reader().Query(`SELECT id FROM message`) // a read left open
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rows.Next() {
+		t.Fatal("test setup: nothing to read")
+	}
+	n, err := f.Forget(ctx, ForgetFilter{Sender: "*@northwind.example"})
+	_ = rows.Close()
+	if !errors.Is(err, ErrLogNotCleared) || n != 3 {
+		t.Fatalf("Forget with a reader open = %d, %v; want 3 messages gone and ErrLogNotCleared", n, err)
+	}
+	if got := one[int](t, f.DB, `SELECT count(*) FROM message`); got != 2 {
+		t.Errorf("%d messages left, want 2: the mail must be forgotten even when the log is busy", got)
+	}
+	// Once the reader is done, forgetting again (nothing left to delete) empties the log.
+	if n, err := f.Forget(ctx, ForgetFilter{Sender: "*@northwind.example"}); n != 0 || err != nil {
+		t.Errorf("second Forget = %d, %v; want 0, nil", n, err)
 	}
 }

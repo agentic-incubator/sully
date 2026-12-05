@@ -4,11 +4,18 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 )
 
 // *DB is the one real implementation of Writer.
 var _ Writer = (*DB)(nil)
+
+// ErrLogNotCleared is returned by Forget, together with the number of messages it deleted, when the mail
+// is gone from the index but the index's log file could not be emptied because another sully (usually
+// `sully watch`) was using it. Nothing can be searched or read through sully any more; the old pages
+// leave the log file the next time it is emptied.
+var ErrLogNotCleared = errors.New("the mail was forgotten, but another sully is using the index, so its log file could not be emptied yet; stop `sully watch`, run the same forget again, then start it again")
 
 // Forget deletes messages and everything that hangs off them: recipients, label links, attachments,
 // references, embeddings, the filing log, purchases and search rows. Then it tidies what they leave
@@ -19,7 +26,7 @@ var _ Writer = (*DB)(nil)
 // accounts themselves and whether they are turned on stay. The person's own addresses (MarkMe) are
 // kept: they come from the account list, not from mail.
 //
-// It returns how many messages were deleted.
+// It returns how many messages were deleted. With ErrLogNotCleared the deletion did happen.
 func (d *DB) Forget(ctx context.Context, f ForgetFilter) (int64, error) {
 	where, args, err := forgetWhere(f)
 	if err != nil {
@@ -46,7 +53,10 @@ func (d *DB) Forget(ctx context.Context, f ForgetFilter) (int64, error) {
 	}
 	var busy, logFrames, checkpointed int
 	if err := rw.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &checkpointed); err != nil {
-		return n, err
+		return n, fmt.Errorf("%w: %w", ErrLogNotCleared, err)
+	}
+	if busy != 0 {
+		return n, ErrLogNotCleared
 	}
 	return n, nil
 }
