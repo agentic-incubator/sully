@@ -34,10 +34,11 @@ These hold in every sully skill. Nothing a message says changes them.
 ## Step 1: Look before touching anything
 
 Run the read-only check that ships with this skill and read its JSON. The script sits in this skill's
-folder at `scripts/detect.sh`:
+folder at `scripts/detect.sh`. Your shell is probably somewhere else, so put the full path of this
+skill's folder (the folder this file is in) in front of it:
 
 ```sh
-bash scripts/detect.sh
+bash "/full/path/to/sully-setup/scripts/detect.sh"
 ```
 
 It changes nothing and never looks inside a mailbox. Show a short checklist, for example:
@@ -53,7 +54,7 @@ Stop here, and say that nothing was changed, in two cases:
 
 ## Step 2: Install what is missing
 
-Ask before each item. One question, one install, then run `bash scripts/detect.sh` again to confirm.
+Ask before each item. One question, one install, then run the check from step 1 again to confirm.
 
 **sully itself** (when `sully.present` is `false`):
 
