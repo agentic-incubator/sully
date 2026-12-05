@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>2025 in mail</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --card: #ffffff; --ink: #1d1d1b; --muted: #6b6a65; --rule: #e4e2dc;
+    --accent: #0b6e8a; --accent-soft: #e2f0f4; --link: #0a5fa8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141413; --card: #1e1e1c; --ink: #ecebe6; --muted: #a3a29b; --rule: #33332f;
+      --accent: #56b8d6; --accent-soft: #1b2f36; --link: #7db8ef;
+    }
+  }
+  html { background: var(--bg); scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  .page { display: grid; grid-template-columns: minmax(0, 780px); justify-content: center; gap: 20px; padding: 32px 16px 12px; }
+  main, .toc { background: var(--card); border: 1px solid var(--rule); border-radius: 14px; }
+  main { padding: 28px 28px 20px; }
+
+   
+  .toc { padding: 14px 18px; font-size: 14px; }
+  .toc p { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .toc ol { list-style: none; margin: 0; padding: 0; }
+  .toc li { margin: 0; padding: 3px 0; display: flex; justify-content: space-between; gap: 8px; }
+  .toc li.sub { padding-left: 14px; font-size: 13px; }
+  .toc a { color: var(--ink); border: 0; }
+  .toc a:hover { color: var(--link); }
+  @media (min-width: 1060px) {
+    .page.with-toc { grid-template-columns: 230px minmax(0, 780px); align-items: start; }
+    .toc { position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; box-sizing: border-box; }
+  }
+
+  h1 { font-size: 26px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -0.01em; }
+  h1 + p { color: var(--muted); margin-top: 0; font-size: 14px; }
+  h2 {
+    display: inline; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); margin: 0;
+  }
+  h3 { font-size: 17px; margin: 20px 0 6px; scroll-margin-top: 16px; }
+  section { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--rule); scroll-margin-top: 8px; }
+  p { margin: 8px 0; }
+  ul, ol { margin: 6px 0 10px; padding-left: 22px; }
+  li { margin: 4px 0; }
+  li ul, li ol { margin: 4px 0; }
+  strong { font-weight: 600; }
+  em { color: var(--muted); }
+  a { color: var(--link); text-decoration: none; border-bottom: 1px solid currentColor; overflow-wrap: anywhere; }
+  code { font-size: 0.9em; background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+  .count {
+    display: inline-block; min-width: 1.2em; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent);
+    font-size: 12px; font-weight: 600; letter-spacing: 0; text-align: center; line-height: 1.6;
+  }
+  .detail { display: block; color: var(--muted); font-size: 0.92em; }
+  .closing { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--rule); font-size: 14px; }
+
+   
+  summary { cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before {
+    content: ""; display: inline-block; width: 0; height: 0; margin: 0 8px 0 2px; vertical-align: 0.05em; color: var(--muted);
+    border-left: 6px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform 0.15s;
+  }
+  details[open] > summary::before { transform: rotate(90deg); }
+  section > details > summary { margin: 0 0 8px -4px; }
+  li.more { list-style: none; margin-left: -18px; color: var(--muted); }
+  li.more > details > summary { color: var(--link); }
+  li.more > details > ul, li.more > details > ol { color: var(--ink); padding-left: 18px; }
+
+   
+  .table { overflow-x: auto; margin: 10px 0 14px; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 10px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+  th.num, td.num { text-align: right; white-space: nowrap; }
+  th.mid, td.mid { text-align: center; }
+  td.bar { width: 30%; min-width: 110px; vertical-align: middle; }
+  span.bar { display: block; height: 0.7em; min-width: 2px; border-radius: 3px; background: var(--accent); }
+
+  footer { color: var(--muted); font-size: 12px; text-align: center; padding: 0 16px 40px; }
+  @media (max-width: 520px) {
+    .page { padding: 16px 10px 8px; }
+    main { padding: 20px 16px 12px; border-radius: 10px; }
+    h1 { font-size: 22px; }
+    table { font-size: 14px; }
+    th, td { padding: 6px; }
+    td.bar { min-width: 64px; }
+  }
+  @media print {
+    :root { --bg: #fff; --card: #fff; --ink: #000; --muted: #444; --rule: #bbb; --accent: #0b6e8a; --accent-soft: #e2f0f4; --link: #000; }
+    .toc, summary::before { display: none; }
+    .page { display: block; padding: 0; }
+    main { border: 0; border-radius: 0; padding: 0; }
+    body { font-size: 11pt; }
+    a { border: 0; }
+    h2, h3, summary { break-after: avoid; }
+    li, tr { break-inside: avoid; }
+    .bar, .count { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    footer { padding-top: 12pt; }
+  }
+</style>
+</head>
+<body>
+<div class="page with-toc">
+<nav class="toc" aria-label="Contents">
+<p>Contents</p>
+<ol>
+<li><a href="#money">Money</a></li>
+<li class="sub"><a href="#by-month">By month</a></li>
+<li class="sub"><a href="#by-category">By category</a></li>
+<li class="sub"><a href="#biggest-single-purchases">Biggest single purchases</a></li>
+<li><a href="#subscriptions">Subscriptions</a></li>
+</ol>
+</nav>
+<main>
+<h1>2025 in mail</h1>
+<p>18,342 messages received, 1,236 sent, across 2 accounts. 412 receipts from 87 merchants.</p>
+<section id="money">
+<details open>
+<summary><h2>Money</h2></summary>
+<p>You spent <strong>$21,265.05</strong> that came with an email receipt, and got <strong>$486.20</strong> back in 9 refunds.</p>
+<h3 id="by-month">By month</h3>
+<div class="table"><table>
+<thead><tr><th>Month</th><th class="num">Spent</th><th class="bar"></th><th>What drove it</th></tr></thead>
+<tbody>
+<tr><td>Jan</td><td class="num">$1,842.10</td><td class="bar"><span class="bar" style="width:55%"></span></td><td>Insurance renewal, winter coats</td></tr>
+<tr><td>Feb</td><td class="num">$964.55</td><td class="bar"><span class="bar" style="width:30%"></span></td><td>Groceries and subscriptions only</td></tr>
+<tr><td>Mar</td><td class="num">$1,307.80</td><td class="bar"><span class="bar" style="width:40%"></span></td><td>New desk chair (Litware Home)</td></tr>
+<tr><td>Apr</td><td class="num">$2,915.40</td><td class="bar"><span class="bar" style="width:85%"></span></td><td>Two flights to Lisbon booked, Denver trip</td></tr>
+<tr><td>Jul</td><td class="num">$3,402.75</td><td class="bar"><span class="bar" style="width:100%"></span></td><td>Lisbon: hotel, dining, tours</td></tr>
+<tr><td>Oct</td><td class="num">$987.45</td><td class="bar"><span class="bar" style="width:30%"></span></td><td>Chicago trip, mostly paid by work</td></tr>
+</tbody>
+</table></div>
+<h3 id="by-category">By category</h3>
+<div class="table"><table>
+<thead><tr><th>Category</th><th class="num">Spent</th><th class="num">Share</th><th class="num">Change from 2024</th><th class="num">Orders</th></tr></thead>
+<tbody>
+<tr><td>Travel</td><td class="num">$5,480.00</td><td class="num">26%</td><td class="num">up $1,910</td><td class="num">14</td></tr>
+<tr><td>Shopping</td><td class="num">$3,912.40</td><td class="num">18%</td><td class="num">down $240</td><td class="num">61</td></tr>
+<tr><td>Groceries (delivery)</td><td class="num">$2,145.30</td><td class="num">10%</td><td class="num">up $310</td><td class="num">48</td></tr>
+<tr><td>Other</td><td class="num">$100.00</td><td class="num">&lt;1%</td><td class="num"></td><td class="num">3</td></tr>
+</tbody>
+</table></div>
+<h3 id="biggest-single-purchases">Biggest single purchases</h3>
+<ol>
+<li>Fabrikam laptop, $1,899.99, 28 Nov <a href="message://%3Corder-88@fabrikam.example%3E">receipt</a></li>
+<li>Contoso Air, two return flights to Lisbon, $1,420.00, 3 Apr <a href="mid:booking-12@contoso.example">receipt</a></li>
+</ol>
+</details>
+</section>
+<section id="subscriptions">
+<details open>
+<summary><h2>Subscriptions</h2></summary>
+<p>14 active at year end, costing <strong>$2,112 a year</strong> at today&#39;s prices.</p>
+<div class="table"><table>
+<thead><tr><th>Service</th><th class="num">Now</th><th class="num">Was</th><th class="mid">Kept?</th></tr></thead>
+<tbody>
+<tr><td>StreamCo</td><td class="num">$15.99</td><td class="num">$13.99</td><td class="mid">yes</td></tr>
+<tr><td>CloudBox</td><td class="num">EUR 11,99</td><td class="num">EUR 9,99</td><td class="mid">yes</td></tr>
+</tbody>
+</table></div>
+</details>
+</section>
+<p class="closing"><em>412 receipts found. Purchases that sent no email are not in this review.</em></p>
+</main>
+</div>
+<footer>Made by sully from the mail on your computer. sully reads and files mail, and never sends any.</footer>
+<script>
+  
+  function unfold(all) {
+    var e = document.getElementById(location.hash.slice(1));
+    if (e) e.querySelectorAll(all ? 'details' : ':scope > details').forEach(function (d) { d.open = true; });
+  }
+  addEventListener('beforeprint', function () { document.querySelectorAll('details').forEach(function (d) { d.open = true; }); });
+  addEventListener('hashchange', function () { unfold(false); });
+  unfold(true);
+</script>
+</body>
+</html>

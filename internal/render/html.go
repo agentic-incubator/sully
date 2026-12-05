@@ -1,0 +1,268 @@
+package render
+
+import (
+	"html"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
+
+// tocEntry is one line of the contents list at the side of the page.
+type tocEntry struct {
+	ID    string
+	Name  string
+	Count int
+	Sub   bool // a "###" heading inside a section
+}
+
+// document is a Markdown text laid out as a page: what comes before the first "##" heading, then one
+// folding section per "##" heading.
+type document struct {
+	body strings.Builder
+	toc  []tocEntry
+	ids  map[string]int
+	open bool // a section is open
+}
+
+// HTMLBody renders Markdown as the HTML that goes inside the page (no page wrapper, no contents list).
+func HTMLBody(md string) string {
+	body, _ := layout(md)
+	return body
+}
+
+func layout(md string) (string, []tocEntry) {
+	d := &document{ids: map[string]int{}}
+	blocks := Parse(md)
+	for i := 0; i < len(blocks); i++ {
+		bl := blocks[i]
+		switch bl.Kind {
+		case KindBullet, KindNumber:
+			end := i
+			for end < len(blocks) && (blocks[end].Kind == KindBullet || blocks[end].Kind == KindNumber) {
+				end++
+			}
+			d.list(blocks[i:end])
+			i = end - 1
+		case KindTable:
+			d.table(bl)
+		case KindH1:
+			d.closeSection()
+			d.body.WriteString("<h1>" + Inline(bl.Text) + "</h1>\n")
+		case KindH2:
+			d.section(bl.Text)
+		case KindH3:
+			name, _ := HeadingCount(bl.Text)
+			id := d.id(bl.Text)
+			d.toc = append(d.toc, tocEntry{ID: id, Name: name, Sub: true})
+			d.body.WriteString(`<h3 id="` + id + `">` + Inline(bl.Text) + "</h3>\n")
+		default:
+			class := ""
+			if d.open && i == len(blocks)-1 && isClosing(bl.Text) {
+				// A last line in italics closes the page, outside the last section's fold.
+				d.closeSection()
+				class = ` class="closing"`
+			}
+			d.body.WriteString("<p" + class + ">" + Inline(bl.Text) + "</p>\n")
+		}
+	}
+	d.closeSection()
+	return d.body.String(), d.toc
+}
+
+func isClosing(text string) bool {
+	t := strings.TrimSpace(text)
+	return len(t) > 2 && strings.HasPrefix(t, "*") && strings.HasSuffix(t, "*") && !strings.HasPrefix(t, "**")
+}
+
+// id returns a page-wide unique id for a heading.
+func (d *document) id(heading string) string {
+	id := Anchor(heading)
+	d.ids[id]++
+	if n := d.ids[id]; n > 1 {
+		id += "-" + strconv.Itoa(n)
+	}
+	return id
+}
+
+// section starts a folding section: its heading is the line that folds it.
+func (d *document) section(heading string) {
+	d.closeSection()
+	name, count := HeadingCount(heading)
+	id := d.id(heading)
+	d.toc = append(d.toc, tocEntry{ID: id, Name: name, Count: count})
+	d.body.WriteString(`<section id="` + id + `">` + "\n<details open>\n<summary><h2>" + html.EscapeString(name))
+	if count > 0 {
+		d.body.WriteString(` <span class="count">` + strconv.Itoa(count) + `</span>`)
+	}
+	d.body.WriteString("</h2></summary>\n")
+	d.open = true
+}
+
+func (d *document) closeSection() {
+	if d.open {
+		d.body.WriteString("</details>\n</section>\n")
+		d.open = false
+	}
+}
+
+// list renders a run of list items. An item "and 12 more" folds every item after it, up to the end of
+// the list, under a line the reader can open.
+func (d *document) list(items []Block) {
+	// Find the fold: the first top-level "and 12 more" with items after it.
+	fold := -1
+	for i, it := range items {
+		if _, more := More(it.Text); more && it.Level == 0 && i < len(items)-1 {
+			fold = i
+			break
+		}
+	}
+	if fold < 0 {
+		writeList(&d.body, items, "")
+		return
+	}
+	var hidden strings.Builder
+	writeList(&hidden, items[fold+1:], "")
+	more := `<li class="more"><details><summary>` + Inline(items[fold].Text) + "</summary>\n" + hidden.String() + "</details></li>\n"
+	if fold == 0 {
+		tag := listTag(items[0])
+		d.body.WriteString("<" + tag + ">\n" + more + "</" + tag + ">\n")
+		return
+	}
+	writeList(&d.body, items[:fold], more)
+}
+
+func listTag(it Block) string {
+	if it.Kind == KindNumber {
+		return "ol"
+	}
+	return "ul"
+}
+
+// writeList writes list items as nested lists. last, when set, is one more ready-made item that closes
+// the outermost list.
+func writeList(b *strings.Builder, items []Block, last string) {
+	var open []string // stack of open list tags
+	closeTo := func(depth int) {
+		for len(open) > depth {
+			b.WriteString("</li>\n")
+			if len(open) == 1 {
+				b.WriteString(last)
+			}
+			b.WriteString("</" + open[len(open)-1] + ">\n")
+			open = open[:len(open)-1]
+		}
+	}
+	for _, it := range items {
+		tag := listTag(it)
+		depth := it.Level + 1
+		if len(open) > depth {
+			closeTo(depth)
+		}
+		if len(open) == depth && open[depth-1] != tag && depth > 1 {
+			closeTo(depth - 1)
+		}
+		class := ""
+		if _, more := More(it.Text); more && it.Level == 0 {
+			class = ` class="more"`
+		}
+		if len(open) == depth {
+			b.WriteString("</li>\n<li" + class + ">")
+		} else {
+			for len(open) < depth {
+				b.WriteString("<" + tag + ">\n<li" + class + ">")
+				open = append(open, tag)
+			}
+		}
+		b.WriteString(Inline(it.Text))
+		for _, line := range it.Detail {
+			b.WriteString(`<span class="detail">` + Inline(line) + "</span>")
+		}
+	}
+	closeTo(0)
+}
+
+var numericRE = regexp.MustCompile(`^[-+−–(<>~≈]*\s?(?:[A-Z]{3}\s?|[A-Z]{0,2}[$€£¥₹₩₽₺₪₫฿₴₦]\s?)?[-−]?\d[\d.,'\x{00A0}\x{202F} ]*\s?(?:%|[A-Z]{3}|[$€£¥₹₩₽₺₪₫฿₴₦]|[kKmM]|bn)?\)?$`)
+
+// numeric reports whether a table cell holds a number: an amount, a count, a share.
+func numeric(cell string) bool {
+	return numericRE.MatchString(strings.TrimSpace(Plain(cell)))
+}
+
+// barLength reports whether a cell is made only of block characters, and how many: "███████" is a bar
+// of 7. The annual review writes its small charts this way, so that they read in plain Markdown too.
+func barLength(cell string) (int, bool) {
+	t := strings.TrimSpace(cell)
+	if t == "" {
+		return 0, false
+	}
+	for _, r := range t {
+		if r < '█' || r > '▏' { // █ and the narrower blocks ▉▊▋▌▍▎▏
+			return 0, false
+		}
+	}
+	return utf8.RuneCountInString(t), true
+}
+
+// table renders a table. A column is right-aligned when its alignment marker says so, or when it has
+// no marker and every cell in it is a number. A column of block-character cells is drawn as bars, each
+// as wide as its cell is long compared with the longest cell of the column.
+func (d *document) table(t Block) {
+	width := len(t.Header)
+	align := make([]string, width)
+	longest := make([]int, width) // the longest bar of each column; 0 = not a column of bars
+	for c := 0; c < width; c++ {
+		align[c] = t.Align[c]
+		numbers, filled, bars := 0, 0, 0
+		for _, row := range t.Rows {
+			if strings.TrimSpace(row[c]) == "" {
+				continue
+			}
+			filled++
+			if n, ok := barLength(row[c]); ok {
+				bars++
+				longest[c] = max(longest[c], n)
+			} else if numeric(row[c]) {
+				numbers++
+			}
+		}
+		if bars == 0 || bars != filled {
+			longest[c] = 0
+		}
+		if align[c] == AlignNone && filled > 0 && numbers == filled {
+			align[c] = AlignRight
+		}
+	}
+	class := func(c int) string {
+		switch {
+		case longest[c] > 0:
+			return ` class="bar"`
+		case align[c] == AlignRight:
+			return ` class="num"`
+		case align[c] == AlignCenter:
+			return ` class="mid"`
+		}
+		return ""
+	}
+	b := &d.body
+	b.WriteString("<div class=\"table\"><table>\n<thead><tr>")
+	for c, h := range t.Header {
+		b.WriteString("<th" + class(c) + ">" + Inline(h) + "</th>")
+	}
+	b.WriteString("</tr></thead>\n<tbody>\n")
+	for _, row := range t.Rows {
+		b.WriteString("<tr>")
+		for c := 0; c < width; c++ {
+			b.WriteString("<td" + class(c) + ">")
+			if n, ok := barLength(row[c]); ok && longest[c] > 0 {
+				percent := max(n*100/longest[c], 1)
+				b.WriteString(`<span class="bar" style="width:` + strconv.Itoa(percent) + `%"></span>`)
+			} else {
+				b.WriteString(Inline(row[c]))
+			}
+			b.WriteString("</td>")
+		}
+		b.WriteString("</tr>\n")
+	}
+	b.WriteString("</tbody>\n</table></div>\n")
+}
