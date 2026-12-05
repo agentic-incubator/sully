@@ -1,0 +1,6 @@
+{
+  "name": "sully-thunderbird-addon",
+  "description": "Only tells Node that the add-on's .js files are ES modules, so its tests can run with `node --test`. No dependencies. Not part of the .xpi.",
+  "private": true,
+  "type": "module"
+}

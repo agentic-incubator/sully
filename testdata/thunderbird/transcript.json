@@ -1,0 +1,1667 @@
+{
+  "about": "A recorded conversation between sully and the Thunderbird add-on, played against mailbox.json in order. The add-on's Node tests check that the real add-on still answers like this; the Go tests check that sully's stand-in add-on answers the same. Wording (\"message\") is left out and listing tokens (\"snap\") are blanked. Written by: node bridges/thunderbird/test/transcript.js --record",
+  "steps": [
+    {
+      "name": "ping",
+      "request": {
+        "op": "ping"
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "protocol": 1,
+          "addon": "0.1.0",
+          "app": "Thunderbird",
+          "app_version": "161.0"
+        }
+      }
+    },
+    {
+      "name": "accounts",
+      "request": {
+        "op": "accounts"
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "accounts": [
+            {
+              "id": "account1",
+              "name": "Dana at home",
+              "type": "imap",
+              "emails": [
+                "dana.reyes@example.com"
+              ],
+              "top": [
+                "INBOX",
+                "[Gmail]",
+                "Receipts",
+                "2026"
+              ]
+            },
+            {
+              "id": "account2",
+              "name": "Dana at Contoso",
+              "type": "ews",
+              "emails": [
+                "dana@contoso.example",
+                "dana.reyes@contoso.example"
+              ],
+              "top": [
+                "Inbox",
+                "Sent Items",
+                "Deleted Items",
+                "Junk Email",
+                "Drafts",
+                "Archive",
+                "Outbox",
+                "Projects"
+              ]
+            },
+            {
+              "id": "account3",
+              "name": "Dana at Fabrikam",
+              "type": "imap",
+              "emails": [
+                "dana@fabrikam.example"
+              ],
+              "top": [
+                "INBOX",
+                "Sent",
+                "Trash",
+                "Templates",
+                "Saved Search"
+              ]
+            },
+            {
+              "id": "account4",
+              "name": "Local Folders",
+              "type": "local",
+              "emails": [],
+              "top": [
+                "Trash",
+                "Unsent Messages"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "folders of the Gmail account",
+      "request": {
+        "op": "folders",
+        "args": {
+          "account": "account1"
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "folders": [
+            {
+              "path": "INBOX",
+              "name": "Inbox",
+              "special": [
+                "inbox"
+              ]
+            },
+            {
+              "path": "[Gmail]",
+              "name": "[Gmail]",
+              "special": []
+            },
+            {
+              "path": "[Gmail]/All Mail",
+              "name": "All Mail",
+              "special": [
+                "archives"
+              ]
+            },
+            {
+              "path": "[Gmail]/Sent Mail",
+              "name": "Sent Mail",
+              "special": [
+                "sent"
+              ]
+            },
+            {
+              "path": "[Gmail]/Drafts",
+              "name": "Drafts",
+              "special": [
+                "drafts"
+              ]
+            },
+            {
+              "path": "[Gmail]/Spam",
+              "name": "Spam",
+              "special": [
+                "junk"
+              ]
+            },
+            {
+              "path": "[Gmail]/Trash",
+              "name": "Trash",
+              "special": [
+                "trash"
+              ]
+            },
+            {
+              "path": "[Gmail]/Trash/2026",
+              "name": "2026",
+              "special": []
+            },
+            {
+              "path": "Receipts",
+              "name": "Receipts",
+              "special": []
+            },
+            {
+              "path": "2026",
+              "name": "2026",
+              "special": []
+            },
+            {
+              "path": "2026/11",
+              "name": "11",
+              "special": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "folders of the Outlook account",
+      "request": {
+        "op": "folders",
+        "args": {
+          "account": "account2"
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "folders": [
+            {
+              "path": "Inbox",
+              "name": "Inbox",
+              "special": [
+                "inbox"
+              ]
+            },
+            {
+              "path": "Sent Items",
+              "name": "Sent Items",
+              "special": [
+                "sent"
+              ]
+            },
+            {
+              "path": "Deleted Items",
+              "name": "Deleted Items",
+              "special": [
+                "trash"
+              ]
+            },
+            {
+              "path": "Junk Email",
+              "name": "Junk Email",
+              "special": [
+                "junk"
+              ]
+            },
+            {
+              "path": "Drafts",
+              "name": "Drafts",
+              "special": [
+                "drafts"
+              ]
+            },
+            {
+              "path": "Archive",
+              "name": "Archive",
+              "special": [
+                "archives"
+              ]
+            },
+            {
+              "path": "Outbox",
+              "name": "Outbox",
+              "special": [
+                "outbox"
+              ]
+            },
+            {
+              "path": "Projects",
+              "name": "Projects",
+              "special": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "folders: saved searches are left out",
+      "request": {
+        "op": "folders",
+        "args": {
+          "account": "account3"
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "folders": [
+            {
+              "path": "INBOX",
+              "name": "Inbox",
+              "special": [
+                "inbox"
+              ]
+            },
+            {
+              "path": "Sent",
+              "name": "Sent",
+              "special": [
+                "sent"
+              ]
+            },
+            {
+              "path": "Trash",
+              "name": "Trash",
+              "special": [
+                "trash"
+              ]
+            },
+            {
+              "path": "Templates",
+              "name": "Templates",
+              "special": [
+                "templates"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "folders of an account that is not there",
+      "request": {
+        "op": "folders",
+        "args": {
+          "account": "account99"
+        }
+      },
+      "reply": {
+        "ok": false,
+        "error": {
+          "code": "not_found"
+        }
+      }
+    },
+    {
+      "name": "folders without an account",
+      "request": {
+        "op": "folders",
+        "args": {}
+      },
+      "reply": {
+        "ok": false,
+        "error": {
+          "code": "bad_request"
+        }
+      }
+    },
+    {
+      "name": "list the Gmail account, first page",
+      "request": {
+        "op": "list",
+        "args": {
+          "account": "account1",
+          "limit": 3
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "messages": [
+            {
+              "id": "g6.archived@lists.example.org",
+              "date": 1792476000000,
+              "author": "Garden Club <club@lists.example.org>",
+              "to": [
+                "members@lists.example.org"
+              ],
+              "cc": [],
+              "bcc": [],
+              "subject": "October meeting notes",
+              "read": true,
+              "flagged": false,
+              "size": 5200,
+              "path": "[Gmail]/All Mail"
+            },
+            {
+              "id": "g5.filed@mail.contoso.example",
+              "date": 1793724300000,
+              "author": "Sam Okafor <sam@contoso.example>",
+              "to": [
+                "Dana Reyes <dana.reyes@example.com>"
+              ],
+              "cc": [],
+              "bcc": [],
+              "subject": "Lunch on Friday?",
+              "read": true,
+              "flagged": false,
+              "size": 1500,
+              "path": "2026/11"
+            },
+            {
+              "id": "g3.receipt@shop.fabrikam.example",
+              "date": 1794744000000,
+              "author": "Fabrikam Shop <orders@shop.fabrikam.example>",
+              "to": [
+                "dana.reyes@example.com"
+              ],
+              "cc": [],
+              "bcc": [],
+              "subject": "Receipt for order 10042",
+              "read": true,
+              "flagged": false,
+              "size": 9100,
+              "path": "Receipts"
+            }
+          ],
+          "next": {
+            "date": 1794744000000,
+            "id": "g3.receipt@shop.fabrikam.example",
+            "snap": "*"
+          }
+        }
+      }
+    },
+    {
+      "name": "list the Gmail account, second page",
+      "request": {
+        "op": "list",
+        "args": {
+          "account": "account1",
+          "limit": 3,
+          "after": "$after",
+          "snap": "$snap"
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "messages": [
+            {
+              "id": "g1.invoice@mail.acme.example",
+              "date": 1795853700000,
+              "author": "Acme Billing <billing@acme.example>",
+              "to": [
+                "Dana Reyes <dana.reyes@example.com>"
+              ],
+              "cc": [],
+              "bcc": [],
+              "subject": "Your November invoice from Acme",
+              "read": false,
+              "flagged": true,
+              "size": 18250,
+              "path": "INBOX"
+            },
+            {
+              "id": "g2.newsletter@news.northwind.example",
+              "date": 1796108400000,
+              "author": "Northwind Weekly <weekly@news.northwind.example>",
+              "to": [
+                "dana.reyes@example.com"
+              ],
+              "cc": [],
+              "bcc": [],
+              "subject": "Northwind Weekly: winter timetable",
+              "read": true,
+              "flagged": false,
+              "size": 64120,
+              "path": "INBOX"
+            },
+            {
+              "id": "g9.notlocal@mail.contoso.example",
+              "date": 1796108400000,
+              "author": "Contoso Travel <travel@contoso.example>",
+              "to": [
+                "Dana Reyes <dana.reyes@example.com>"
+              ],
+              "cc": [
+                "Sam Okafor <sam@contoso.example>"
+              ],
+              "bcc": [],
+              "subject": "Your itinerary",
+              "read": false,
+              "flagged": false,
+              "size": 2048000,
+              "path": "INBOX"
+            }
+          ],
+          "next": {
+            "date": 1796108400000,
+            "id": "g9.notlocal@mail.contoso.example",
+            "snap": "*"
+          }
+        }
+      }
+    },
+    {
+      "name": "list the Gmail account, last page",
+      "request": {
+        "op": "list",
+        "args": {
+          "account": "account1",
+          "limit": 3,
+          "after": "$after",
+          "snap": "$snap"
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "messages": [
+            {
+              "id": "g4.reply@example.com",
+              "date": 1796207400000,
+              "author": "Dana Reyes <dana.reyes@example.com>",
+              "to": [
+                "Acme Billing <billing@acme.example>"
+              ],
+              "cc": [],
+              "bcc": [],
+              "subject": "Re: Your November invoice from Acme",
+              "read": true,
+              "flagged": false,
+              "size": 1900,
+              "path": "[Gmail]/Sent Mail"
+            }
+          ],
+          "next": null
+        }
+      }
+    },
+    {
+      "name": "list the Gmail Inbox",
+      "request": {
+        "op": "list",
+        "args": {
+          "account": "account1",
+          "path": "INBOX"
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "messages": [
+            {
+              "id": "g1.invoice@mail.acme.example",
+              "date": 1795853700000,
+              "author": "Acme Billing <billing@acme.example>",
+              "to": [
+                "Dana Reyes <dana.reyes@example.com>"
+              ],
+              "cc": [],
+              "bcc": [],
+              "subject": "Your November invoice from Acme",
+              "read": false,
+              "flagged": true,
+              "size": 18250,
+              "path": "INBOX"
+            },
+            {
+              "id": "g2.newsletter@news.northwind.example",
+              "date": 1796108400000,
+              "author": "Northwind Weekly <weekly@news.northwind.example>",
+              "to": [
+                "dana.reyes@example.com"
+              ],
+              "cc": [],
+              "bcc": [],
+              "subject": "Northwind Weekly: winter timetable",
+              "read": true,
+              "flagged": false,
+              "size": 64120,
+              "path": "INBOX"
+            },
+            {
+              "id": "g9.notlocal@mail.contoso.example",
+              "date": 1796108400000,
+              "author": "Contoso Travel <travel@contoso.example>",
+              "to": [
+                "Dana Reyes <dana.reyes@example.com>"
+              ],
+              "cc": [
+                "Sam Okafor <sam@contoso.example>"
+              ],
+              "bcc": [],
+              "subject": "Your itinerary",
+              "read": false,
+              "flagged": false,
+              "size": 2048000,
+              "path": "INBOX"
+            }
+          ],
+          "next": null
+        }
+      }
+    },
+    {
+      "name": "list All Mail as it is",
+      "request": {
+        "op": "list",
+        "args": {
+          "account": "account1",
+          "path": "[Gmail]/All Mail",
+          "limit": 2
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "messages": [
+            {
+              "id": "g6.archived@lists.example.org",
+              "date": 1792476000000,
+              "author": "Garden Club <club@lists.example.org>",
+              "to": [
+                "members@lists.example.org"
+              ],
+              "cc": [],
+              "bcc": [],
+              "subject": "October meeting notes",
+              "read": true,
+              "flagged": false,
+              "size": 5200,
+              "path": "[Gmail]/All Mail"
+            },
+            {
+              "id": "g5.filed@mail.contoso.example",
+              "date": 1793724300000,
+              "author": "Sam Okafor <sam@contoso.example>",
+              "to": [
+                "Dana Reyes <dana.reyes@example.com>"
+              ],
+              "cc": [],
+              "bcc": [],
+              "subject": "Lunch on Friday?",
+              "read": true,
+              "flagged": false,
+              "size": 1500,
+              "path": "[Gmail]/All Mail"
+            }
+          ],
+          "next": {
+            "date": 1793724300000,
+            "id": "g5.filed@mail.contoso.example",
+            "snap": "*"
+          }
+        }
+      }
+    },
+    {
+      "name": "list the Outlook account since a time",
+      "request": {
+        "op": "list",
+        "args": {
+          "account": "account2",
+          "since": 1796292000000
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "messages": [
+            {
+              "id": "o2.report@contoso.example",
+              "date": 1796295600000,
+              "author": "Reports <reports@contoso.example>",
+              "to": [
+                "dana@contoso.example"
+              ],
+              "cc": [],
+              "bcc": [],
+              "subject": "Weekly report",
+              "read": false,
+              "flagged": false,
+              "size": 220000,
+              "path": "Inbox"
+            },
+            {
+              "id": "o3.sent@contoso.example",
+              "date": 1796299200000,
+              "author": "Dana Reyes <dana@contoso.example>",
+              "to": [
+                "Priya Nair <priya@contoso.example>"
+              ],
+              "cc": [],
+              "bcc": [],
+              "subject": "Re: Planning meeting moved to Thursday",
+              "read": true,
+              "flagged": false,
+              "size": 1200,
+              "path": "Sent Items"
+            }
+          ],
+          "next": null
+        }
+      }
+    },
+    {
+      "name": "list the local account: nothing to list",
+      "request": {
+        "op": "list",
+        "args": {
+          "account": "account4"
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "messages": [],
+          "next": null
+        }
+      }
+    },
+    {
+      "name": "list a folder that is not there",
+      "request": {
+        "op": "list",
+        "args": {
+          "account": "account1",
+          "path": "Nowhere"
+        }
+      },
+      "reply": {
+        "ok": false,
+        "error": {
+          "code": "not_found"
+        }
+      }
+    },
+    {
+      "name": "get a message",
+      "request": {
+        "op": "get",
+        "args": {
+          "account": "account1",
+          "path": "INBOX",
+          "id": "g1.invoice@mail.acme.example"
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "message": {
+            "id": "g1.invoice@mail.acme.example",
+            "date": 1795853700000,
+            "author": "Acme Billing <billing@acme.example>",
+            "to": [
+              "Dana Reyes <dana.reyes@example.com>"
+            ],
+            "cc": [],
+            "bcc": [],
+            "subject": "Your November invoice from Acme",
+            "read": false,
+            "flagged": true,
+            "size": 18250,
+            "path": "INBOX"
+          }
+        }
+      }
+    },
+    {
+      "name": "get a message with its extra headers",
+      "request": {
+        "op": "get",
+        "args": {
+          "account": "account1",
+          "path": "INBOX",
+          "id": "g1.invoice@mail.acme.example",
+          "headers": true
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "message": {
+            "id": "g1.invoice@mail.acme.example",
+            "date": 1795853700000,
+            "author": "Acme Billing <billing@acme.example>",
+            "to": [
+              "Dana Reyes <dana.reyes@example.com>"
+            ],
+            "cc": [],
+            "bcc": [],
+            "subject": "Your November invoice from Acme",
+            "read": false,
+            "flagged": true,
+            "size": 18250,
+            "path": "INBOX"
+          },
+          "headers": {
+            "list-id": [
+              "Acme billing notices <billing.acme.example>"
+            ],
+            "list-unsubscribe": [
+              "<https://acme.example/unsubscribe?u=4711>, <mailto:leave@acme.example>"
+            ],
+            "list-unsubscribe-post": [
+              "List-Unsubscribe=One-Click"
+            ],
+            "precedence": [
+              "bulk"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "get a sent reply with its extra headers",
+      "request": {
+        "op": "get",
+        "args": {
+          "account": "account1",
+          "path": "[Gmail]/Sent Mail",
+          "id": "g4.reply@example.com",
+          "headers": true
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "message": {
+            "id": "g4.reply@example.com",
+            "date": 1796207400000,
+            "author": "Dana Reyes <dana.reyes@example.com>",
+            "to": [
+              "Acme Billing <billing@acme.example>"
+            ],
+            "cc": [],
+            "bcc": [],
+            "subject": "Re: Your November invoice from Acme",
+            "read": true,
+            "flagged": false,
+            "size": 1900,
+            "path": "[Gmail]/Sent Mail"
+          },
+          "headers": {
+            "in-reply-to": [
+              "<g1.invoice@mail.acme.example>"
+            ],
+            "references": [
+              "<g0.first@mail.acme.example> <g1.invoice@mail.acme.example>"
+            ],
+            "reply-to": [
+              "Dana Reyes <dana.reyes@example.com>"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "get: headers that cannot be read",
+      "request": {
+        "op": "get",
+        "args": {
+          "account": "account1",
+          "path": "INBOX",
+          "id": "g9.notlocal@mail.contoso.example",
+          "headers": true
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "message": {
+            "id": "g9.notlocal@mail.contoso.example",
+            "date": 1796108400000,
+            "author": "Contoso Travel <travel@contoso.example>",
+            "to": [
+              "Dana Reyes <dana.reyes@example.com>"
+            ],
+            "cc": [
+              "Sam Okafor <sam@contoso.example>"
+            ],
+            "bcc": [],
+            "subject": "Your itinerary",
+            "read": false,
+            "flagged": false,
+            "size": 2048000,
+            "path": "INBOX"
+          },
+          "headers_missing": true
+        }
+      }
+    },
+    {
+      "name": "get a message that is not there",
+      "request": {
+        "op": "get",
+        "args": {
+          "account": "account1",
+          "path": "INBOX",
+          "id": "nobody@example.com"
+        }
+      },
+      "reply": {
+        "ok": false,
+        "error": {
+          "code": "not_found"
+        }
+      }
+    },
+    {
+      "name": "get from the wrong folder",
+      "request": {
+        "op": "get",
+        "args": {
+          "account": "account1",
+          "path": "Receipts",
+          "id": "g1.invoice@mail.acme.example"
+        }
+      },
+      "reply": {
+        "ok": false,
+        "error": {
+          "code": "not_found"
+        }
+      }
+    },
+    {
+      "name": "body with plain text and HTML",
+      "request": {
+        "op": "body",
+        "args": {
+          "account": "account1",
+          "path": "INBOX",
+          "id": "g1.invoice@mail.acme.example"
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "plain": "Hello Dana,\n\nYour invoice 2026-1107 for 42.00 EUR is ready.\nView it at https://acme.example/invoices/2026-1107\n\nAcme Billing",
+          "html": "<html><body><p>Hello Dana,</p><p>Your invoice <b>2026-1107</b> for 42.00 EUR is ready.</p><p><a href=\"https://acme.example/invoices/2026-1107\">View invoice</a></p></body></html>",
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "body with HTML only",
+      "request": {
+        "op": "body",
+        "args": {
+          "account": "account1",
+          "path": "INBOX",
+          "id": "g2.newsletter@news.northwind.example"
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "plain": "",
+          "html": "<html><head><style>p{color:red}</style><title>Weekly</title></head><body><h1>Winter timetable</h1><p>Trains run every 20&nbsp;minutes &amp; buses every 10.</p><ul><li><a href=\"https://news.northwind.example/timetable\">Full timetable</a></li><li>Contact: <a href=\"mailto:help@northwind.example\">help</a></li></ul><script>alert(1)</script></body></html>",
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "body that is not downloaded",
+      "request": {
+        "op": "body",
+        "args": {
+          "account": "account1",
+          "path": "INBOX",
+          "id": "g9.notlocal@mail.contoso.example"
+        }
+      },
+      "reply": {
+        "ok": false,
+        "error": {
+          "code": "body_not_local"
+        }
+      }
+    },
+    {
+      "name": "body leaves attachments out",
+      "request": {
+        "op": "body",
+        "args": {
+          "account": "account2",
+          "path": "Inbox",
+          "id": "o2.report@contoso.example"
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "plain": "The weekly report is attached.",
+          "html": "",
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "ensure a folder that is there",
+      "request": {
+        "op": "ensure_folder",
+        "args": {
+          "account": "account1",
+          "path": "2026/11"
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "folder": {
+            "path": "2026/11",
+            "name": "11",
+            "special": []
+          },
+          "created": false
+        }
+      }
+    },
+    {
+      "name": "ensure the Inbox",
+      "request": {
+        "op": "ensure_folder",
+        "args": {
+          "account": "account1",
+          "path": "INBOX"
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "folder": {
+            "path": "INBOX",
+            "name": "Inbox",
+            "special": [
+              "inbox"
+            ]
+          },
+          "created": false
+        }
+      }
+    },
+    {
+      "name": "ensure a new month",
+      "request": {
+        "op": "ensure_folder",
+        "args": {
+          "account": "account1",
+          "path": "2026/12"
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "folder": {
+            "path": "2026/12",
+            "name": "12",
+            "special": []
+          },
+          "created": true
+        }
+      }
+    },
+    {
+      "name": "ensure the new month again",
+      "request": {
+        "op": "ensure_folder",
+        "args": {
+          "account": "account1",
+          "path": "2026/12"
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "folder": {
+            "path": "2026/12",
+            "name": "12",
+            "special": []
+          },
+          "created": false
+        }
+      }
+    },
+    {
+      "name": "ensure a new year and month",
+      "request": {
+        "op": "ensure_folder",
+        "args": {
+          "account": "account2",
+          "path": "2027/01"
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "folder": {
+            "path": "2027/01",
+            "name": "01",
+            "special": []
+          },
+          "created": true
+        }
+      }
+    },
+    {
+      "name": "ensure an ordinary folder that is not there",
+      "request": {
+        "op": "ensure_folder",
+        "args": {
+          "account": "account1",
+          "path": "Receipts/New"
+        }
+      },
+      "reply": {
+        "ok": false,
+        "error": {
+          "code": "not_found"
+        }
+      }
+    },
+    {
+      "name": "ensure a month folder inside Trash",
+      "request": {
+        "op": "ensure_folder",
+        "args": {
+          "account": "account1",
+          "path": "[Gmail]/Trash/2026/12"
+        }
+      },
+      "reply": {
+        "ok": false,
+        "error": {
+          "code": "refused"
+        }
+      }
+    },
+    {
+      "name": "ensure with a broken path",
+      "request": {
+        "op": "ensure_folder",
+        "args": {
+          "account": "account1",
+          "path": "2026//12"
+        }
+      },
+      "reply": {
+        "ok": false,
+        "error": {
+          "code": "bad_request"
+        }
+      }
+    },
+    {
+      "name": "folders after creating",
+      "request": {
+        "op": "folders",
+        "args": {
+          "account": "account2"
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "folders": [
+            {
+              "path": "Inbox",
+              "name": "Inbox",
+              "special": [
+                "inbox"
+              ]
+            },
+            {
+              "path": "Sent Items",
+              "name": "Sent Items",
+              "special": [
+                "sent"
+              ]
+            },
+            {
+              "path": "Deleted Items",
+              "name": "Deleted Items",
+              "special": [
+                "trash"
+              ]
+            },
+            {
+              "path": "Junk Email",
+              "name": "Junk Email",
+              "special": [
+                "junk"
+              ]
+            },
+            {
+              "path": "Drafts",
+              "name": "Drafts",
+              "special": [
+                "drafts"
+              ]
+            },
+            {
+              "path": "Archive",
+              "name": "Archive",
+              "special": [
+                "archives"
+              ]
+            },
+            {
+              "path": "Outbox",
+              "name": "Outbox",
+              "special": [
+                "outbox"
+              ]
+            },
+            {
+              "path": "Projects",
+              "name": "Projects",
+              "special": []
+            },
+            {
+              "path": "2027",
+              "name": "2027",
+              "special": []
+            },
+            {
+              "path": "2027/01",
+              "name": "01",
+              "special": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "move into the new month",
+      "request": {
+        "op": "move",
+        "args": {
+          "account": "account1",
+          "from": "INBOX",
+          "to": "2026/12",
+          "ids": [
+            "g1.invoice@mail.acme.example",
+            "nobody@example.com",
+            "g2.newsletter@news.northwind.example"
+          ]
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "results": [
+            {
+              "id": "g1.invoice@mail.acme.example",
+              "ok": true
+            },
+            {
+              "id": "nobody@example.com",
+              "ok": false,
+              "code": "not_found"
+            },
+            {
+              "id": "g2.newsletter@news.northwind.example",
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "move again: already there",
+      "request": {
+        "op": "move",
+        "args": {
+          "account": "account1",
+          "from": "INBOX",
+          "to": "2026/12",
+          "ids": [
+            "g1.invoice@mail.acme.example"
+          ]
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "results": [
+            {
+              "id": "g1.invoice@mail.acme.example",
+              "ok": true,
+              "note": "already_there"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "move into Trash",
+      "request": {
+        "op": "move",
+        "args": {
+          "account": "account1",
+          "from": "INBOX",
+          "to": "[Gmail]/Trash",
+          "ids": [
+            "g9.notlocal@mail.contoso.example"
+          ]
+        }
+      },
+      "reply": {
+        "ok": false,
+        "error": {
+          "code": "refused"
+        }
+      }
+    },
+    {
+      "name": "move into Junk as an undo",
+      "request": {
+        "op": "move",
+        "args": {
+          "account": "account1",
+          "from": "INBOX",
+          "to": "[Gmail]/Spam",
+          "ids": [
+            "g9.notlocal@mail.contoso.example"
+          ],
+          "restore": true
+        }
+      },
+      "reply": {
+        "ok": false,
+        "error": {
+          "code": "refused"
+        }
+      }
+    },
+    {
+      "name": "move into an ordinary folder",
+      "request": {
+        "op": "move",
+        "args": {
+          "account": "account1",
+          "from": "INBOX",
+          "to": "Receipts",
+          "ids": [
+            "g9.notlocal@mail.contoso.example"
+          ]
+        }
+      },
+      "reply": {
+        "ok": false,
+        "error": {
+          "code": "refused"
+        }
+      }
+    },
+    {
+      "name": "move back to the Inbox without saying it is an undo",
+      "request": {
+        "op": "move",
+        "args": {
+          "account": "account1",
+          "from": "2026/12",
+          "to": "INBOX",
+          "ids": [
+            "g1.invoice@mail.acme.example"
+          ]
+        }
+      },
+      "reply": {
+        "ok": false,
+        "error": {
+          "code": "refused"
+        }
+      }
+    },
+    {
+      "name": "move back to the Inbox as an undo",
+      "request": {
+        "op": "move",
+        "args": {
+          "account": "account1",
+          "from": "2026/12",
+          "to": "INBOX",
+          "ids": [
+            "g1.invoice@mail.acme.example"
+          ],
+          "restore": true
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "results": [
+            {
+              "id": "g1.invoice@mail.acme.example",
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "move out of Gmail's Sent: copied, not moved",
+      "request": {
+        "op": "move",
+        "args": {
+          "account": "account1",
+          "from": "[Gmail]/Sent Mail",
+          "to": "2026/12",
+          "ids": [
+            "g4.reply@example.com"
+          ],
+          "wait_ms": 0
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "results": [
+            {
+              "id": "g4.reply@example.com",
+              "ok": false,
+              "code": "copied_not_moved"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "move to a folder that is not there",
+      "request": {
+        "op": "move",
+        "args": {
+          "account": "account1",
+          "from": "INBOX",
+          "to": "2031/01",
+          "ids": [
+            "g9.notlocal@mail.contoso.example"
+          ]
+        }
+      },
+      "reply": {
+        "ok": false,
+        "error": {
+          "code": "not_found"
+        }
+      }
+    },
+    {
+      "name": "move without messages",
+      "request": {
+        "op": "move",
+        "args": {
+          "account": "account1",
+          "from": "INBOX",
+          "to": "2026/12",
+          "ids": []
+        }
+      },
+      "reply": {
+        "ok": false,
+        "error": {
+          "code": "bad_request"
+        }
+      }
+    },
+    {
+      "name": "move in the Outlook account",
+      "request": {
+        "op": "move",
+        "args": {
+          "account": "account2",
+          "from": "Inbox",
+          "to": "2027/01",
+          "ids": [
+            "o2.report@contoso.example",
+            "o1.meeting@contoso.example"
+          ]
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "results": [
+            {
+              "id": "o2.report@contoso.example",
+              "ok": true
+            },
+            {
+              "id": "o1.meeting@contoso.example",
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "list the Gmail account after the moves",
+      "request": {
+        "op": "list",
+        "args": {
+          "account": "account1"
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "messages": [
+            {
+              "id": "g6.archived@lists.example.org",
+              "date": 1792476000000,
+              "author": "Garden Club <club@lists.example.org>",
+              "to": [
+                "members@lists.example.org"
+              ],
+              "cc": [],
+              "bcc": [],
+              "subject": "October meeting notes",
+              "read": true,
+              "flagged": false,
+              "size": 5200,
+              "path": "[Gmail]/All Mail"
+            },
+            {
+              "id": "g5.filed@mail.contoso.example",
+              "date": 1793724300000,
+              "author": "Sam Okafor <sam@contoso.example>",
+              "to": [
+                "Dana Reyes <dana.reyes@example.com>"
+              ],
+              "cc": [],
+              "bcc": [],
+              "subject": "Lunch on Friday?",
+              "read": true,
+              "flagged": false,
+              "size": 1500,
+              "path": "2026/11"
+            },
+            {
+              "id": "g3.receipt@shop.fabrikam.example",
+              "date": 1794744000000,
+              "author": "Fabrikam Shop <orders@shop.fabrikam.example>",
+              "to": [
+                "dana.reyes@example.com"
+              ],
+              "cc": [],
+              "bcc": [],
+              "subject": "Receipt for order 10042",
+              "read": true,
+              "flagged": false,
+              "size": 9100,
+              "path": "Receipts"
+            },
+            {
+              "id": "g1.invoice@mail.acme.example",
+              "date": 1795853700000,
+              "author": "Acme Billing <billing@acme.example>",
+              "to": [
+                "Dana Reyes <dana.reyes@example.com>"
+              ],
+              "cc": [],
+              "bcc": [],
+              "subject": "Your November invoice from Acme",
+              "read": false,
+              "flagged": true,
+              "size": 18250,
+              "path": "INBOX"
+            },
+            {
+              "id": "g2.newsletter@news.northwind.example",
+              "date": 1796108400000,
+              "author": "Northwind Weekly <weekly@news.northwind.example>",
+              "to": [
+                "dana.reyes@example.com"
+              ],
+              "cc": [],
+              "bcc": [],
+              "subject": "Northwind Weekly: winter timetable",
+              "read": true,
+              "flagged": false,
+              "size": 64120,
+              "path": "2026/12"
+            },
+            {
+              "id": "g9.notlocal@mail.contoso.example",
+              "date": 1796108400000,
+              "author": "Contoso Travel <travel@contoso.example>",
+              "to": [
+                "Dana Reyes <dana.reyes@example.com>"
+              ],
+              "cc": [
+                "Sam Okafor <sam@contoso.example>"
+              ],
+              "bcc": [],
+              "subject": "Your itinerary",
+              "read": false,
+              "flagged": false,
+              "size": 2048000,
+              "path": "INBOX"
+            },
+            {
+              "id": "g4.reply@example.com",
+              "date": 1796207400000,
+              "author": "Dana Reyes <dana.reyes@example.com>",
+              "to": [
+                "Acme Billing <billing@acme.example>"
+              ],
+              "cc": [],
+              "bcc": [],
+              "subject": "Re: Your November invoice from Acme",
+              "read": true,
+              "flagged": false,
+              "size": 1900,
+              "path": "[Gmail]/Sent Mail"
+            }
+          ],
+          "next": null
+        }
+      }
+    },
+    {
+      "name": "list the Outlook account after the moves",
+      "request": {
+        "op": "list",
+        "args": {
+          "account": "account2"
+        }
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "messages": [
+            {
+              "id": "o1.meeting@contoso.example",
+              "date": 1796288400000,
+              "author": "Priya Nair <priya@contoso.example>",
+              "to": [
+                "Dana Reyes <dana@contoso.example>"
+              ],
+              "cc": [
+                "Team <team@contoso.example>"
+              ],
+              "bcc": [],
+              "subject": "Planning meeting moved to Thursday",
+              "read": false,
+              "flagged": false,
+              "size": 3100,
+              "path": "2027/01"
+            },
+            {
+              "id": "o2.report@contoso.example",
+              "date": 1796295600000,
+              "author": "Reports <reports@contoso.example>",
+              "to": [
+                "dana@contoso.example"
+              ],
+              "cc": [],
+              "bcc": [],
+              "subject": "Weekly report",
+              "read": false,
+              "flagged": false,
+              "size": 220000,
+              "path": "2027/01"
+            },
+            {
+              "id": "o3.sent@contoso.example",
+              "date": 1796299200000,
+              "author": "Dana Reyes <dana@contoso.example>",
+              "to": [
+                "Priya Nair <priya@contoso.example>"
+              ],
+              "cc": [],
+              "bcc": [],
+              "subject": "Re: Planning meeting moved to Thursday",
+              "read": true,
+              "flagged": false,
+              "size": 1200,
+              "path": "Sent Items"
+            }
+          ],
+          "next": null
+        }
+      }
+    },
+    {
+      "name": "a request that is not on the list",
+      "request": {
+        "op": "delete",
+        "args": {
+          "account": "account1",
+          "path": "INBOX",
+          "id": "g9.notlocal@mail.contoso.example"
+        }
+      },
+      "reply": {
+        "ok": false,
+        "error": {
+          "code": "unknown_op"
+        }
+      }
+    },
+    {
+      "name": "another request that is not on the list",
+      "request": {
+        "op": "send",
+        "args": {}
+      },
+      "reply": {
+        "ok": false,
+        "error": {
+          "code": "unknown_op"
+        }
+      }
+    }
+  ]
+}
