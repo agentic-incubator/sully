@@ -1,0 +1,81 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"strings"
+	"testing"
+)
+
+// Every name, address and subject in these tests is made up.
+
+// Every name, address and subject in these tests is made up.
+
+func TestUsageHelpAndVersion(t *testing.T) {
+	w := newWorld(t)
+
+	none := w.sully()
+	if none.code != exitUsage || !strings.Contains(none.stderr, "Usage:") || none.stdout != "" {
+		t.Errorf("no command: exit %d, stdout %q, stderr %q", none.code, none.stdout, none.stderr)
+	}
+	help := w.ok("help")
+	for _, c := range registry() {
+		if !strings.Contains(help.stdout, "  sully "+c.name) {
+			t.Errorf("the usage text does not list %q:\n%s", c.name, help.stdout)
+		}
+	}
+	for _, later := range []string{"sully find", "sully ask", "sully brief", "sully engine", "sully skills", "sully mcp", "sully subs", "sully open"} {
+		if strings.Contains(help.stdout, later) {
+			t.Errorf("the usage text lists %q, which this version does not have", later)
+		}
+	}
+	for _, line := range strings.Split(help.stdout, "\n") {
+		if len(line) > 100 {
+			t.Errorf("a line of the usage text is %d characters wide: %q", len(line), line)
+		}
+	}
+	if dash := w.ok("--help"); dash.stdout != help.stdout {
+		t.Errorf("--help and help print different text")
+	}
+
+	unknown := w.sully("frobnicate")
+	if unknown.code != exitUsage || !strings.Contains(unknown.stderr, `no command "frobnicate"`) {
+		t.Errorf("unknown command: exit %d, stderr %q", unknown.code, unknown.stderr)
+	}
+	badFlag := w.sully("version", "--sideways")
+	if badFlag.code != exitUsage || !strings.Contains(badFlag.stderr, "there is no option -sideways here") || !strings.Contains(badFlag.stderr, "sully version") {
+		t.Errorf("unknown option: exit %d, stderr %q", badFlag.code, badFlag.stderr)
+	}
+	extra := w.sully("version", "please")
+	if extra.code != exitUsage || !strings.Contains(extra.stderr, "one word too many") {
+		t.Errorf("extra word: exit %d, stderr %q", extra.code, extra.stderr)
+	}
+	badGlobal := w.sully("--sideways", "version")
+	if badGlobal.code != exitUsage || !strings.Contains(badGlobal.stderr, "there is no option -sideways here") || !strings.Contains(badGlobal.stderr, "Usage:") {
+		t.Errorf("unknown option before the command: exit %d, stderr %q", badGlobal.code, badGlobal.stderr)
+	}
+
+	for _, args := range [][]string{{"help", "version"}, {"version", "--help"}, {"version", "-h"}} {
+		if res := w.ok(args...); !strings.Contains(res.stdout, "Usage:\n  sully version\n      print sully's version") {
+			t.Errorf("sully %v does not explain the command:\n%s", args, res.stdout)
+		}
+	}
+	for _, c := range registry() {
+		if c.name != "version" && c.notes == "" {
+			t.Errorf("the command %q has no help of its own", c.name)
+		}
+	}
+
+	for _, args := range [][]string{{"version"}, {"--version"}} {
+		if res := w.ok(args...); res.stdout != "sully "+version+"\n" {
+			t.Errorf("sully %v printed %q", args, res.stdout)
+		}
+	}
+	// None of that needed the mail app, the settings or the index.
+	if _, err := os.Stat(w.db); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("help and version created sully's index: %v", err)
+	}
+	if n := len(w.mailApp().Calls); n != 0 {
+		t.Errorf("help and version ran %d scripts", n)
+	}
+}
