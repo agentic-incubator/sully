@@ -123,7 +123,7 @@ func forgetSome(ctx context.Context, tx *sql.Tx, where string, args []any) (int6
 	if err != nil {
 		return 0, err
 	}
-	if err := threadRecount(ctx, tx, "temp.forget_thread"); err != nil {
+	if err := threadRecount(ctx, tx); err != nil {
 		return 0, err
 	}
 	if err := forgetOrphans(ctx, tx); err != nil {
@@ -191,18 +191,18 @@ func forgetAll(ctx context.Context, tx *sql.Tx) (int64, error) {
 	return n, nil
 }
 
-// threadRecount recomputes the counters of the threads listed in the temp table named by idsTable, and
-// deletes the ones left empty. Used after messages were deleted.
-func threadRecount(ctx context.Context, tx *sql.Tx, idsTable string) error {
+// threadRecount recomputes the counters of the threads listed in temp.forget_thread, and deletes the
+// ones left empty. Used after messages were deleted.
+func threadRecount(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE thread SET
 		  message_count   = (SELECT count(*) FROM message WHERE thread_id = thread.id),
 		  first_at        = (SELECT coalesce(min(received_at), 0) FROM message WHERE thread_id = thread.id),
 		  last_at         = (SELECT coalesce(max(received_at), 0) FROM message WHERE thread_id = thread.id),
 		  root_message_id = coalesce((SELECT message_id_hdr FROM message WHERE thread_id = thread.id ORDER BY received_at, id LIMIT 1), '')
-		WHERE id IN (SELECT id FROM `+idsTable+`)`); err != nil {
+		WHERE id IN (SELECT id FROM temp.forget_thread)`); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `DELETE FROM thread WHERE message_count = 0 AND id IN (SELECT id FROM `+idsTable+`)`)
+	_, err := tx.ExecContext(ctx, `DELETE FROM thread WHERE message_count = 0 AND id IN (SELECT id FROM temp.forget_thread)`)
 	return err
 }

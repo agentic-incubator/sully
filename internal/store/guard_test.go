@@ -79,7 +79,7 @@ func TestSchemaStoresNoBodyText(t *testing.T) {
 }
 
 // writeCalls is every write method of Writer, called with arguments that would succeed on a writable index.
-func writeCalls(f fixture, messageID, logID int64) map[string]func(d *DB) error {
+func writeCalls(f fixture, messageID, logID, inboxID int64) map[string]func(d *DB) error {
 	return map[string]func(d *DB) error{
 		"UpsertAccount": func(d *DB) error {
 			_, err := d.UpsertAccount(ctx, bridge.Account{Ref: "g", Client: bridge.ClientAppleMail, Provider: bridge.ProviderGmail, Email: me})
@@ -96,13 +96,7 @@ func writeCalls(f fixture, messageID, logID int64) map[string]func(d *DB) error 
 			_, _, err := d.UpsertMessage(ctx, f.gmail.ID, mail("ro@example.org", "a@example.org", "Read-only", 0), "", t0)
 			return err
 		},
-		"MessageMoved": func(d *DB) error {
-			inbox, err := d.FolderByPath(ctx, f.gmail.ID, "INBOX")
-			if err != nil {
-				return nil // the read must work; only the write may be refused
-			}
-			return d.MessageMoved(ctx, messageID, inbox.ID, "x")
-		},
+		"MessageMoved": func(d *DB) error { return d.MessageMoved(ctx, messageID, inboxID, "x") },
 		"LogFiling": func(d *DB) error {
 			_, err := d.LogFiling(ctx, messageID, "INBOX", "2026/12", t0)
 			return err
@@ -143,7 +137,12 @@ func TestOpenReadOnlyRefusesEveryWrite(t *testing.T) {
 	}
 	defer func() { _ = ro.Close() }()
 	ro.SetClock(func() time.Time { return t0 })
-	calls := writeCalls(f, messageID, logID)
+	// Reads work on a read-only index; the folder is looked up here so the write alone is under test.
+	inbox, err := ro.FolderByPath(ctx, f.gmail.ID, "INBOX")
+	if err != nil {
+		t.Fatalf("FolderByPath on a read-only index: %v", err)
+	}
+	calls := writeCalls(f, messageID, logID, inbox.ID)
 	for name, call := range calls {
 		if err := call(ro); !errors.Is(err, ErrReadOnly) {
 			t.Errorf("%s on a read-only index = %v, want ErrReadOnly", name, err)

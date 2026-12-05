@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"strings"
 	"time"
 )
@@ -67,6 +68,16 @@ func domainOf(email string) string {
 		return email[i+1:]
 	}
 	return ""
+}
+
+// jsonList writes a list of ids or names as JSON text, to be bound as one value and read in SQL with
+// json_each(?). A list of any length then needs no change to the SQL text.
+func jsonList[T int64 | string](values []T) (string, error) {
+	if values == nil {
+		return "[]", nil
+	}
+	b, err := json.Marshal(values)
+	return string(b), err
 }
 
 // placeholders returns "?,?,?" with n question marks.

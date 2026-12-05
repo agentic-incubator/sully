@@ -13,7 +13,7 @@ import (
 func VectorBlob(v []int8) []byte {
 	b := make([]byte, len(v))
 	for i, x := range v {
-		b[i] = byte(x)
+		b[i] = byte(x) //nolint:gosec // G115: no overflow, the same eight bits stored as a byte (-1 is 0xff)
 	}
 	return b
 }
@@ -22,7 +22,7 @@ func VectorBlob(v []int8) []byte {
 func BlobVector(b []byte) []int8 {
 	v := make([]int8, len(b))
 	for i, x := range b {
-		v[i] = int8(x)
+		v[i] = int8(x) //nolint:gosec // G115: no overflow, the same eight bits read as a signed number (0xff is -1)
 	}
 	return v
 }
