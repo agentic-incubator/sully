@@ -25,6 +25,7 @@ func registry() []command {
 		accountsCommand,
 		bridgeCommand,
 		syncCommand,
+		watchCommand,
 		fileCommand,
 		unfileCommand,
 		{
