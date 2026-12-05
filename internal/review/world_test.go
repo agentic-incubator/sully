@@ -8,6 +8,7 @@ import (
 
 	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/bridge/fake"
+	"github.com/agentic-incubator/sully/internal/query"
 	"github.com/agentic-incubator/sully/internal/store"
 	"github.com/agentic-incubator/sully/internal/store/storetest"
 )
@@ -22,6 +23,8 @@ const (
 
 // testNow is "now" in every test: Monday 5 January 2026, 09:00 UTC, just after the made-up year.
 var testNow = time.Date(2026, 1, 5, 9, 0, 0, 0, time.UTC)
+
+func fixedNow() time.Time { return testNow }
 
 func on(year int, month time.Month, day int) time.Time {
 	return time.Date(year, month, day, 10, 0, 0, 0, time.UTC)
@@ -121,6 +124,19 @@ func (w *world) deliver(l letter) int64 {
 		w.t.Fatal(err)
 	}
 	return id
+}
+
+// engine returns the read API over the index, with the test's clock.
+func (w *world) engine() *query.Engine {
+	w.t.Helper()
+	if err := w.db.RebuildSenderStats(context.Background()); err != nil {
+		w.t.Fatal(err)
+	}
+	e, err := query.New(w.db.Reader(), query.Options{Now: fixedNow})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return e
 }
 
 func addr(name, email string) bridge.Address { return bridge.Address{Name: name, Email: email} }
