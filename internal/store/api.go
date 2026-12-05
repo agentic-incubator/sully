@@ -63,6 +63,9 @@ type Candidate struct {
 	Flagged     bool
 	Received    time.Time
 	FirstSeenAt time.Time
+	// UndoneAt is when sully last moved this message back (`sully unfile`); zero if it never did. A
+	// message that was unfiled is a candidate again, so the filer decides whether to leave it be.
+	UndoneAt time.Time
 }
 
 // Ref returns the bridge reference for the candidate.

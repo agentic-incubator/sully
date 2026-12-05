@@ -10,6 +10,17 @@ import (
 // noIDPrefix starts message_id_hdr for mail that has no Message-ID header: "noid:<client_ref>".
 const noIDPrefix = "noid:"
 
+// SetClock replaces the clock the store uses where a method takes no time of its own (the "move in
+// flight" window of Candidates, the default created_at of a brief). Tests use it; nil restores time.Now.
+func (d *DB) SetClock(now func() time.Time) { d.now = now }
+
+func (d *DB) clock() time.Time {
+	if d.now != nil {
+		return d.now()
+	}
+	return time.Now()
+}
+
 // unix turns a time into what the index stores: Unix seconds, with 0 for the zero time.
 func unix(t time.Time) int64 {
 	if t.IsZero() {

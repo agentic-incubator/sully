@@ -34,6 +34,7 @@ type fixture struct {
 func newFixture(t *testing.T) fixture {
 	t.Helper()
 	d := openTemp(t)
+	d.SetClock(func() time.Time { return t0 }) // tests must not depend on the day they run
 	f := fixture{DB: d}
 	f.gmail = mustAccount(t, d, bridge.Account{Ref: "g", Client: bridge.ClientAppleMail, Provider: bridge.ProviderGmail, Email: me, Name: "Dana Reyes"})
 	f.outlook = mustAccount(t, d, bridge.Account{Ref: "o", Client: bridge.ClientAppleMail, Provider: bridge.ProviderOutlook, Email: meWork, Name: "Dana (work)"})

@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"time"
 
 	_ "modernc.org/sqlite" // the pure-Go SQLite driver, registered as "sqlite"
 )
@@ -35,6 +36,7 @@ type DB struct {
 	path string
 	rw   *sql.DB // nil when opened read-only
 	ro   *sql.DB
+	now  func() time.Time // nil = time.Now; see SetClock
 }
 
 // DefaultPath returns where the index lives: $SULLY_DB, else $XDG_DATA_HOME/sully/sully.db, else

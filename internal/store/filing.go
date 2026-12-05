@@ -1,0 +1,222 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/agentic-incubator/sully/internal/bridge"
+)
+
+// moveInFlight is how long a requested move that has neither been confirmed nor failed keeps its
+// message out of Candidates, so a slow client is not asked twice.
+const moveInFlight = 10 * time.Minute
+
+// labelChunk is how many message ids go into one "IN (...)" list.
+const labelChunk = 500
+
+// Candidates lists the messages the filer may move: mail of an account that is turned on, sitting in a
+// folder with one of the given roles (Inbox and Sent when roles is empty), that has no confirmed filing
+// still in force and no move in flight. Oldest first. accountID 0 means every account; limit 0 means no
+// limit. Labels are loaded.
+func (d *DB) Candidates(ctx context.Context, accountID int64, roles []string, limit int) ([]Candidate, error) {
+	if len(roles) == 0 {
+		roles = []string{bridge.RoleInbox, bridge.RoleSent}
+	}
+	if limit <= 0 {
+		limit = -1
+	}
+	args := []any{accountID, accountID}
+	for _, r := range roles {
+		args = append(args, r)
+	}
+	args = append(args, unix(d.clock().Add(-moveInFlight)), limit)
+	rows, err := d.ro.QueryContext(ctx, `
+		SELECT m.id, m.account_id, a.client_account_ref, a.provider, f.id, f.path, f.client_ref, f.role,
+		       m.client_ref, m.message_id_hdr, m.in_reply_to, coalesce(m.thread_id, 0), coalesce(ad.email, ''),
+		       m.subject, m.list_id, m.seen, m.flagged, m.received_at, m.first_seen_at,
+		       coalesce((SELECT max(l.undone_at) FROM filing_log l WHERE l.message_id = m.id), 0)
+		FROM account a
+		CROSS JOIN folder f ON f.account_id = a.id -- CROSS JOIN: start from the few Inbox and Sent folders,
+		CROSS JOIN message m ON m.folder_id = f.id -- not from every message in the index
+		LEFT JOIN address ad ON ad.id = m.from_address_id
+		WHERE a.enabled = 1 AND (? = 0 OR a.id = ?) AND f.role IN (`+placeholders(len(roles))+`)
+		  AND NOT EXISTS (
+		    SELECT 1 FROM filing_log l WHERE l.message_id = m.id
+		      AND ((l.confirmed_at > 0 AND l.undone_at = 0)
+		        OR (l.confirmed_at = 0 AND l.error = '' AND l.requested_at > ?)))
+		ORDER BY m.received_at, m.id
+		LIMIT ?`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Candidate
+	for rows.Next() {
+		var c Candidate
+		var received, firstSeen, undone int64
+		if err := rows.Scan(&c.MessageID, &c.AccountID, &c.AccountRef, &c.Provider, &c.FolderID, &c.FolderPath, &c.FolderRef, &c.FolderRole,
+			&c.ClientRef, &c.MessageHdr, &c.InReplyTo, &c.ThreadID, &c.From,
+			&c.Subject, &c.ListID, &c.Seen, &c.Flagged, &received, &firstSeen, &undone); err != nil {
+			return nil, err
+		}
+		c.MessageHdr = headerOf(c.MessageHdr)
+		c.Received, c.FirstSeenAt, c.UndoneAt = fromUnix(received), fromUnix(firstSeen), fromUnix(undone)
+		out = append(out, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	return out, d.loadLabels(ctx, out)
+}
+
+// loadLabels fills Labels on each candidate, a few hundred messages per query.
+func (d *DB) loadLabels(ctx context.Context, cs []Candidate) error {
+	at := make(map[int64]int, len(cs))
+	for i, c := range cs {
+		at[c.MessageID] = i
+	}
+	for start := 0; start < len(cs); start += labelChunk {
+		chunk := cs[start:min(start+labelChunk, len(cs))]
+		ids := make([]any, len(chunk))
+		for i, c := range chunk {
+			ids[i] = c.MessageID
+		}
+		if err := d.loadLabelChunk(ctx, cs, at, ids); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d *DB) loadLabelChunk(ctx context.Context, cs []Candidate, at map[int64]int, ids []any) error {
+	rows, err := d.ro.QueryContext(ctx, `
+		SELECT ml.message_id, l.name FROM message_label ml JOIN label l ON l.id = ml.label_id
+		WHERE ml.message_id IN (`+placeholders(len(ids))+`) ORDER BY ml.message_id, l.name`, ids...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id int64
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return err
+		}
+		i := at[id]
+		cs[i].Labels = append(cs[i].Labels, name)
+	}
+	return rows.Err()
+}
+
+// ThreadFolder returns the folder the most recent filing of the thread went to (confirmed and still in
+// force), so Sent mail lands beside the mail it answers. "" when nothing in the thread is filed.
+func (d *DB) ThreadFolder(ctx context.Context, threadID int64) (string, error) {
+	if threadID == 0 {
+		return "", nil
+	}
+	var path string
+	err := d.ro.QueryRowContext(ctx, `
+		SELECT l.to_folder FROM filing_log l JOIN message m ON m.id = l.message_id
+		WHERE m.thread_id = ? AND l.confirmed_at > 0 AND l.undone_at = 0
+		ORDER BY l.confirmed_at DESC, l.id DESC LIMIT 1`, threadID).Scan(&path)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return path, err
+}
+
+// LogFiling writes down that a move is being asked of the client. It returns the log id to confirm or
+// fail afterwards.
+func (d *DB) LogFiling(ctx context.Context, messageID int64, fromFolder, toFolder string, at time.Time) (int64, error) {
+	rw, err := d.writer()
+	if err != nil {
+		return 0, err
+	}
+	res, err := rw.ExecContext(ctx, `
+		INSERT INTO filing_log (message_id, from_folder, to_folder, requested_at)
+		SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM message WHERE id = ?)`,
+		messageID, fromFolder, toFolder, unix(at), messageID)
+	if err != nil {
+		return 0, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return 0, ErrNotFound
+	}
+	return res.LastInsertId()
+}
+
+// ConfirmFiling records that the client accepted the move.
+func (d *DB) ConfirmFiling(ctx context.Context, logID int64, at time.Time) error {
+	return d.changed(ctx, `UPDATE filing_log SET confirmed_at = ?, error = '' WHERE id = ?`, unix(at), logID)
+}
+
+// FailFiling records why a move did not happen. The message becomes a candidate again.
+func (d *DB) FailFiling(ctx context.Context, logID int64, reason string) error {
+	if strings.TrimSpace(reason) == "" {
+		reason = "the move failed"
+	}
+	return d.changed(ctx, `UPDATE filing_log SET error = ? WHERE id = ?`, reason, logID)
+}
+
+// MarkUndone records that the message was moved back.
+func (d *DB) MarkUndone(ctx context.Context, logID int64, at time.Time) error {
+	return d.changed(ctx, `UPDATE filing_log SET undone_at = ? WHERE id = ?`, unix(at), logID)
+}
+
+// FilingLog lists filing_log rows, newest first, with what an undo needs.
+func (d *DB) FilingLog(ctx context.Context, f FilingFilter) ([]FilingEntry, error) {
+	where := []string{"1 = 1"}
+	var args []any
+	if f.AccountID != 0 {
+		where = append(where, "m.account_id = ?")
+		args = append(args, f.AccountID)
+	}
+	if !f.Since.IsZero() {
+		where = append(where, "l.requested_at >= ?")
+		args = append(args, unix(f.Since))
+	}
+	if f.ToFolder != "" {
+		where = append(where, "l.to_folder = ?")
+		args = append(args, f.ToFolder)
+	}
+	if f.OnlyActive {
+		where = append(where, "l.confirmed_at > 0 AND l.undone_at = 0")
+	}
+	limit := f.Limit
+	if limit <= 0 {
+		limit = -1
+	}
+	args = append(args, limit)
+	rows, err := d.ro.QueryContext(ctx, `
+		SELECT l.id, l.message_id, m.account_id, a.client_account_ref, m.client_ref, m.message_id_hdr,
+		       l.from_folder, l.to_folder, l.requested_at, l.confirmed_at, l.undone_at, l.error
+		FROM filing_log l
+		JOIN message m ON m.id = l.message_id
+		JOIN account a ON a.id = m.account_id
+		WHERE `+strings.Join(where, " AND ")+`
+		ORDER BY l.requested_at DESC, l.id DESC
+		LIMIT ?`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []FilingEntry
+	for rows.Next() {
+		var e FilingEntry
+		var requested, confirmed, undone int64
+		if err := rows.Scan(&e.ID, &e.MessageID, &e.AccountID, &e.AccountRef, &e.ClientRef, &e.MessageHdr,
+			&e.FromFolder, &e.ToFolder, &requested, &confirmed, &undone, &e.Error); err != nil {
+			return nil, err
+		}
+		e.MessageHdr = headerOf(e.MessageHdr)
+		e.RequestedAt, e.ConfirmedAt, e.UndoneAt = fromUnix(requested), fromUnix(confirmed), fromUnix(undone)
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
