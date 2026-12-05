@@ -126,6 +126,8 @@ func (e *Engine) limit(n int) int {
 	return min(n, maxLimit)
 }
 
+func (e *Engine) now() time.Time { return e.opts.Now() }
+
 // fromUnix turns what the index stores (Unix seconds, 0 for "never") into a time, in UTC.
 func fromUnix(n int64) time.Time {
 	if n == 0 {
