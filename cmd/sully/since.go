@@ -1,0 +1,107 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/agentic-incubator/sully/internal/bridge"
+	"github.com/agentic-incubator/sully/internal/config"
+	"github.com/agentic-incubator/sully/internal/store"
+	"github.com/agentic-incubator/sully/internal/syncer"
+)
+
+// metaLastSync is where sully notes when it last finished reading the mail app (RFC 3339, UTC).
+const metaLastSync = "last_sync_at"
+
+// refreshRoles are the folders sully lists again from the start on a sync, to learn what was read and
+// what the person moved by hand.
+var refreshRoles = []string{bridge.RoleInbox, bridge.RoleSent}
+
+// errNeverSynced means the line between old mail and new has not been drawn yet. Nothing may be filed
+// without it: with no line, every message in the Inbox would look new.
+var errNeverSynced = errors.New("sully has not looked at your mail yet, so it does not know which mail is new. Run `sully sync` first")
+
+// filingSince reads the line between "the existing Inbox" and new mail: the moment sully's first sync
+// began. Mail that arrived before it is the backlog, and only `sully file --backfill` touches that.
+func filingSince(ctx context.Context, db *store.DB) (time.Time, error) {
+	value, err := db.Meta(ctx, store.MetaFilingSince)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("could not read sully's start time from its index: %w", err)
+	}
+	if value == "" {
+		return time.Time{}, errNeverSynced
+	}
+	since, err := time.Parse(time.RFC3339, value)
+	if err != nil || since.IsZero() {
+		return time.Time{}, fmt.Errorf("sully's index holds a start time it can't read (%q), so it will not file anything. Run `sully doctor`, and please report this", value)
+	}
+	return since, nil
+}
+
+// ensureFilingSince draws that line the first time and never moves it afterwards. start is when the
+// sync that is under way began. first reports whether this call drew the line.
+func ensureFilingSince(ctx context.Context, db *store.DB, start time.Time) (since time.Time, first bool, err error) {
+	since, err = filingSince(ctx, db)
+	if err == nil {
+		return since, false, nil
+	}
+	if !errors.Is(err, errNeverSynced) {
+		return time.Time{}, false, err
+	}
+	since = start.UTC().Truncate(time.Second)
+	if err := db.SetMeta(ctx, store.MetaFilingSince, since.Format(time.RFC3339)); err != nil {
+		return time.Time{}, false, fmt.Errorf("could not write sully's start time into its index: %w", err)
+	}
+	return since, true, nil
+}
+
+// discover asks the mail app which accounts it has, records them, and turns each on or off to match
+// the settings. It returns the accounts of this mail app.
+func discover(ctx context.Context, src bridge.Source, db *store.DB, cfg config.Config) ([]store.Account, error) {
+	if _, err := syncer.Discover(ctx, src, db); err != nil {
+		return nil, err
+	}
+	if err := syncer.Apply(ctx, db, cfg.Accounts.Uses); err != nil {
+		return nil, err
+	}
+	all, err := db.Accounts(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read the accounts from sully's index: %w", err)
+	}
+	var accounts []store.Account
+	for _, acct := range all {
+		if acct.Client == src.Client() {
+			accounts = append(accounts, acct)
+		}
+	}
+	return accounts, nil
+}
+
+// look is the start of every sync: discover, then draw the line between old mail and new if this is
+// the first time. start is when the sync began. The line is drawn there, but only once the mail app
+// has answered, so a first try that fails (a missing permission, say) leaves no line behind.
+func look(ctx context.Context, src bridge.Source, db *store.DB, cfg config.Config, start time.Time) (accounts []store.Account, since time.Time, first bool, err error) {
+	if accounts, err = discover(ctx, src, db, cfg); err != nil {
+		return nil, time.Time{}, false, err
+	}
+	since, first, err = ensureFilingSince(ctx, db, start)
+	return accounts, since, first, err
+}
+
+// supported reports whether sully works with this account's provider.
+func supported(a store.Account) bool {
+	return a.Provider == bridge.ProviderGmail || a.Provider == bridge.ProviderOutlook
+}
+
+// inUse counts the accounts sully works with.
+func inUse(accounts []store.Account) int {
+	n := 0
+	for _, a := range accounts {
+		if a.Enabled && supported(a) {
+			n++
+		}
+	}
+	return n
+}

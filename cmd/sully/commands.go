@@ -22,6 +22,9 @@ type usageLine struct{ form, what string }
 // registry lists every command, in the order the usage text shows them.
 func registry() []command {
 	return []command{
+		accountsCommand,
+		bridgeCommand,
+		syncCommand,
 		{
 			name:  "version",
 			usage: []usageLine{{"version", "print sully's version"}},
