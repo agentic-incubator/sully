@@ -50,14 +50,14 @@ func TestJudgeHoldsBackAMessageThatJustFailed(t *testing.T) {
 	f := &Filer{Config: config.Default().File, Zone: time.UTC}
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	c := store.Candidate{MessageID: 9, FolderRole: bridge.RoleInbox, Seen: true, Received: now.Add(-time.Hour), FirstSeenAt: now.Add(-time.Hour)}
-	if got := f.judge(c, now, false).verdict; got != verdictFile {
+	if got := f.judge(c, now, Options{}).verdict; got != verdictFile {
 		t.Fatalf("verdict = %d, want due", got)
 	}
 	f.noteFailure(c.MessageID, now)
-	if got := f.judge(c, now.Add(15*time.Second), false).verdict; got != verdictRetrying {
+	if got := f.judge(c, now.Add(15*time.Second), Options{}).verdict; got != verdictRetrying {
 		t.Errorf("15 seconds after a failed move the verdict is %d, want waiting to retry", got)
 	}
-	if got := f.judge(c, now.Add(time.Minute), false).verdict; got != verdictFile {
+	if got := f.judge(c, now.Add(time.Minute), Options{}).verdict; got != verdictFile {
 		t.Errorf("a minute later the verdict is %d, want due again", got)
 	}
 }

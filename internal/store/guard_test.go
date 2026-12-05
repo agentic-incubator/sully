@@ -91,7 +91,8 @@ func writeCalls(f fixture, messageID, logID, inboxID int64) map[string]func(d *D
 			_, err := d.UpsertFolder(ctx, f.gmail.ID, bridge.Folder{Ref: "g:New", Path: "New"})
 			return err
 		},
-		"MarkMe": func(d *DB) error { return d.MarkMe(ctx, []string{"alias@example.com"}) },
+		"MarkMe":  func(d *DB) error { return d.MarkMe(ctx, []string{"alias@example.com"}) },
+		"SetMeta": func(d *DB) error { return d.SetMeta(ctx, MetaFilingSince, "2026-12-05T09:00:00Z") },
 		"UpsertMessage": func(d *DB) error {
 			_, _, err := d.UpsertMessage(ctx, f.gmail.ID, mail("ro@example.org", "a@example.org", "Read-only", 0), "", t0)
 			return err
@@ -175,7 +176,10 @@ func TestOpenReadOnlyRefusesEveryWrite(t *testing.T) {
 	}
 
 	// Every write method of the interface is covered above: a new one must be added to writeCalls.
-	reads := map[string]bool{"Accounts": true, "FolderByPath": true, "Candidates": true, "ThreadFolder": true, "FilingLog": true, "EmbedQueue": true}
+	if v, err := ro.Meta(ctx, MetaFilingSince); err != nil || v != "" {
+		t.Errorf("Meta = %q, %v", v, err)
+	}
+	reads := map[string]bool{"Accounts": true, "FolderByPath": true, "Meta": true, "Candidates": true, "ThreadFolder": true, "FilingLog": true, "EmbedQueue": true}
 	for _, method := range writerMethods(t) {
 		covered := reads[method]
 		for name := range calls {

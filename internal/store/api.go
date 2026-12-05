@@ -153,6 +153,10 @@ type Writer interface {
 	UpsertFolder(ctx context.Context, accountID int64, f bridge.Folder) (Folder, error)
 	FolderByPath(ctx context.Context, accountID int64, path string) (Folder, error)
 	MarkMe(ctx context.Context, emails []string) error
+	// Meta reads and SetMeta writes a small setting kept in the index itself, such as MetaFilingSince.
+	// Meta returns "" for a key that was never set.
+	Meta(ctx context.Context, key string) (string, error)
+	SetMeta(ctx context.Context, key, value string) error
 
 	// Messages. UpsertMessage records one message with its addresses, recipients, labels, attachments
 	// and references, assigns its thread, keeps message_fts in step and builds its links. It reports

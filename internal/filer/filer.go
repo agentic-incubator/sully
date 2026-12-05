@@ -49,6 +49,11 @@ type Filer struct {
 	Config config.File
 	Zone   *time.Location   // the computer's time zone, for month boundaries; nil = time.Local
 	Now    func() time.Time // nil = time.Now
+	// Since is when sully started on this computer: the moment its first sync began
+	// (store.MetaFilingSince). Mail that arrived before it is the backlog: it was already in the Inbox,
+	// so a normal run never files it and counts it under Plan.Backlog. Only a backfill files it. The
+	// zero time means no such line is drawn and all mail is treated alike.
+	Since time.Time
 	// Progress, when set, is called after every batch of moves.
 	Progress func(Event)
 
@@ -61,6 +66,9 @@ type Options struct {
 	// Backfill files the mail that was already there before sully. It ignores the delay, a rule's own
 	// delay included, so everything is due at once. Keep rules and file.keep_unread still hold.
 	Backfill bool
+	// Refile includes mail the person moved back with `sully unfile`. Without it such mail stays where
+	// they put it, in normal runs and in backfills, and is counted under Plan.MovedBack.
+	Refile bool
 	// AccountIDs limits the work to these accounts; empty means every account in use.
 	AccountIDs []int64
 	// Limit caps how many messages one run moves; 0 means no cap. What is over the cap waits for the

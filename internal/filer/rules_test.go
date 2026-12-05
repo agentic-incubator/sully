@@ -215,7 +215,7 @@ func TestJudge(t *testing.T) {
 			if c.Received.IsZero() && tc.want != verdictUndated {
 				c.Received = c.FirstSeenAt
 			}
-			got := f.judge(c, noon, tc.backfill)
+			got := f.judge(c, noon, Options{Backfill: tc.backfill})
 			if got.verdict != tc.want || got.rule != tc.wantRule {
 				t.Errorf("verdict %d by rule %d, want verdict %d by rule %d", got.verdict, got.rule, tc.want, tc.wantRule)
 			}

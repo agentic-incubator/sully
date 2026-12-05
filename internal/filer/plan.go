@@ -43,6 +43,8 @@ type AccountPlan struct {
 	Undated   int           // left alone because they have no usable date
 	Retrying  int           // a move failed a moment ago; waiting before asking again
 	Deferred  int           // due, but over this run's limit
+	MovedBack int           // moved back by you with `sully unfile`; left alone unless Options.Refile
+	Backlog   int           // already in the Inbox before sully started; filed only by a backfill
 }
 
 // Plan is a dry run: what a Run with the same options would do, without asking the mail client for
@@ -56,6 +58,8 @@ type Plan struct {
 	Undated   int
 	Retrying  int
 	Deferred  int
+	MovedBack int // held back: moved back by you with `sully unfile`
+	Backlog   int // already in the Inbox before sully started; use backfill
 }
 
 func (f *Filer) now() time.Time {
@@ -107,7 +111,7 @@ func (f *Filer) decide(ctx context.Context, o Options) ([]accountWork, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read the mail waiting to be filed for %s: %w", a.Email, err)
 		}
-		decisions, err := f.judgeAll(ctx, cands, now, o.Backfill)
+		decisions, err := f.judgeAll(ctx, cands, now, o)
 		if err != nil {
 			return nil, err
 		}
@@ -146,7 +150,7 @@ func (f *Filer) uses(a store.Account, o Options) bool {
 
 // judgeAll decides every candidate of one account, oldest first, and picks each one's folder. Inbox
 // mail goes to the month it arrived. Sent mail goes beside the mail it answers.
-func (f *Filer) judgeAll(ctx context.Context, cands []store.Candidate, now time.Time, backfill bool) ([]decision, error) {
+func (f *Filer) judgeAll(ctx context.Context, cands []store.Candidate, now time.Time, o Options) ([]decision, error) {
 	sort.SliceStable(cands, func(i, j int) bool {
 		if !cands[i].Received.Equal(cands[j].Received) {
 			return cands[i].Received.Before(cands[j].Received)
@@ -162,7 +166,7 @@ func (f *Filer) judgeAll(ctx context.Context, cands []store.Candidate, now time.
 		if c.FolderRole == bridge.RoleSent {
 			continue
 		}
-		d := f.judge(c, now, backfill)
+		d := f.judge(c, now, o)
 		if d.folder != "" {
 			if c.MessageHdr != "" {
 				byHeader[c.MessageHdr] = d.folder
@@ -177,7 +181,7 @@ func (f *Filer) judgeAll(ctx context.Context, cands []store.Candidate, now time.
 		if c.FolderRole != bridge.RoleSent {
 			continue
 		}
-		d := f.judge(c, now, backfill)
+		d := f.judge(c, now, o)
 		if d.folder != "" {
 			folder, err := f.sentFolder(ctx, c, byHeader, byThread, d.folder)
 			if err != nil {
@@ -261,6 +265,10 @@ func (f *Filer) planOf(work []accountWork) Plan {
 				ap.Retrying++
 			case verdictDeferred:
 				ap.Deferred++
+			case verdictMovedBack:
+				ap.MovedBack++
+			case verdictBacklog:
+				ap.Backlog++
 			}
 		}
 		for _, fc := range folders {
@@ -279,6 +287,8 @@ func (f *Filer) planOf(work []accountWork) Plan {
 		p.Undated += ap.Undated
 		p.Retrying += ap.Retrying
 		p.Deferred += ap.Deferred
+		p.MovedBack += ap.MovedBack
+		p.Backlog += ap.Backlog
 	}
 	return p
 }

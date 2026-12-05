@@ -86,7 +86,14 @@ func (s *memStore) Candidates(_ context.Context, accountID int64, roles []string
 		}
 		for _, role := range roles {
 			if m.FolderRole == role {
-				out = append(out, *m)
+				c := *m
+				// As in the real index: the last time sully moved this message back, if it ever did.
+				for _, e := range s.log {
+					if e.MessageID == m.MessageID && e.UndoneAt.After(c.UndoneAt) {
+						c.UndoneAt = e.UndoneAt
+					}
+				}
+				out = append(out, c)
 			}
 		}
 	}

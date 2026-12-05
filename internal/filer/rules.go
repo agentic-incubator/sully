@@ -120,26 +120,33 @@ func firstRule(rules []config.Rule, m mail) int {
 type verdict int
 
 const (
-	verdictFile     verdict = iota // due: move it now
-	verdictKept                    // a rule leaves it where it is
-	verdictWaiting                 // its delay has not passed yet
-	verdictUnread                  // file.keep_unread is on and it has not been read
-	verdictUndated                 // it has no usable arrival date
-	verdictRetrying                // a move failed a moment ago; sully waits before asking again
-	verdictDeferred                // due, but over this run's limit
+	verdictFile      verdict = iota // due: move it now
+	verdictKept                     // a rule leaves it where it is
+	verdictWaiting                  // its delay has not passed yet
+	verdictUnread                   // file.keep_unread is on and it has not been read
+	verdictUndated                  // it has no usable arrival date
+	verdictRetrying                 // a move failed a moment ago; sully waits before asking again
+	verdictDeferred                 // due, but over this run's limit
+	verdictMovedBack                // the person moved it back with `sully unfile`; it stays put
+	verdictBacklog                  // it was in the mailbox before sully started; only a backfill files it
 )
 
 // decision is the verdict for one message, with the rule that decided and the folder it goes to.
 type decision struct {
 	cand    store.Candidate
 	verdict verdict
-	rule    int    // position in file.rule of the rule that matched, or -1
-	folder  string // the month folder it goes to: the month it arrived, unless kept or undated
+	rule    int // position in file.rule of the rule that matched, or -1
+	// folder is the month folder it goes to: the month it arrived. Empty when the message stays where
+	// it is for good as far as this run can tell (kept by a rule, moved back, backlog, undated).
+	folder string
 }
 
 // judge applies the fixed rules to one message: keep, wait, or file, and into the folder of the month
 // it arrived. It looks at headers, flags and the clock, and at nothing a model or a message could say.
-func (f *Filer) judge(c store.Candidate, now time.Time, backfill bool) decision {
+//
+// The order of the checks is fixed: a keep rule, then mail the person moved back, mail with no date,
+// the backlog, mail waiting to be read, the delay, and a move that just failed.
+func (f *Filer) judge(c store.Candidate, now time.Time, o Options) decision {
 	d := decision{cand: c, rule: firstRule(f.Config.Rules, mailOf(c))}
 	delay := f.Config.Delay.Std()
 	if d.rule >= 0 {
@@ -152,16 +159,24 @@ func (f *Filer) judge(c store.Candidate, now time.Time, backfill bool) decision 
 			delay = rule.Delay.Std()
 		}
 	}
+	if !o.Refile && !c.UndoneAt.IsZero() {
+		d.verdict = verdictMovedBack
+		return d
+	}
 	folder, ok := f.folderFor(c.Received)
 	if !ok {
 		d.verdict = verdictUndated
+		return d
+	}
+	if !o.Backfill && !f.Since.IsZero() && c.Received.Before(f.Since) {
+		d.verdict = verdictBacklog
 		return d
 	}
 	d.folder = folder
 	switch {
 	case f.Config.KeepUnread && c.FolderRole == bridge.RoleInbox && !c.Seen:
 		d.verdict = verdictUnread
-	case !f.due(c, delay, now, backfill):
+	case !f.due(c, delay, now, o.Backfill):
 		d.verdict = verdictWaiting
 	case f.retryingAt(c.MessageID, now):
 		d.verdict = verdictRetrying
