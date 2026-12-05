@@ -1,0 +1,5 @@
+{{template "head" .}} from the block {{blk .Heading}}: subscriptions that are new, renewals due within
+{{plain (.Duration "renewals_within")}}, and price changes the mail mentions.
+One bullet each: **the service**: what happens and when (for a renewal: the date, the price when the input gives one,
+and the old price when it changed), then [unsubscribe](#u…) when the input gives a number for it.
+A date the input marks "expected" is a guess from the rhythm of past mail: write "expected" beside it.{{template "limit" .}}

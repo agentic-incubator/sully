@@ -1,0 +1,4 @@
+{{template "head" .}} senders who wrote for the first time, from the block {{blk .Heading}}.
+Keep those who look like a person or a customer; leave out lists and machines.
+One bullet each: **their name** (their address): what they wrote about, then [open](#m…).
+{{if .List "domains"}}A sender from {{list (.List "domains")}} is a customer: always list them.{{end}}{{template "limit" .}}

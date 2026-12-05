@@ -1,0 +1,3 @@
+{{template "head" .}} files received, from the block {{blk .Heading}}, grouped by type{{if .List "types"}} (only {{list (.List "types")}}){{end}}.
+One bullet for each type: **PDF** (3): the file names and who sent each.
+Say nothing about what a file contains: sully does not open files.{{template "limit" .}}

@@ -1,0 +1,5 @@
+{{if .}}Write the brief for the mail in the input below. Write these sections, in this order, and nothing else. A section whose block is missing from the input, or has nothing worth saying, is left out.
+{{range .}}
+- {{.}}
+{{end}}{{else}}There is nothing for you to write for this mail: answer with an empty line.
+{{end}}
