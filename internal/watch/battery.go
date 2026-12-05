@@ -56,6 +56,11 @@ func runCommand(ctx context.Context, name string, args ...string) ([]byte, error
 //	Now drawing from 'Battery Power'
 //
 // known is false when the output has no such line.
+//
+// UNVERIFIED: only the 'AC Power' line was seen on a real Mac. 'Battery Power' and 'UPS Power' are the
+// names Apple's IOKit header gives the three power sources (IOPowerSources.h: kIOPMACPowerKey,
+// kIOPMBatteryPowerKey, kIOPMUPSPowerKey); pmset printing them was not seen on a machine running on
+// battery or on a UPS.
 func parsePmset(out string) (onBattery, known bool) {
 	const marker = "drawing from '"
 	i := strings.Index(out, marker)
@@ -80,6 +85,9 @@ func parsePmset(out string) (onBattery, known bool) {
 // type (Mains, Battery, USB ...), online (1 or 0) for chargers and status (Discharging, Charging,
 // Full ...) for batteries. The computer is on battery when no charger is online and its own battery is
 // discharging. known is false when there is nothing to go by.
+//
+// UNVERIFIED: written from the kernel's description of these files (Documentation/ABI/testing/
+// sysfs-class-power) and tested on made-up folders only; it has not been run on a Linux laptop.
 func readLinuxPower(sys fs.FS) (onBattery, known bool) {
 	entries, err := fs.ReadDir(sys, ".")
 	if err != nil {
