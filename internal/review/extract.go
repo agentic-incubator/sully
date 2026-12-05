@@ -173,7 +173,12 @@ func (x *Extractor) Run(ctx context.Context, opts ExtractOptions) (ExtractReport
 			opts.Progress(i+1, len(waiting))
 		}
 	}
-	x.logf("read %d of %d receipt-like mails for %d: %d purchases kept, %d rows thrown away", rep.Read, rep.Waiting, opts.Year, rep.Purchases, len(rep.Rejected))
+	start, end := yearSpan(opts.Year, loc)
+	if rep.Duplicates, err = x.recordDuplicates(ctx, start, end); err != nil {
+		return rep, err
+	}
+	x.logf("read %d of %d receipt-like mails for %d: %d purchases kept, %d rows thrown away, %d repeats of an earlier mail",
+		rep.Read, rep.Waiting, opts.Year, rep.Purchases, len(rep.Rejected), rep.Duplicates)
 	return rep, nil
 }
 
@@ -190,7 +195,14 @@ func (x *Extractor) ExtractMessage(ctx context.Context, messageID int64) (Messag
 	if len(found) == 0 {
 		return MessageResult{MessageID: messageID, Skipped: true}, nil
 	}
-	return x.extract(ctx, found[0])
+	res, err := x.extract(ctx, found[0])
+	if err != nil || res.Purchases == 0 {
+		return res, err
+	}
+	// Is this the shipping notice of an order already counted, or the order a notice was waiting for?
+	at := found[0].Received.In(x.now().Location())
+	_, err = x.recordDuplicates(ctx, at.AddDate(0, 0, -30), at.AddDate(0, 0, 30))
+	return res, err
 }
 
 // errModel marks a failure of the model itself, as opposed to the mail client or the index.
