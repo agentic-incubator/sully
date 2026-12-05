@@ -84,6 +84,14 @@ func explainFileError(err error, what string) error {
 // mode=ro, not immutable=1: Mail keeps the index in WAL mode, and immutable skips the WAL and returns
 // stale rows (apple-tools and the cupertino probe both measured that). query_only makes any write
 // through this handle fail even if a bug tried one.
+//
+// One side effect comes with reading a write-ahead-mode database at all: SQLite needs its two helper
+// files beside it ("-wal" and "-shm"). Mail keeps them there whenever it is open. If they are
+// missing, this open creates an empty log and a lock table; neither holds any mail, and the index
+// file itself is never changed (TestIndexIsNeverWritten pins exactly this).
+//
+// UNVERIFIED: whether Mail leaves those two files in place when it quits on macOS 27, in which case
+// sully never creates anything.
 func readOnlyDSN(path string) string {
 	q := url.Values{}
 	q.Set("mode", "ro")

@@ -3,12 +3,59 @@ package applemail
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/bridge/applemail/applemailtest"
 )
+
+// TestTheUsualMailFolderKeepsScriptsOn: a settings file that spells out ~/Library/Mail is the same as
+// leaving it out. New touches no file, so the made-up home folder here does not need to exist.
+func TestTheUsualMailFolderKeepsScriptsOn(t *testing.T) {
+	old := goos
+	goos = "darwin"
+	t.Cleanup(func() { goos = old })
+	for _, key := range []string{EnvMailDir, EnvAccountsDB, EnvOsascript} {
+		t.Setenv(key, "")
+	}
+	home, err := userHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	usual := filepath.Join(home, "Library", "Mail")
+
+	for name, o := range map[string]Options{
+		"spelled out":            {MailDir: usual},
+		"with a trailing slash":  {MailDir: usual + string(filepath.Separator)},
+		"with the accounts file": {MailDir: usual, AccountsDB: filepath.Join(home, "Library", "Accounts", "Accounts4.sqlite")},
+	} {
+		b, err := New(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := b.runner.(osascriptRunner); !ok || b.scriptsOff || b.launch == nil {
+			t.Errorf("%s: runner %T, scripts off %v, can open Mail %v", name, b.runner, b.scriptsOff, b.launch != nil)
+		}
+	}
+	t.Setenv(EnvMailDir, usual)
+	if b, _ := New(Options{}); b.scriptsOff || b.launch == nil {
+		t.Error("the usual folder given in the environment switched scripts off")
+	}
+
+	// Any other folder, however close, is not the real Mail's.
+	for _, dir := range []string{filepath.Join(usual, "V10"), filepath.Dir(usual), usual + "-copy"} {
+		t.Setenv(EnvMailDir, "")
+		b, err := New(Options{MailDir: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := b.runner.(refusingRunner); !ok || b.launch != nil {
+			t.Errorf("%s: runner %T, can open Mail %v", dir, b.runner, b.launch != nil)
+		}
+	}
+}
 
 func TestAMadeUpMailFolderNeverReachesTheRealMail(t *testing.T) {
 	old := goos

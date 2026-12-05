@@ -90,6 +90,10 @@ Each failed check comes with the steps to fix it.
 
 ## Good to know
 
+- **Reading leaves Mail's index untouched, with one small side effect.** Mail's index is a SQLite
+  database, and SQLite keeps two helper files beside it (their names end in `-wal` and `-shm`). Mail
+  creates them whenever it is open. If Mail is closed and they are gone, reading the index puts back
+  an empty pair. They hold no mail, and the index itself is never changed.
 - **Mail does not need to be open for reading.** It does need to be open for creating folders and
   moving mail. If it is closed, sully opens it in the background and waits for it.
 - **Only downloaded messages have text on your Mac.** If Mail has not downloaded a message, sully
@@ -131,6 +135,8 @@ What only a run on a real Mac can confirm (each spot in the code is marked `UNVE
 8. Details of the index: which number means "answered", how Bcc is stored, whether a newer message
    always has a higher row number, and what a brand-new folder's address looks like.
 9. Folder names on a Mac set to a language other than English.
+10. Whether Mail leaves SQLite's two helper files in place when it quits. If it does, reading never
+    creates anything in Mail's folder.
 
 If `sully doctor` says the index layout is not known, the layout report helps add support. It lists
 table and column names only, never mail.
@@ -154,9 +160,11 @@ Three settings point the bridge somewhere else. They are how the tests and Linux
 
 Two safety rules follow from these settings:
 
-- When any of them is set, sully will not open the real Mail by itself.
-- When `SULLY_MAIL_DIR` is set and `SULLY_OSASCRIPT` is not, sully refuses to send any request to
-  Mail. A made-up Mail folder must never be acted on in your real Mail.
+- sully opens the real Mail by itself only when it reads `~/Library/Mail` and runs the real
+  `osascript`. Point either one somewhere else and it never does.
+- When sully reads a Mail folder other than `~/Library/Mail` and has no stand-in for `osascript`, it
+  refuses to send any request to Mail. A made-up Mail folder must never be acted on in your real
+  Mail.
 
 ## Credits
 

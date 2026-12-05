@@ -2,10 +2,13 @@ package applemail
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -264,6 +267,21 @@ func TestIndexIsNeverWritten(t *testing.T) {
 		}
 	})
 	check := unchanged(t, f.md.IndexPath, f.md.AccountsDB)
+	listing := func() []string {
+		t.Helper()
+		var names []string
+		for _, dir := range []string{filepath.Dir(f.md.IndexPath), filepath.Dir(f.md.AccountsDB)} {
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range entries {
+				names = append(names, e.Name())
+			}
+		}
+		return names
+	}
+	filesBefore := listing()
 
 	accounts, err := f.b.Accounts(ctx)
 	if err != nil {
@@ -301,6 +319,74 @@ func TestIndexIsNeverWritten(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	check()
+
+	// The one side effect, pinned here so it cannot grow: a database kept in write-ahead mode cannot
+	// be read without SQLite's two helper files beside it. Mail creates them itself whenever it is
+	// open; when it is closed and they are gone, the read-only open puts back an empty log (-wal) and
+	// a lock table (-shm). No mail is in either, and nothing else may appear.
+	want := append([]string(nil), filesBefore...)
+	for _, p := range []string{f.md.IndexPath, f.md.AccountsDB} {
+		want = append(want, filepath.Base(p)+"-shm", filepath.Base(p)+"-wal")
+		if info, err := os.Stat(p + "-wal"); err != nil || info.Size() != 0 {
+			t.Errorf("%s-wal should be there and empty: %v", filepath.Base(p), err)
+		}
+	}
+	after := listing()
+	sort.Strings(want)
+	sort.Strings(after)
+	if !reflect.DeepEqual(after, want) {
+		t.Errorf("files beside Mail's index: %v, want %v", after, want)
+	}
+}
+
+// TestReadsWhileMailHasTheIndexOpen is the real situation: Mail keeps the index open, and its newest
+// changes are still in the write-ahead log beside it. The bridge must see them (which is why it does
+// not open the file as "immutable") and must leave both the index and the log as they are.
+func TestReadsWhileMailHasTheIndexOpen(t *testing.T) {
+	f := newFixture(t, applemailtest.VariantMacOS26, func(md *applemailtest.MailDir) {
+		md.AddMessage(applemailtest.Message{Labels: []string{"INBOX"}, Subject: "Before Mail was opened", NoFile: true})
+	})
+	// "Mail": a connection that stays open and never folds its log back into the index.
+	q := url.Values{}
+	q.Add("_pragma", "journal_mode(WAL)")
+	q.Add("_pragma", "wal_autocheckpoint(0)")
+	mailApp, err := sql.Open("sqlite", "file:"+(&url.URL{Path: f.md.IndexPath}).EscapedPath()+"?"+q.Encode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mailApp.SetMaxOpenConns(1)
+	defer func() { _ = mailApp.Close() }()
+	if _, err := mailApp.Exec(`UPDATE subjects SET subject = 'Changed while Mail was open' WHERE subject = 'Before Mail was opened'`); err != nil {
+		t.Fatal(err)
+	}
+	// A message that arrives while Mail is open: the helper's own connection comes and goes, but
+	// "Mail" is still there, so the new rows stay in the log.
+	f.md.AddMessage(applemailtest.Message{Labels: []string{"INBOX"}, Subject: "Arrived while Mail was open", NoFile: true})
+
+	wal := f.md.IndexPath + "-wal"
+	if info, err := os.Stat(wal); err != nil || info.Size() == 0 {
+		t.Fatalf("the test did not leave changes in the write-ahead log: %v", err)
+	}
+	check := unchanged(t, f.md.IndexPath, wal)
+
+	page, err := f.b.Messages(ctx, bridge.ListQuery{AccountRef: applemailtest.GmailAccount})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var subjects []string
+	for _, m := range page.Messages {
+		subjects = append(subjects, m.Subject)
+	}
+	if want := []string{"Changed while Mail was open", "Arrived while Mail was open"}; !reflect.DeepEqual(subjects, want) {
+		t.Errorf("subjects %v, want %v: the bridge is reading a stale index", subjects, want)
+	}
+	if _, err := f.b.Folders(ctx, applemailtest.GmailAccount); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.b.Close(); err != nil {
+		t.Fatal(err)
+	}
 	check()
 }
 

@@ -64,7 +64,7 @@ func (r osascriptRunner) Run(ctx context.Context, script, argJSON string) ([]byt
 	return stdout.Bytes(), nil
 }
 
-// refusingRunner is used when the bridge reads a Mail folder that is not the default one and was
+// refusingRunner is used when the bridge reads a Mail folder that is not ~/Library/Mail and was
 // given no stand-in for osascript. It keeps a made-up folder from ever being acted on in the real Mail.
 type refusingRunner struct{}
 

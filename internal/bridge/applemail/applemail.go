@@ -55,9 +55,10 @@ const (
 type Options struct {
 	// MailDir is Mail's data folder. Default ~/Library/Mail; SULLY_MAIL_DIR overrides the default.
 	//
-	// A bridge that reads a Mail folder other than the default never talks to the real Mail: unless
+	// A bridge that reads a Mail folder other than ~/Library/Mail never talks to the real Mail: unless
 	// Runner or Osascript is set as well, every script is refused with bridge.ErrUnsupported. The
 	// message numbers in a made-up folder mean nothing to the real Mail, or worse, something else.
+	// Passing the default path itself changes nothing.
 	MailDir string
 	// AccountsDB is the system accounts file. Default ~/Library/Accounts/Accounts4.sqlite;
 	// SULLY_ACCOUNTS_DB overrides the default.
@@ -72,8 +73,8 @@ type Options struct {
 	// ScriptTimeout is the longest one script run may take. Default two minutes.
 	ScriptTimeout time.Duration
 	// Launch opens Mail in the background when a change is asked for and Mail is closed. The default
-	// runs "open -g -j -a Mail", and only on a Mac with no location, runner or program overridden
-	// (here or in the environment), so a test can never open the real Mail.
+	// runs "open -g -j -a Mail", and only on a Mac that reads ~/Library/Mail with no runner or
+	// program overridden (here or in the environment), so a test can never open the real Mail.
 	Launch func(ctx context.Context) error
 }
 
@@ -129,10 +130,10 @@ func New(o Options) (*Bridge, error) {
 		osVersion:     macOSVersion,
 		lookPath:      exec.LookPath,
 	}
+	home, homeErr := userHomeDir()
 	if b.mailDir == "" || b.accountsDB == "" {
-		home, err := userHomeDir()
-		if err != nil {
-			return nil, fmt.Errorf("could not find your home folder: %w", err)
+		if homeErr != nil {
+			return nil, fmt.Errorf("could not find your home folder: %w", homeErr)
 		}
 		if b.mailDir == "" {
 			b.mailDir = filepath.Join(home, "Library", "Mail")
@@ -141,6 +142,9 @@ func New(o Options) (*Bridge, error) {
 			b.accountsDB = filepath.Join(home, "Library", "Accounts", "Accounts4.sqlite")
 		}
 	}
+	// Is this the real Mail's own folder? Only then may scripts reach the real Mail.
+	usualMailDir := homeErr == nil && filepath.Clean(b.mailDir) == filepath.Join(home, "Library", "Mail")
+	scriptsReplaced := o.Runner != nil || o.Osascript != "" || envOsa != ""
 	if b.moveChunk <= 0 {
 		b.moveChunk = defaultMoveChunk
 	}
@@ -150,12 +154,12 @@ func New(o Options) (*Bridge, error) {
 	switch {
 	case o.Runner != nil:
 		b.runner, b.customRunner = o.Runner, true
-	case (o.MailDir != "" || envMail != "") && o.Osascript == "" && envOsa == "":
+	case !usualMailDir && !scriptsReplaced:
 		b.runner, b.scriptsOff = refusingRunner{}, true
 	default:
 		b.runner = osascriptRunner{path: b.osascript}
 	}
-	if b.launch == nil && goos == "darwin" && !overridden {
+	if b.launch == nil && goos == "darwin" && usualMailDir && !scriptsReplaced {
 		b.launch = openMailInBackground
 	}
 	return b, nil
