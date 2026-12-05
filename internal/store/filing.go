@@ -20,7 +20,7 @@ const candidateChunk = 500
 // Candidates lists the messages the filer may move: mail of an account that is turned on, sitting in a
 // folder with one of the given roles (Inbox and Sent when roles is empty), that has no confirmed filing
 // still in force and no move in flight. Oldest first. accountID 0 means every account; limit 0 means no
-// limit. Labels are loaded.
+// limit. Labels and recipients are loaded.
 func (d *DB) Candidates(ctx context.Context, accountID int64, roles []string, limit int) ([]Candidate, error) {
 	if len(roles) == 0 {
 		roles = []string{bridge.RoleInbox, bridge.RoleSent}
@@ -72,7 +72,10 @@ func (d *DB) Candidates(ctx context.Context, accountID int64, roles []string, li
 	if err := rows.Close(); err != nil {
 		return nil, err
 	}
-	return out, d.loadLabels(ctx, out)
+	if err := d.loadLabels(ctx, out); err != nil {
+		return nil, err
+	}
+	return out, d.loadRecipients(ctx, out)
 }
 
 // loadLabels fills Labels on each candidate, a few hundred messages per query.
@@ -81,6 +84,15 @@ func (d *DB) loadLabels(ctx context.Context, cs []Candidate) error {
 		SELECT ml.message_id, l.name FROM message_label ml JOIN label l ON l.id = ml.label_id
 		WHERE ml.message_id IN (SELECT value FROM json_each(?)) ORDER BY ml.message_id, l.name`,
 		func(c *Candidate, name string) { c.Labels = append(c.Labels, name) })
+}
+
+// loadRecipients fills To on each candidate: the addresses of its To and Cc lines, each once. Filing
+// rules with a `to` condition look at these.
+func (d *DB) loadRecipients(ctx context.Context, cs []Candidate) error {
+	return d.eachChunk(ctx, cs, `
+		SELECT DISTINCT r.message_id, lower(ad.email) FROM message_recipient r JOIN address ad ON ad.id = r.address_id
+		WHERE r.message_id IN (SELECT value FROM json_each(?)) AND r.role IN ('to', 'cc') ORDER BY 1, 2`,
+		func(c *Candidate, email string) { c.To = append(c.To, email) })
 }
 
 // eachChunk runs query once per few hundred candidates, with their message ids bound as one JSON list,

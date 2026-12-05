@@ -23,11 +23,26 @@ func TestCandidatesCarryWhatRulesLookAt(t *testing.T) {
 	m := mail("c1@acme.example", "Billing@Acme.example", "Invoice 2291", 0)
 	m.InReplyTo, m.ListID, m.Seen, m.Flagged = "ask@example.com", "billing.acme.example", true, true
 	m.Labels = []string{"Work", "Clients"}
+	m.To = []bridge.Address{{Name: "Dana Reyes", Email: "Dana@Example.com"}, {Email: "team@lists.example.org"}}
+	m.Cc = []bridge.Address{{Email: "Sam@Northwind.example"}, {Email: "team@lists.example.org"}} // one address twice
+	m.Bcc = []bridge.Address{{Email: "hidden@example.net"}}
+	m.ReplyTo = []bridge.Address{{Email: "replies@acme.example"}}
+	m.Sender = &bridge.Address{Email: "mailer@acme.example"}
 	id := f.put(t, m)
+	other := mail("c2@acme.example", "billing@acme.example", "Bcc only", time.Minute)
+	other.To, other.Bcc = nil, []bridge.Address{{Email: me}}
+	f.put(t, other)
 
 	cs, err := f.Candidates(ctx, f.gmail.ID, nil, 0)
-	if err != nil || len(cs) != 1 {
-		t.Fatalf("Candidates = %v, %v; want one", cs, err)
+	if err != nil || len(cs) != 2 {
+		t.Fatalf("Candidates = %v, %v; want two", cs, err)
+	}
+	// Recipients are the To and Cc lines: lowercase, each address once. Bcc, Reply-To and Sender are not.
+	if want := []string{me, "sam@northwind.example", "team@lists.example.org"}; !slices.Equal(cs[0].To, want) {
+		t.Errorf("To = %v, want %v", cs[0].To, want)
+	}
+	if len(cs[1].To) != 0 {
+		t.Errorf("a message with no To or Cc line has To = %v", cs[1].To)
 	}
 	inbox, _ := f.FolderByPath(ctx, f.gmail.ID, "INBOX")
 	want := Candidate{

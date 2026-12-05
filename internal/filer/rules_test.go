@@ -158,7 +158,16 @@ func TestJudge(t *testing.T) {
 		{"flagged = false means not starred", func(c *config.File) {
 			c.Rules = []config.Rule{{Flagged: ptr(false), Action: config.ActionKeep}}
 		}, store.Candidate{FolderRole: inbox, From: "a@example.net", Flagged: true, FirstSeenAt: ago(time.Hour)}, false, verdictFile, -1},
-		{"a rule on recipients matches nothing while the index gives the filer no recipients", func(c *config.File) {
+		{"to rule: one matching recipient is enough", func(c *config.File) {
+			c.Rules = []config.Rule{{To: config.Patterns{"list@example.org"}, Action: config.ActionKeep}}
+		}, store.Candidate{FolderRole: inbox, From: "a@example.net", To: []string{"dana@example.com", "list@example.org"}, FirstSeenAt: ago(time.Hour)}, false, verdictKept, 0},
+		{"to rule: a pattern over recipients", func(c *config.File) {
+			c.Rules = []config.Rule{{To: config.Patterns{"*@lists.example.org"}, Action: config.ActionKeep}}
+		}, store.Candidate{FolderRole: inbox, From: "a@example.net", To: []string{"garden@lists.example.org"}, FirstSeenAt: ago(time.Hour)}, false, verdictKept, 0},
+		{"to rule: no recipient matches", func(c *config.File) {
+			c.Rules = []config.Rule{{To: config.Patterns{"list@example.org"}, Action: config.ActionKeep}}
+		}, store.Candidate{FolderRole: inbox, From: "list@example.org", To: []string{"dana@example.com"}, FirstSeenAt: ago(time.Hour)}, false, verdictFile, -1},
+		{"to rule: mail with no recipients on record is not matched, even by *", func(c *config.File) {
 			c.Rules = []config.Rule{{To: config.Patterns{"*"}, Action: config.ActionKeep}}
 		}, store.Candidate{FolderRole: inbox, From: "a@example.net", FirstSeenAt: ago(time.Hour)}, false, verdictFile, -1},
 

@@ -225,6 +225,7 @@ type world struct {
 type mailSpec struct {
 	id        string // Message-ID; made up when empty
 	from      string
+	to        []string // To and Cc addresses
 	subject   string
 	labels    []string
 	listID    string
@@ -271,9 +272,13 @@ func (w *world) add(accountRef, path string, spec mailSpec) int64 {
 	if spec.from == "" {
 		spec.from = "news@northwind.example"
 	}
+	to := make([]bridge.Address, len(spec.to))
+	for i, email := range spec.to {
+		to[i] = bridge.Address{Email: email}
+	}
 	delivered := w.client.Deliver(accountRef, path, bridge.Message{
 		MessageID: spec.id, InReplyTo: spec.inReplyTo, Date: spec.received, Received: spec.received,
-		Subject: spec.subject, From: bridge.Address{Email: spec.from}, Seen: !spec.unread, Flagged: spec.flagged,
+		Subject: spec.subject, From: bridge.Address{Email: spec.from}, To: to, Seen: !spec.unread, Flagged: spec.flagged,
 		ListID: spec.listID, Labels: spec.labels,
 	}, "")
 	account := w.store.account(accountRef)
@@ -286,7 +291,7 @@ func (w *world) add(accountRef, path string, spec mailSpec) int64 {
 		MessageID: id, AccountID: account.ID, AccountRef: accountRef, Provider: account.Provider,
 		FolderID: folder.ID, FolderPath: folder.Path, FolderRef: folder.ClientRef, FolderRole: folder.Role,
 		ClientRef: delivered.Ref, MessageHdr: delivered.MessageID, InReplyTo: spec.inReplyTo, ThreadID: spec.thread,
-		From: spec.from, Subject: spec.subject, Labels: spec.labels, ListID: spec.listID,
+		From: spec.from, To: spec.to, Subject: spec.subject, Labels: spec.labels, ListID: spec.listID,
 		Seen: !spec.unread, Flagged: spec.flagged, Received: spec.received, FirstSeenAt: spec.firstSeen,
 	})
 	return id

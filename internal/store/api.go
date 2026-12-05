@@ -43,19 +43,22 @@ func (f Folder) Bridge(accountRef string) bridge.Folder {
 // Candidate is a message the filer may move: it sits in an Inbox or Sent folder and has no confirmed,
 // not-undone filing. It carries what filing rules look at, and nothing else.
 type Candidate struct {
-	MessageID   int64 // message.id
-	AccountID   int64
-	AccountRef  string
-	Provider    string
-	FolderID    int64
-	FolderPath  string
-	FolderRef   string
-	FolderRole  string // inbox or sent
-	ClientRef   string
-	MessageHdr  string // Message-ID header
-	InReplyTo   string
-	ThreadID    int64
-	From        string // sender's email, lowercase
+	MessageID  int64 // message.id
+	AccountID  int64
+	AccountRef string
+	Provider   string
+	FolderID   int64
+	FolderPath string
+	FolderRef  string
+	FolderRole string // inbox or sent
+	ClientRef  string
+	MessageHdr string // Message-ID header
+	InReplyTo  string
+	ThreadID   int64
+	From       string // sender's email, lowercase
+	// To is every address the message went to in its To and Cc lines, lowercase, each once, in
+	// alphabetical order. Bcc, Reply-To and Sender are not part of it.
+	To          []string
 	Subject     string
 	Labels      []string
 	ListID      string

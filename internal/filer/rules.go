@@ -20,11 +20,10 @@ type mail struct {
 	Flagged bool
 }
 
-// mailOf picks the rule-relevant fields of a candidate. The index does not hand recipients to the
-// filer yet (store.Candidate has no To), so To stays empty and a rule with a `to` condition matches
-// nothing rather than matching too much.
+// mailOf picks the rule-relevant fields of a candidate. To is every address on the To and Cc lines; a
+// rule with a `to` condition matches when any one of them fits.
 func mailOf(c store.Candidate) mail {
-	return mail{From: c.From, Subject: c.Subject, Labels: c.Labels, ListID: c.ListID, Seen: c.Seen, Flagged: c.Flagged}
+	return mail{From: c.From, To: c.To, Subject: c.Subject, Labels: c.Labels, ListID: c.ListID, Seen: c.Seen, Flagged: c.Flagged}
 }
 
 // Match reports whether text fits a pattern. A * stands for any run of characters, upper and lower
