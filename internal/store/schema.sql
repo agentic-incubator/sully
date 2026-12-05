@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS folder (
   role       TEXT NOT NULL DEFAULT 'other',      -- inbox|sent|drafts|trash|junk|archive|all|year_month|other
   UNIQUE (account_id, path)
 );
+CREATE INDEX IF NOT EXISTS folder_client_ref ON folder(account_id, client_ref);
 
 CREATE TABLE IF NOT EXISTS thread (
   id                 INTEGER PRIMARY KEY,
@@ -39,6 +40,7 @@ CREATE TABLE IF NOT EXISTS thread (
 );
 CREATE INDEX IF NOT EXISTS thread_provider ON thread(account_id, provider_thread_id) WHERE provider_thread_id <> '';
 CREATE INDEX IF NOT EXISTS thread_root ON thread(account_id, root_message_id);
+CREATE INDEX IF NOT EXISTS thread_subject ON thread(account_id, subject_norm) WHERE subject_norm <> '';
 
 CREATE TABLE IF NOT EXISTS address (
   id           INTEGER PRIMARY KEY,
@@ -84,6 +86,7 @@ CREATE INDEX IF NOT EXISTS message_folder ON message(folder_id, received_at);
 CREATE INDEX IF NOT EXISTS message_thread ON message(thread_id, received_at);
 CREATE INDEX IF NOT EXISTS message_from ON message(from_address_id, received_at);
 CREATE INDEX IF NOT EXISTS message_received ON message(received_at);
+CREATE INDEX IF NOT EXISTS message_client_ref ON message(account_id, client_ref);
 
 CREATE TABLE IF NOT EXISTS message_recipient (
   message_id INTEGER NOT NULL REFERENCES message(id) ON DELETE CASCADE,
@@ -131,6 +134,9 @@ CREATE VIRTUAL TABLE IF NOT EXISTS message_fts USING fts5(
   subject, from_name, from_email, recipients, attachment_names, list_id,
   tokenize = 'unicode61 remove_diacritics 2'
 );
+-- Deleting a message removes its words from the search index at once, instead of leaving them behind
+-- with a "deleted" marker until the next merge. `sully forget` relies on this.
+INSERT INTO message_fts(message_fts, rank) VALUES ('secure-delete', 1);
 
 CREATE TABLE IF NOT EXISTS embedding (
   message_id INTEGER PRIMARY KEY REFERENCES message(id) ON DELETE CASCADE,

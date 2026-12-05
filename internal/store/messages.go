@@ -1,0 +1,411 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/agentic-incubator/sully/internal/bridge"
+)
+
+// Label kinds.
+const (
+	LabelGmail   = "gmail_label"
+	LabelOutlook = "outlook_category"
+)
+
+// UpsertMessage records one message's metadata in a single transaction: addresses, recipients, labels,
+// attachments, references, its thread, its search row and its links. It never sees body text.
+//
+// A message is identified by its account and Message-ID. Seeing it again updates where it is (folder,
+// client ref), its flags, labels and size, and fills in anything that was blank; it never resets
+// first_seen_at, the embedding or the purchase extraction. created is true only the first time.
+func (d *DB) UpsertMessage(ctx context.Context, accountID int64, m bridge.Message, clientLink string, now time.Time) (id int64, created bool, err error) {
+	err = d.inTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		id, created, err = upsertMessage(ctx, tx, accountID, m, clientLink, now)
+		return err
+	})
+	if err != nil {
+		return 0, false, err
+	}
+	return id, created, nil
+}
+
+// MessageMoved records that the client moved a message: its folder and its new client ref.
+func (d *DB) MessageMoved(ctx context.Context, messageID, folderID int64, newClientRef string) error {
+	return d.changed(ctx, `
+		UPDATE message SET folder_id = ?, client_ref = ?
+		WHERE id = ? AND EXISTS (SELECT 1 FROM folder f WHERE f.id = ? AND f.account_id = message.account_id)`,
+		folderID, newClientRef, messageID, folderID)
+}
+
+type recipient struct {
+	id   int64
+	role string
+}
+
+func upsertMessage(ctx context.Context, tx *sql.Tx, accountID int64, m bridge.Message, clientLink string, now time.Time) (int64, bool, error) {
+	var provider, accountEmail string
+	err := tx.QueryRowContext(ctx, `SELECT provider, email FROM account WHERE id = ?`, accountID).Scan(&provider, &accountEmail)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, fmt.Errorf("account %d: %w", accountID, ErrNotFound)
+	} else if err != nil {
+		return 0, false, err
+	}
+	var folderID int64
+	err = tx.QueryRowContext(ctx, `SELECT id FROM folder WHERE account_id = ? AND client_ref = ? AND client_ref <> '' ORDER BY id LIMIT 1`,
+		accountID, m.FolderRef).Scan(&folderID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, fmt.Errorf("the folder of this message (%q) is not in the index yet; run `sully sync` to list folders again: %w", m.FolderRef, ErrNotFound)
+	} else if err != nil {
+		return 0, false, err
+	}
+
+	hdr := cleanID(m.MessageID)
+	if hdr == "" {
+		if m.Ref == "" {
+			return 0, false, errors.New("a message with no Message-ID needs the mail client's own id for it")
+		}
+		hdr = noIDPrefix + m.Ref
+	}
+	old, err := findMessage(ctx, tx, accountID, hdr, m.Ref)
+	if err != nil {
+		return 0, false, err
+	}
+
+	book := addressBook{ctx: ctx, tx: tx, ids: map[string]int64{}}
+	fromID, err := book.id(m.From)
+	if err != nil {
+		return 0, false, err
+	}
+	rcpts, err := book.recipients(m)
+	if err != nil {
+		return 0, false, err
+	}
+	fromEmail := cleanEmail(m.From.Email)
+	inReplyTo := cleanID(m.InReplyTo)
+	received := unix(m.Received)
+	if received == 0 {
+		received = unix(m.Date)
+	}
+	link := webLink(provider, accountEmail, headerOf(hdr), m.Subject, fromEmail)
+	from := sql.NullInt64{Int64: fromID, Valid: fromID != 0}
+
+	created := old.id == 0
+	id := old.id
+	searchStale := created
+	if created {
+		participants := make([]int64, 0, len(rcpts)+1)
+		if fromID != 0 {
+			participants = append(participants, fromID)
+		}
+		for _, r := range rcpts {
+			participants = append(participants, r.id)
+		}
+		threadID, err := assignThread(ctx, tx, threadInput{
+			accountID: accountID, hdr: hdr, providerThreadID: m.ProviderThreadID, refs: referenceIDs(m),
+			subjectNorm: NormalizeSubject(m.Subject), received: received, participants: participants,
+		})
+		if err != nil {
+			return 0, false, err
+		}
+		res, err := tx.ExecContext(ctx, `
+			INSERT INTO message (account_id, folder_id, client_ref, thread_id, message_id_hdr, provider_msg_id, in_reply_to,
+			  date_hdr, received_at, subject, from_address_id, size_bytes, seen, answered, flagged,
+			  list_id, list_unsubscribe, list_unsubscribe_post, precedence, auto_submitted,
+			  attachment_count, web_link, client_link, first_seen_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			accountID, folderID, m.Ref, threadID, hdr, m.ProviderMsgID, inReplyTo,
+			unix(m.Date), received, m.Subject, from, m.Size, boolInt(m.Seen), boolInt(m.Answered), boolInt(m.Flagged),
+			m.ListID, m.ListUnsubscribe, boolInt(m.ListUnsubscribePost), m.Precedence, m.AutoSubmitted,
+			len(m.Attachments), link, clientLink, unix(now))
+		if err != nil {
+			return 0, false, fmt.Errorf("record message: %w", err)
+		}
+		if id, err = res.LastInsertId(); err != nil {
+			return 0, false, err
+		}
+		if err := threadAdd(ctx, tx, threadID, hdr, received); err != nil {
+			return 0, false, err
+		}
+	} else {
+		// Where it is and how it is flagged follow the client. Everything else is only filled in when
+		// blank, so a thinner second look at a message never loses what the first one recorded.
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE message SET folder_id = ?, client_ref = ?, seen = ?, answered = ?, flagged = ?,
+			  size_bytes       = CASE WHEN ? > 0 THEN ? ELSE size_bytes END,
+			  subject          = CASE WHEN subject = '' THEN ? ELSE subject END,
+			  from_address_id  = coalesce(from_address_id, ?),
+			  provider_msg_id  = CASE WHEN provider_msg_id = '' THEN ? ELSE provider_msg_id END,
+			  in_reply_to      = CASE WHEN in_reply_to = '' THEN ? ELSE in_reply_to END,
+			  date_hdr         = CASE WHEN date_hdr = 0 THEN ? ELSE date_hdr END,
+			  list_id          = CASE WHEN list_id = '' THEN ? ELSE list_id END,
+			  list_unsubscribe = CASE WHEN list_unsubscribe = '' THEN ? ELSE list_unsubscribe END,
+			  list_unsubscribe_post = max(list_unsubscribe_post, ?),
+			  precedence       = CASE WHEN precedence = '' THEN ? ELSE precedence END,
+			  auto_submitted   = CASE WHEN auto_submitted = '' THEN ? ELSE auto_submitted END,
+			  web_link         = CASE WHEN ? <> '' THEN ? ELSE web_link END,
+			  client_link      = CASE WHEN ? <> '' THEN ? ELSE client_link END
+			WHERE id = ?`,
+			folderID, m.Ref, boolInt(m.Seen), boolInt(m.Answered), boolInt(m.Flagged),
+			m.Size, m.Size, m.Subject, from, m.ProviderMsgID, inReplyTo, unix(m.Date),
+			m.ListID, m.ListUnsubscribe, boolInt(m.ListUnsubscribePost), m.Precedence, m.AutoSubmitted,
+			link, link, clientLink, clientLink, id); err != nil {
+			return 0, false, fmt.Errorf("update message: %w", err)
+		}
+		searchStale = (old.subject == "" && m.Subject != "") || (!old.hasFrom && fromID != 0) || (old.listID == "" && m.ListID != "")
+	}
+
+	added, err := addRecipients(ctx, tx, id, rcpts)
+	if err != nil {
+		return 0, false, err
+	}
+	if err := addReferences(ctx, tx, id, inReplyTo, m.References); err != nil {
+		return 0, false, err
+	}
+	if err := setLabels(ctx, tx, accountID, id, provider, m.Labels, created); err != nil {
+		return 0, false, err
+	}
+	replaced, err := setAttachments(ctx, tx, id, m.Attachments, created)
+	if err != nil {
+		return 0, false, err
+	}
+	if searchStale || added || replaced {
+		if err := writeSearchRow(ctx, tx, id, created); err != nil {
+			return 0, false, err
+		}
+	}
+	return id, created, nil
+}
+
+// knownMessage is what an update needs to know about the row already in the index.
+type knownMessage struct {
+	id      int64 // 0 when the message is new
+	subject string
+	listID  string
+	hasFrom bool
+}
+
+// findMessage looks a message up by its identity. Mail without a Message-ID is known by the client's
+// ref instead, so it is also looked up by the ref it has now (it changes when the mail moves).
+func findMessage(ctx context.Context, tx *sql.Tx, accountID int64, hdr, clientRef string) (knownMessage, error) {
+	const cols = `SELECT id, subject, list_id, from_address_id IS NOT NULL FROM message WHERE account_id = ? AND `
+	var k knownMessage
+	err := tx.QueryRowContext(ctx, cols+`message_id_hdr = ?`, accountID, hdr).Scan(&k.id, &k.subject, &k.listID, &k.hasFrom)
+	if errors.Is(err, sql.ErrNoRows) && headerOf(hdr) == "" && clientRef != "" {
+		err = tx.QueryRowContext(ctx, cols+`client_ref = ? AND message_id_hdr LIKE 'noid:%' ORDER BY id LIMIT 1`,
+			accountID, clientRef).Scan(&k.id, &k.subject, &k.listID, &k.hasFrom)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return knownMessage{}, nil
+	}
+	return k, err
+}
+
+// referenceIDs returns In-Reply-To and References as clean ids, without repeats, oldest ancestor first.
+func referenceIDs(m bridge.Message) []string {
+	var out []string
+	for _, r := range append(append([]string(nil), m.References...), m.InReplyTo) {
+		if r = cleanID(r); r != "" && !slices.Contains(out, r) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// addressBook upserts addresses within one transaction, remembering ids so each is written once.
+type addressBook struct {
+	ctx context.Context
+	tx  *sql.Tx
+	ids map[string]int64
+}
+
+// id returns the address row for a, or 0 when a has no email address. A display name replaces the one
+// on record only when it is not empty.
+func (b *addressBook) id(a bridge.Address) (int64, error) {
+	email := cleanEmail(a.Email)
+	if email == "" {
+		return 0, nil
+	}
+	if id, ok := b.ids[email]; ok {
+		return id, nil
+	}
+	var id int64
+	err := b.tx.QueryRowContext(b.ctx, `
+		INSERT INTO address (email, display_name, domain) VALUES (?, ?, ?)
+		ON CONFLICT (email) DO UPDATE SET
+		  display_name = CASE WHEN excluded.display_name <> '' THEN excluded.display_name ELSE address.display_name END
+		RETURNING id`, email, strings.TrimSpace(a.Name), domainOf(email)).Scan(&id)
+	if err != nil {
+		return 0, fmt.Errorf("record address: %w", err)
+	}
+	b.ids[email] = id
+	return id, nil
+}
+
+func (b *addressBook) recipients(m bridge.Message) ([]recipient, error) {
+	var out []recipient
+	add := func(role string, list []bridge.Address) error {
+		for _, a := range list {
+			id, err := b.id(a)
+			if err != nil {
+				return err
+			}
+			if id != 0 {
+				out = append(out, recipient{id: id, role: role})
+			}
+		}
+		return nil
+	}
+	groups := []struct {
+		role string
+		list []bridge.Address
+	}{{"to", m.To}, {"cc", m.Cc}, {"bcc", m.Bcc}, {"reply_to", m.ReplyTo}}
+	if m.Sender != nil {
+		groups = append(groups, struct {
+			role string
+			list []bridge.Address
+		}{"sender", []bridge.Address{*m.Sender}})
+	}
+	for _, g := range groups {
+		if err := add(g.role, g.list); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// addRecipients links the message to its recipients and reports whether any link was new.
+func addRecipients(ctx context.Context, tx *sql.Tx, id int64, rcpts []recipient) (bool, error) {
+	added := false
+	for _, r := range rcpts {
+		res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO message_recipient (message_id, address_id, role) VALUES (?, ?, ?)`, id, r.id, r.role)
+		if err != nil {
+			return false, err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			added = true
+		}
+	}
+	return added, nil
+}
+
+func addReferences(ctx context.Context, tx *sql.Tx, id int64, inReplyTo string, references []string) error {
+	const q = `INSERT OR IGNORE INTO message_reference (message_id, ref_message_id_hdr, kind) VALUES (?, ?, ?)`
+	if inReplyTo != "" {
+		if _, err := tx.ExecContext(ctx, q, id, inReplyTo, "in_reply_to"); err != nil {
+			return err
+		}
+	}
+	for _, r := range references {
+		if r = cleanID(r); r == "" {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, q, id, r, "references"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// setLabels makes the message's labels exactly the given set. Gmail accounts have labels; anything
+// else a client reports here (Outlook categories) is recorded as a category.
+func setLabels(ctx context.Context, tx *sql.Tx, accountID, id int64, provider string, labels []string, created bool) error {
+	kind := LabelOutlook
+	if provider == bridge.ProviderGmail {
+		kind = LabelGmail
+	}
+	if !created {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM message_label WHERE message_id = ?`, id); err != nil {
+			return err
+		}
+	}
+	for _, name := range labels {
+		if name = strings.TrimSpace(name); name == "" {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO label (account_id, name, kind) VALUES (?, ?, ?) ON CONFLICT (account_id, name, kind) DO NOTHING`,
+			accountID, name, kind); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT OR IGNORE INTO message_label (message_id, label_id)
+			SELECT ?, id FROM label WHERE account_id = ? AND name = ? AND kind = ?`, id, accountID, name, kind); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// setAttachments replaces the message's attachment rows when the client reports a different set, and
+// says whether it did. A second look that lists no attachments keeps the ones on record.
+func setAttachments(ctx context.Context, tx *sql.Tx, id int64, atts []bridge.Attachment, created bool) (bool, error) {
+	if len(atts) == 0 {
+		return false, nil
+	}
+	if !created {
+		have, err := attachmentsOf(ctx, tx, id)
+		if err != nil {
+			return false, err
+		}
+		if slices.Equal(have, atts) {
+			return false, nil
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM attachment WHERE message_id = ?`, id); err != nil {
+			return false, err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE message SET attachment_count = ? WHERE id = ?`, len(atts), id); err != nil {
+			return false, err
+		}
+	}
+	for _, a := range atts {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO attachment (message_id, part, filename, mime_type, size_bytes, is_inline) VALUES (?, ?, ?, ?, ?, ?)`,
+			id, a.Part, a.Filename, a.MIMEType, a.Size, boolInt(a.Inline)); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+func attachmentsOf(ctx context.Context, tx *sql.Tx, id int64) ([]bridge.Attachment, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT part, filename, mime_type, size_bytes, is_inline FROM attachment WHERE message_id = ? ORDER BY id`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []bridge.Attachment
+	for rows.Next() {
+		var a bridge.Attachment
+		if err := rows.Scan(&a.Part, &a.Filename, &a.MIMEType, &a.Size, &a.Inline); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// writeSearchRow (re)writes the message's row in message_fts from what the index holds: subject, sender,
+// recipients, attachment names and list id. Metadata only.
+func writeSearchRow(ctx context.Context, tx *sql.Tx, id int64, created bool) error {
+	if !created {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM message_fts WHERE rowid = ?`, id); err != nil {
+			return err
+		}
+	}
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO message_fts (rowid, subject, from_name, from_email, recipients, attachment_names, list_id)
+		SELECT m.id, m.subject, coalesce(a.display_name, ''), coalesce(a.email, ''),
+		  coalesce((SELECT group_concat(trim(ad.display_name || ' ' || ad.email), ' ')
+		            FROM message_recipient r JOIN address ad ON ad.id = r.address_id
+		            WHERE r.message_id = m.id AND r.role IN ('to', 'cc', 'bcc')), ''),
+		  coalesce((SELECT group_concat(filename, ' ') FROM attachment WHERE message_id = m.id AND filename <> ''), ''),
+		  m.list_id
+		FROM message m LEFT JOIN address a ON a.id = m.from_address_id
+		WHERE m.id = ?`, id)
+	return err
+}

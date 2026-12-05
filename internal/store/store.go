@@ -27,6 +27,9 @@ const SchemaVersion = 1
 // ErrNotFound is returned when a row does not exist.
 var ErrNotFound = errors.New("not found in sully's index")
 
+// ErrReadOnly is returned by every write method of an index opened with OpenReadOnly.
+var ErrReadOnly = errors.New("the index is open read-only")
+
 // DB is sully's index.
 type DB struct {
 	path string
@@ -125,6 +128,8 @@ func dsn(path string, readOnly bool) string {
 	} else {
 		q.Add("_pragma", "journal_mode(WAL)")
 		q.Add("_pragma", "synchronous(NORMAL)")
+		// Overwrite deleted rows with zeros, so `sully forget` leaves no readable trace in the file.
+		q.Add("_pragma", "secure_delete(1)")
 	}
 	return "file:" + (&url.URL{Path: path}).EscapedPath() + "?" + q.Encode()
 }
@@ -159,7 +164,7 @@ func (d *DB) migrate(ctx context.Context) error {
 // writer returns the read-write handle, or an error when the index was opened read-only.
 func (d *DB) writer() (*sql.DB, error) {
 	if d.rw == nil {
-		return nil, errors.New("the index is open read-only")
+		return nil, ErrReadOnly
 	}
 	return d.rw, nil
 }
