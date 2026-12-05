@@ -28,6 +28,10 @@ func registry() []command {
 		watchCommand,
 		fileCommand,
 		unfileCommand,
+		scheduleCommand,
+		configCommand,
+		forgetCommand,
+		doctorCommand,
 		{
 			name:  "version",
 			usage: []usageLine{{"version", "print sully's version"}},
