@@ -81,6 +81,36 @@ func Discover(ctx context.Context, src bridge.Source, db store.Writer) ([]store.
 	return out, nil
 }
 
+// Apply turns accounts on or off to match the person's choice of accounts in the settings file: use
+// reports whether the account with this address is one sully should work with (config.Accounts.Uses).
+// Call it after Discover, so an account the mail client has only just shown, and that the settings
+// leave out, is turned off before anything of it is synced or filed.
+//
+// A Gmail or Outlook account is on exactly when use says so. An account at another provider is turned
+// off when use leaves it out, and is otherwise left as it is: sully never turns one on by itself.
+func Apply(ctx context.Context, db store.Writer, use func(email string) bool) error {
+	if use == nil {
+		return nil
+	}
+	accounts, err := db.Accounts(ctx)
+	if err != nil {
+		return fmt.Errorf("read the accounts from sully's index: %w", err)
+	}
+	for _, a := range accounts {
+		want := use(a.Email)
+		if want && a.Provider != bridge.ProviderGmail && a.Provider != bridge.ProviderOutlook {
+			want = a.Enabled
+		}
+		if want == a.Enabled {
+			continue
+		}
+		if err := db.SetAccountEnabled(ctx, a.ID, want); err != nil {
+			return fmt.Errorf("turn account %s on or off: %w", a.Email, err)
+		}
+	}
+	return nil
+}
+
 // Run records new and changed message metadata for the chosen accounts and saves each account's cursor.
 //
 // Each account is read page by page from its saved cursor, and the cursor is saved after every page, so
