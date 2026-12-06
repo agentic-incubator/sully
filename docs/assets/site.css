@@ -488,6 +488,11 @@ svg { display: block; }
 .ib-full { opacity: var(--ib-full, 0); transition: opacity .4s; }
 .ib-one { opacity: calc(1 - var(--ib-full, 0)); transition: opacity .4s; }
 .clk-s { transform-box: fill-box; transform-origin: 50% 87%; animation: spin var(--sec, 60s) linear infinite; }
+/* The hands show --clk, in minutes after midnight on the story's first day, so the day goes by card by
+   card and the next morning comes round with a spin. A clock without --clk says 2:00. */
+.clk-h, .clk-m { transform-box: fill-box; transform-origin: 50% 100%; transition: transform 1.6s cubic-bezier(.45, 0, .25, 1); }
+.clk-h { transform: rotate(calc(var(--clk, 120) * .5deg)); }
+.clk-m { transform: rotate(calc(var(--clk, 120) * 6deg)); }
 
 /* ─────────── title card: three friends walk to work ─────────── */
 /* One unit for the trio, held by the window's height or width, whichever is tighter, so the three
@@ -536,6 +541,23 @@ svg { display: block; }
 .stage[data-step="8"] .holes { --c-new: 1; }
 .stage[data-step="11"] .holes { --c-glow: 1; }
 .stage[data-step="8"] .clock { --sec: 3s; }
+/* The day at the post office: it opens at 8:30, lunchtime is 12:30, Sully comes in at 4:00 and files the
+   pile at 4:15; the note is ready at 6:00 the next morning, and it is feet up at 5:00. */
+.stage { --clk: 510; }
+.stage[data-step="1"] { --clk: 540; }
+.stage[data-step="2"] { --clk: 630; }
+.stage[data-step="3"] { --clk: 750; }
+.stage[data-step="4"] { --clk: 840; }
+.stage[data-step="5"] { --clk: 930; }
+.stage[data-step="6"] { --clk: 960; }
+.stage[data-step="7"] { --clk: 970; }
+.stage[data-step="8"] { --clk: 975; }
+.stage[data-step="9"] { --clk: 1005; }
+.stage[data-step="10"] { --clk: 1800; }
+.stage[data-step="11"] { --clk: 2010; }
+.stage[data-step="12"] { --clk: 2160; }
+.stage[data-step="13"] { --clk: 2280; }
+.stage[data-step="14"] { --clk: 2460; }
 
 .counter { position: absolute; left: var(--counter-x); right: -3cqw; bottom: 0; height: var(--counter-h); z-index: 6; }
 .counter::before {
