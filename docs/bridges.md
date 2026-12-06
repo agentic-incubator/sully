@@ -4,9 +4,34 @@ sully never signs in to Gmail or Outlook. It has no password and no token for th
 through the mail program that is already on your computer and already signed in. The piece of sully
 that does this is called a **bridge**.
 
-- On a Mac the bridge is for **Apple Mail**. The first half of this page is about that one.
-- On Linux, and on a Mac that uses it, the bridge is for **Thunderbird**. The second half of this
+- On a Mac the bridge is for **Apple Mail**. The first part of this page is about that one.
+- On Linux, and on a Mac that uses it, the bridge is for **Thunderbird**. The second part of this
   page is about that one.
+
+Both bridges can ask the mail program for the same two changes and no others: "create this folder"
+and "move this message".
+
+> **Today (5 December 2026).** Both bridges are built, and every command works through either one.
+> Both were tested against stand-ins only: **neither has been run against the real mail program yet.**
+> The full list is under [Not yet tried for real](#not-yet-tried-for-real).
+
+**Which mail program sully uses.** The setting `accounts.client` decides. It starts as `auto`, which
+means every mail program that is set up on this computer: Apple Mail when its mail folder is there,
+Thunderbird once you ran `sully bridge install --client thunderbird`, or both. With both, each
+account's mail is filed through the program it lives in, and when one program is closed, only its
+mail waits. Set `accounts.client` to `applemail` or `thunderbird` to use one only, or add
+`--client applemail` or `--client thunderbird` to `sully accounts`, `sully bridge status` and
+`sully bridge install` for one run.
+
+On this page:
+
+- [Apple Mail in one picture](#apple-mail-in-one-picture), [the two permissions](#the-two-permissions)
+  and [good to know](#good-to-know)
+- [Thunderbird in one picture](#thunderbird-in-one-picture), [what the add-on may do](#what-the-thunderbird-add-on-may-do),
+  [setting it up](#setting-thunderbird-up) and [good to know](#good-to-know-about-thunderbird)
+- [When a move does not work](#when-a-move-does-not-work)
+- [Not yet tried for real](#not-yet-tried-for-real)
+- [For developers](#for-developers-testing-without-mail) and [credits](#credits)
 
 ## Apple Mail in one picture
 
@@ -75,7 +100,8 @@ open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Pri
 
 ### Checking
 
-Run `sully doctor`. It checks seven things, changes nothing, and never opens Mail:
+Run `sully doctor`. It changes nothing and never opens Mail. Seven of its checks are about Apple Mail
+(`sully bridge status` runs just these seven):
 
 | Check | What it means when it fails |
 | --- | --- |
@@ -88,6 +114,9 @@ Run `sully doctor`. It checks seven things, changes nothing, and never opens Mai
 | Mail is open | Mail is closed. sully opens it in the background when it needs to file mail. |
 
 Each failed check comes with the steps to fix it.
+
+If `sully doctor` says the index layout is not known, run `sully bridge probe`. It writes a layout
+report that helps add support. The report lists table and column names only, never mail.
 
 ## Good to know
 
@@ -102,88 +131,11 @@ Each failed check comes with the steps to fix it.
 - **Gmail keeps one copy of each message and puts labels on it.** sully reports each Gmail message in
   one folder, picked in this order: Inbox, Sent, a year/month folder such as `2026/12`, any other
   label, All Mail. The full list of labels is kept as well.
-- **Moves are sent in small batches** (25 messages at a time by default) so Mail stays responsive and
-  a long run can be stopped between batches.
+- **Moves are sent in small batches.** sully files up to 200 messages in one go (the setting
+  `file.batch`) and hands them to Mail 25 at a time, so Mail stays responsive and a long run can be
+  stopped between batches.
 - **If Mail takes too long, sully stops asking.** Some of that batch may still have moved, so the
   rest is reported as "not tried" and is left for the next run.
-
-## What has been checked, and what has not
-
-This matters, so here it is plainly: **the Apple Mail bridge has not yet been run against a real
-mailbox.** It was built from published notes by people who studied Mail's files, and tested against
-made-up mail and a stand-in for `osascript`. No test reads real mail or talks to the real Mail.
-
-What the published notes cover:
-
-| macOS | Where the facts come from | What they cover |
-| --- | --- | --- |
-| 15 (15.6.1, 15.7.9) | macos-apps-mcp | The index layout. It has no message-id column, so sully reads the id from each message's file. |
-| 26 (26.6) | cupertino | The index layout, column by column. |
-| 27 | apple-tools (a real store of about 41,000 messages) | The index layout, the Gmail label table, and where message files are stored. |
-
-What only a run on a real Mac can confirm (each spot in the code is marked `UNVERIFIED:`):
-
-1. That the five scripts work in Mail at all. So far they have only been checked for correct
-   JavaScript and for doing nothing outside the allowed list.
-2. What a move does in Gmail: sully expects the Inbox label to go and the message to stay in All
-   Mail.
-3. Which folder Mail wants when sully looks a Gmail message up by its number.
-4. The exact words macOS prints when it refuses a script, which sully reads to tell "Mail is closed"
-   from "permission is missing".
-5. How long Mail needs after it is opened in the background before it answers.
-6. The two System Settings shortcuts above on macOS 27. The click paths are the safe fallback.
-7. The `message://` links that open a message in Mail.
-8. Details of the index: which number means "answered", how Bcc is stored, whether a newer message
-   always has a higher row number, and what a brand-new folder's address looks like.
-9. Folder names on a Mac set to a language other than English.
-10. Whether Mail leaves SQLite's two helper files in place when it quits. If it does, reading never
-    creates anything in Mail's folder.
-
-If `sully doctor` says the index layout is not known, the layout report helps add support. It lists
-table and column names only, never mail.
-
-## For developers: testing without Mail
-
-Nothing in the tests touches real mail. They use:
-
-- `internal/bridge/applemail/applemailtest`: builds a made-up Mail folder (index, account list and
-  message files) in a temporary folder, in the macOS 15 or the macOS 26/27 layout.
-- `tools/fakeosascript`: a stand-in for `osascript`. It accepts only sully's own scripts and plays
-  them against a small made-up Mail kept in a JSON file.
-
-Three settings point the bridge somewhere else. They are how the tests and Linux CI run it:
-
-| Setting | Replaces |
-| --- | --- |
-| `SULLY_MAIL_DIR` | `~/Library/Mail` |
-| `SULLY_ACCOUNTS_DB` | `~/Library/Accounts/Accounts4.sqlite` |
-| `SULLY_OSASCRIPT` | the `osascript` program |
-
-Two safety rules follow from these settings:
-
-- sully opens the real Mail by itself only when it reads `~/Library/Mail` and runs the real
-  `osascript`. Point either one somewhere else and it never does.
-- When sully reads a Mail folder other than `~/Library/Mail` and has no stand-in for `osascript`, it
-  refuses to send any request to Mail. A made-up Mail folder must never be acted on in your real
-  Mail.
-
-## Credits
-
-sully's Apple Mail bridge stands on work that others published. No code was copied from them; the
-file layouts, the account lookup and the scripting patterns follow what they documented.
-
-| Project | What sully learned from it | Licence |
-| --- | --- | --- |
-| [msgvault](https://github.com/kenn-io/msgvault) | The message file layout and how to match accounts in the system account list. | MIT. Copyright (c) 2025-2026 Wes McKinney |
-| [mail-mcp](https://github.com/dastrobu/mail-mcp) | How to script Mail safely: one JSON answer per script, check that Mail is running first. | MIT. Copyright (c) 2024 Daniel Strobusch |
-| [apple-tools](https://github.com/danielhopkins/apple-tools) | The index and storage layout on macOS 27, and why the index must be opened read-only but not "immutable". | MIT |
-| [cupertino](https://github.com/mgcrea/cupertino) | The index columns on macOS 26. | MIT |
-| [macos-apps-mcp](https://github.com/elfensky/macos-apps-mcp) | How the macOS 15 index differs. | MIT |
-| [apple-pim](https://github.com/omarshahine/apple-pim) | The account lookup. | MIT |
-| [mailmcp](https://github.com/beeltec/mailmcp) | Creating nested folders one level at a time. | MIT |
-| [mailquery](https://github.com/dayler/mailquery) | Reading the account type. | MIT |
-| [datalib](https://github.com/imbue-ai/datalib) | The meaning of the flag numbers. | MIT |
-| [macfly](https://github.com/casoon/macfly) | Looking a message up by its number before moving it. | Apache-2.0 |
 
 ## Thunderbird in one picture
 
@@ -205,8 +157,8 @@ There are three pieces:
 
 1. **The add-on**, called "sully companion". You add it to Thunderbird once.
 2. **The helper.** Thunderbird starts it when the add-on loads. It is the same `sully` program, in a
-   mode where it only passes notes back and forth. Thunderbird finds it through one small file that
-   `sully bridge install` writes (the "helper file").
+   mode where it only passes notes back and forth. Thunderbird finds it through one small file (the
+   "helper file").
 3. **A private connection** between the helper and the sully you run. It lives in a folder only you
    can open, and it never leaves your computer. sully uses no network port for this.
 
@@ -252,16 +204,21 @@ add-on and again in sully:
   folders, list messages, get one message's details, get one message's words, create a month folder,
   move messages.
 
+A request that breaks one of these rules gets the answer **refused**. What sully does with that
+answer is under [When a move does not work](#when-a-move-does-not-work).
+
 Tests read the add-on on every build. `TestAddonPermissions` fails if the list of permissions is
 anything but these five. `TestAddonNeverSends` reads every script and fails if one uses a Thunderbird
 function outside a short allowed list, or tries one of the tricks that could hide such a use.
 
 ## Setting Thunderbird up
 
-You need Thunderbird 153 or newer, signed in to your mail account, and `sully` installed.
+You need Thunderbird 153 or newer, signed in to your mail account, and `sully` installed. Thunderbird
+installed from Flatpak or Snap is not supported yet: there the add-on cannot reach sully.
 
-1. Run `sully bridge install`. It writes the helper file and saves the add-on as a file whose name
-   ends in `.xpi`. It tells you where.
+1. Run `sully bridge install --client thunderbird`. It writes the helper file and saves the add-on
+   into your Downloads folder, as a file whose name ends in `.xpi`. It tells you where. Add
+   `--dry-run` to see what would be written without writing it.
 2. Open Thunderbird.
 3. Open the menu (the three lines at the top right) and choose **Add-ons and Themes**.
 4. Click the gear at the top of that page and choose **Install Add-on From File...**.
@@ -279,12 +236,22 @@ Where the helper file goes:
 The helper file holds four things: the name `sully`, where the `sully` program is, how to talk to it,
 and the one add-on that may start it. It holds no password and no account name.
 
-If `sully` later moves to another place on your computer, run `sully bridge install` again so the
-helper file points at the new place.
+If `sully` later moves to another place on your computer, run
+`sully bridge install --client thunderbird` again so the helper file points at the new place.
+
+To undo the setup, run `sully bridge uninstall --client thunderbird`. It removes the helper file and
+the saved add-on file, and tells you how to remove the add-on inside Thunderbird (Add-ons and Themes,
+find sully, Remove). Your mail and its month folders stay as they are.
+
+Plain `sully bridge install`, with no `--client`, goes through each mail program in use. For Apple
+Mail there is nothing to install: it says so and names the [two permissions](#the-two-permissions)
+instead. For a Thunderbird that is already set up, it writes the helper file and the add-on file
+again. When Thunderbird is not in use, it ends by saying that
+`sully bridge install --client thunderbird` sets it up.
 
 ### Checking Thunderbird
 
-`sully doctor` checks four things for Thunderbird and changes nothing:
+The Thunderbird bridge brings four checks for `sully doctor`. They change nothing:
 
 | Check | What it means when it fails |
 | --- | --- |
@@ -304,30 +271,109 @@ Each failed check comes with the steps to fix it.
 - **Gmail shows one message in several folders**: the Inbox, each label, and All Mail. sully reports
   it once, picked in the same order as on a Mac: Inbox, Sent, a month folder, any other folder, All
   Mail. Thunderbird does not tell add-ons the full list of Gmail labels, so that list stays empty.
-- **"Copied, not moved."** Some servers will not let a message leave its folder. Thunderbird then
-  quietly makes a copy instead. The add-on notices, and sully reports that message as *copied, not
-  moved* instead of calling it filed.
 - **Moves are sent in batches** of up to 100 messages, with a result for each message.
-- **The first sync looks closely at the last 30 days.** For those messages sully also reads the mail
-  headers that tell newsletters and automatic mail apart. Older mail gets the basic details only.
+- **The first sync reads everything, and looks closely at the last 30 days.** For mail from those
+  30 days sully also reads the mail headers that tell newsletters and automatic mail apart. Older
+  mail gets the basic details only.
 - **Late mail is still found.** Each sync looks again at the last 48 hours, and sully remembers what
   it has already seen, so nothing is counted twice.
 - **Three things are not known through Thunderbird:** whether you answered a message, its Gmail
   labels, and the time it arrived (sully uses the date written on the message).
 
-## Thunderbird: what has been checked, and what has not
+## When a move does not work
 
-Plainly: **the Thunderbird bridge has not yet been run inside a real Thunderbird.** It was built from
-Thunderbird's published add-on pages and its source code, and tested against a made-up mailbox and a
-stand-in for Thunderbird. No test reads real mail, opens Thunderbird or uses the network.
+A move can fail in three different ways, and sully treats each one differently.
+
+| What happened | What sully does | Does it try again? |
+| --- | --- | --- |
+| The mail program is closed, or a permission is missing | Stops the run, counts nothing as failed, and says what is needed | Yes, on the next run |
+| One message could not be moved (it was not found, the mail program gave no answer, or it said "not possible here") | Counts it and lists it with the reason | Yes. It waits one minute, then two, then four, up to an hour between tries. After a restart it asks again at once |
+| The answer for one message was **refused** or **copied, not moved** | Tells you once, with the reason, and writes the reason into the filing log | **No. It is tried once and then held for good** |
+
+The last row needs explaining, because it is the only time sully gives up.
+
+- **Refused** means the bridge's own fixed rules said no, for example to a move into Trash. The rules
+  do not change, so asking again would get the same answer every time.
+- **Copied, not moved** means the mail program made a copy in the month folder and left the original
+  where it was. Some mail servers will not let a message leave its folder, and Thunderbird then
+  quietly copies instead. The add-on notices, because it looks in both folders after every move.
+  Asking again could leave yet another copy, so sully must not.
+
+A held message is not recorded as filed. sully leaves it alone from then on: on the next check, a
+month later, after a restart, and in a backfill. The memory of it is the filing log itself, so it
+survives a restart. `sully unfile` is not affected: you ask for that yourself each time.
+
+Today only the Thunderbird bridge gives these two answers. The Apple Mail bridge never does.
+
+**How you find out.** The run that tried the move lists the message under "could not be moved", with
+the reason. When the background watcher tried it, the watcher's log says how many could not be moved.
+After that, every `sully file` and `sully file --dry-run` says how many messages are held, in a line
+that starts with the count and ends "sully asked once and does not ask again". `sully doctor` lists
+held mail too.
+
+**Gmail's sent mail through Thunderbird.** Gmail keeps sent mail in Sent whatever is done to it. So
+with `file.sent` on, which is how sully starts, filing a Gmail message you sent is expected to end as
+a copy: it gets the month label and stays in Sent as well. sully then reports it as copied, not
+moved, once, and holds it. UNVERIFIED: this has not been seen with a real Thunderbird. The stand-in
+used in the tests answers this way, and Thunderbird's "just mark it as deleted" setting is expected
+to look the same.
+
+## Not yet tried for real
+
+This matters, so here it is plainly. **sully has been built and tested against made-up mail and
+stand-ins only.** No test reads real mail, talks to a real mail program, calls a real model, or uses
+the network. Each spot in the code that still needs a hands-on trial carries a comment that starts
+with `UNVERIFIED:`. This section gathers them.
+
+| Never run against | What stood in for it in the tests |
+| --- | --- |
+| Real Apple Mail, on any macOS version, the newest (macOS 27) included | A made-up Mail folder and a stand-in for `osascript` |
+| Real Thunderbird | A stand-in for Thunderbird's add-on functions, and a stand-in add-on |
+| A real model server (Ollama, LM Studio, llama.cpp, OpenAI, xAI) or the real Claude Code | A small server inside the tests, and a stand-in `claude` program |
+| A real agent connected through `sully mcp` | Recorded conversations |
+| Notion | A small server inside the tests |
+| A Linux computer | The tests run on Linux in CI, but the Linux-only parts were written from manuals |
+| A real release | A practice build |
+
+### Real Apple Mail
+
+The Apple Mail bridge was built from published notes by people who studied Mail's files.
+
+| macOS | Where the facts come from | What they cover |
+| --- | --- | --- |
+| 15 (15.6.1, 15.7.9) | macos-apps-mcp | The index layout. It has no message-id column, so sully reads the id from each message's file. |
+| 26 (26.6) | cupertino | The index layout, column by column. |
+| 27 | apple-tools (a real store of about 41,000 messages) | The index layout, the Gmail label table, and where message files are stored. |
+
+What only a run on a real Mac can confirm:
+
+1. That the five scripts work in Mail at all. So far they have only been checked for correct
+   JavaScript and for doing nothing outside the allowed list.
+2. What a move does in Gmail: sully expects the Inbox label to go and the message to stay in All
+   Mail. How Mail files Gmail's sent mail is part of the same question.
+3. Which folder Mail wants when sully looks a Gmail message up by its number.
+4. The exact words macOS prints when it refuses a script, which sully reads to tell "Mail is closed"
+   from "permission is missing".
+5. How long Mail needs after it is opened in the background before it answers.
+6. The two System Settings shortcuts above on macOS 27. The click paths are the safe fallback.
+7. The `message://` links that open a message in Mail.
+8. Details of the index: which number means "answered", how Bcc is stored, whether a newer message
+   always has a higher row number, whether a message keeps its number when Mail moves it, and what a
+   brand-new folder's address looks like.
+9. Folder names on a Mac set to a language other than English.
+10. Whether Mail leaves SQLite's two helper files in place when it quits. If it does, reading never
+    creates anything in Mail's folder.
+
+### Real Thunderbird
+
+The Thunderbird bridge was built from Thunderbird's published add-on pages and its source code.
 
 What the tests do cover: the add-on's own logic (its tests run in Node against a stand-in for
 Thunderbird), the helper, the connection, and the whole path from sully to the add-on and back. The
 stand-in on the Go side and the real add-on are held to the same recorded conversation, so they
 cannot drift apart unnoticed.
 
-What only a run with a real Thunderbird can confirm (each spot in the code is marked `UNVERIFIED:`),
-in the order a first trial should check them:
+What only a run with a real Thunderbird can confirm, in the order a first trial should check them:
 
 1. **Installing the add-on from a file.** The add-on is not signed by Thunderbird's add-on site.
    Thunderbird's source says it accepts such a file. A Linux package of Thunderbird could differ.
@@ -336,31 +382,94 @@ in the order a first trial should check them:
 3. **macOS and an unsigned `sully`.** macOS may ask, or refuse, when Thunderbird starts a `sully`
    that was not signed by Apple.
 4. **Thunderbird from Flatpak or Snap.** These keep add-ons from starting other programs, so the
-   add-on most likely cannot reach sully. `sully doctor` says so and suggests another way to install
-   Thunderbird. Not supported yet.
+   add-on most likely cannot reach sully. The Thunderbird check says so and suggests another way to
+   install Thunderbird. Not supported yet.
 5. **Reconnecting.** That the add-on finds the helper again by itself after Thunderbird restarts or
    the add-on is updated.
 6. **Reading.** That accounts, folders, message details and message words come back the way
    Thunderbird's pages describe, and what happens for a message Thunderbird has not downloaded.
 7. **What a move does in Gmail.** sully expects the Inbox label to go, the month label to appear, and
-   the message to stay in All Mail. Gmail keeps sent mail in Sent whatever is done, so filing sent
-   mail on Gmail is likely to be reported as *copied, not moved*.
-8. **How Gmail shows the new folders.** `2026/12` should appear as the label `2026/12`.
-9. **How soon a move is really done.** The add-on checks right after the move. A server that says no
-   later, or Thunderbird in offline mode, has not been tried.
-10. **Servers that only allow folders inside the Inbox.** Creating a month folder then fails with a
+   the message to stay in All Mail. For sent mail, see
+   [Gmail's sent mail](#when-a-move-does-not-work) above.
+8. **Whether a second try leaves a second copy.** That is the reason a copied message is held. The
+   stand-in keeps one copy however often it is asked, so no test can show it.
+9. **How Gmail shows the new folders.** `2026/12` should appear as the label `2026/12`.
+10. **How soon a move is really done.** The add-on checks right after the move. A server that says no
+    later, or Thunderbird in offline mode, has not been tried.
+11. **Servers that only allow folders inside the Inbox.** Creating a month folder then fails with a
     message that says so. sully does not yet create it inside the Inbox instead.
-11. **Exchange accounts** (set up in Thunderbird as "Exchange", not as IMAP). Creating folders and
+12. **Exchange accounts** (set up in Thunderbird as "Exchange", not as IMAP). Creating folders and
     moving mail there has not been tried.
-12. **Work or school Outlook read over IMAP** with the organisation's own address is listed as
+13. **Work or school Outlook read over IMAP** with the organisation's own address is listed as
     "other", not as Outlook, because nothing in Thunderbird says which it is.
-13. **Opening a message in Thunderbird from sully.** The link is `mid:` followed by the Message-ID.
+14. **Opening a message in Thunderbird from sully.** The link is `mid:` followed by the Message-ID.
     Thunderbird's source accepts it on Linux. On macOS the way to hand it over is not settled.
-14. **The words Thunderbird shows for each permission.** The table above gives the meaning, not the
-    exact words.
+15. **The words Thunderbird shows for each permission, and its menu names.** The table and the steps
+    above give the meaning, not the exact words.
 
 Out of scope: a Linux server without a desktop. Thunderbird needs a screen and a signed-in person,
 and sully does not run it hidden.
+
+### A real model server
+
+`sully ask`, `sully engine test`, search by meaning, the brief writer and the receipt reader have
+only ever talked to a small server inside the tests that answers the way a model server does. So
+these are not confirmed:
+
+1. That any model named in [engines.md](engines.md) calls sully's tools reliably. `sully engine test`
+   is the judge on your computer.
+2. The exact words LM Studio and llama.cpp use when a model is missing, which sully reads to give the
+   right fix.
+3. How Ollama, LM Studio and llama.cpp list a model's name (with or without `:latest`).
+4. The labels some search models want in front of the text. For one newer model the labels are not
+   known, so sully sends none.
+5. Claude Code as an engine. The tests run a stand-in program named `claude`.
+
+### A real agent over MCP
+
+`sully mcp` is checked against recorded conversations and a test that feeds it nonsense. No real
+agent has connected to it yet. Two details about older agents were written from memory of the MCP
+specification and are marked in the code: when tool notes and structured answers arrived.
+
+### Notion
+
+Sending a brief to Notion is checked against a small server inside the tests, never against Notion
+itself. The shape of tables and nested lists follows Notion's published reference. Links that open a
+message in your mail program are left out of the Notion page, because it is not known whether Notion
+accepts them.
+
+### Linux, and the first release
+
+- The `systemd` units for the background service were written from the systemd manual and have not
+  been run on a Linux computer. The same goes for reading the battery state on a Linux laptop, and
+  for opening a `mid:` link with `xdg-open`.
+- Publishing to Homebrew has only been rehearsed with a practice build. A real publish has never
+  run, and it stays switched off while the repository is private.
+
+## For developers: testing without Mail
+
+Nothing in the tests touches real mail. They use:
+
+- `internal/bridge/applemail/applemailtest`: builds a made-up Mail folder (index, account list and
+  message files) in a temporary folder, in the macOS 15 or the macOS 26/27 layout.
+- `tools/fakeosascript`: a stand-in for `osascript`. It accepts only sully's own scripts and plays
+  them against a small made-up Mail kept in a JSON file.
+
+Three settings point the bridge somewhere else. They are how the tests and Linux CI run it:
+
+| Setting | Replaces |
+| --- | --- |
+| `SULLY_MAIL_DIR` | `~/Library/Mail` |
+| `SULLY_ACCOUNTS_DB` | `~/Library/Accounts/Accounts4.sqlite` |
+| `SULLY_OSASCRIPT` | the `osascript` program |
+
+Two safety rules follow from these settings:
+
+- sully opens the real Mail by itself only when it reads `~/Library/Mail` and runs the real
+  `osascript`. Point either one somewhere else and it never does.
+- When sully reads a Mail folder other than `~/Library/Mail` and has no stand-in for `osascript`, it
+  refuses to send any request to Mail. A made-up Mail folder must never be acted on in your real
+  Mail.
 
 ## For developers: testing without Thunderbird
 
@@ -392,7 +501,25 @@ The add-on also says two things without being asked: new mail arrived, and messa
 `go run ./tools/mkxpi -o sully-thunderbird.xpi` packs the add-on. Packing twice gives the same file,
 byte for byte.
 
-## Credits for the Thunderbird bridge
+## Credits
+
+sully's Apple Mail bridge stands on work that others published. No code was copied from them; the
+file layouts, the account lookup and the scripting patterns follow what they documented.
+
+| Project | What sully learned from it | Licence |
+| --- | --- | --- |
+| [msgvault](https://github.com/kenn-io/msgvault) | The message file layout and how to match accounts in the system account list. | MIT. Copyright (c) 2025-2026 Wes McKinney |
+| [mail-mcp](https://github.com/dastrobu/mail-mcp) | How to script Mail safely: one JSON answer per script, check that Mail is running first. | MIT. Copyright (c) 2024 Daniel Strobusch |
+| [apple-tools](https://github.com/danielhopkins/apple-tools) | The index and storage layout on macOS 27, and why the index must be opened read-only but not "immutable". | MIT |
+| [cupertino](https://github.com/mgcrea/cupertino) | The index columns on macOS 26. | MIT |
+| [macos-apps-mcp](https://github.com/elfensky/macos-apps-mcp) | How the macOS 15 index differs. | MIT |
+| [apple-pim](https://github.com/omarshahine/apple-pim) | The account lookup. | MIT |
+| [mailmcp](https://github.com/beeltec/mailmcp) | Creating nested folders one level at a time. | MIT |
+| [mailquery](https://github.com/dayler/mailquery) | Reading the account type. | MIT |
+| [datalib](https://github.com/imbue-ai/datalib) | The meaning of the flag numbers. | MIT |
+| [macfly](https://github.com/casoon/macfly) | Looking a message up by its number before moving it. | Apache-2.0 |
+
+### Credits for the Thunderbird bridge
 
 No code was copied. The add-on and the helper follow what these pages and projects document.
 
