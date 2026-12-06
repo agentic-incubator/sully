@@ -329,6 +329,102 @@ func TestRunScheduled(t *testing.T) {
 	})
 }
 
+// With Deps.LastScheduled, the timer's own last brief decides whether one is due, and the last brief
+// of any kind decides where the window starts.
+func TestRunScheduledGoesByTheTimersOwnLastBrief(t *testing.T) {
+	saturday := testEnd                                        // Sat 5 Dec 2026, 06:00
+	lastSaturday := saturday.AddDate(0, 0, -7)                 // the timer's last weekly brief
+	wednesday := saturday.AddDate(0, 0, -3).Add(8 * time.Hour) // a brief by hand, Wed 14:00
+	weekly := func(t *testing.T) (*harness, *int) {
+		h := newHarness(t)
+		h.deps.Config.Brief.Every = config.Duration(7 * 24 * time.Hour)
+		h.last = wednesday
+		asked := 0
+		h.deps.LastScheduled = func(context.Context) (time.Time, error) {
+			asked++
+			return lastSaturday, nil
+		}
+		return h, &asked
+	}
+
+	t.Run("a brief by hand on Wednesday does not move the weekly brief off Saturday", func(t *testing.T) {
+		h, asked := weekly(t)
+		res, err := Run(context.Background(), h.deps, Options{Now: saturday, Scheduled: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Skipped || *asked != 1 {
+			t.Fatalf("skipped = %v (%s), LastScheduled asked %d times", res.Skipped, res.Reason, *asked)
+		}
+		if !res.Window.Start.Equal(wednesday) || !res.Window.End.Equal(saturday) {
+			t.Errorf("window = %v, want from where the brief by hand ended until now", res.Window)
+		}
+		if len(h.records.rows) != 1 || !h.records.rows[0].Scheduled || !h.records.rows[0].WindowStart.Equal(wednesday) {
+			t.Errorf("rows = %+v, want one row noted as the timer's", h.records.rows)
+		}
+	})
+
+	t.Run("without LastScheduled the week is counted from the brief by hand, as before", func(t *testing.T) {
+		h, _ := weekly(t)
+		h.deps.LastScheduled = nil
+		res, err := Run(context.Background(), h.deps, Options{Now: saturday, Scheduled: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.Skipped || !strings.Contains(res.Reason, "next one is due on Wed 9 Dec") || len(h.records.rows) != 0 {
+			t.Errorf("result = %+v, rows = %+v", res, h.records.rows)
+		}
+	})
+
+	t.Run("the timer's brief is not due again the day after", func(t *testing.T) {
+		h, _ := weekly(t)
+		h.last = saturday
+		h.deps.LastScheduled = func(context.Context) (time.Time, error) { return saturday, nil }
+		res, err := Run(context.Background(), h.deps, Options{Now: saturday.AddDate(0, 0, 1), Scheduled: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.Skipped || !strings.Contains(res.Reason, "next one is due on Sat 12 Dec") {
+			t.Errorf("result = %+v", res)
+		}
+	})
+
+	t.Run("only briefs by hand so far: the timer's first one is due, from where the last one ended", func(t *testing.T) {
+		h, _ := weekly(t)
+		h.deps.LastScheduled = func(context.Context) (time.Time, error) { return time.Time{}, nil }
+		res, err := Run(context.Background(), h.deps, Options{Now: saturday, Scheduled: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Skipped || res.Reason != "no scheduled brief has been written yet" || !res.Window.Start.Equal(wednesday) {
+			t.Errorf("result: skipped %v, reason %q, window %v", res.Skipped, res.Reason, res.Window)
+		}
+	})
+
+	t.Run("a brief by hand is not noted as the timer's, and does not ask", func(t *testing.T) {
+		h, asked := weekly(t)
+		res, err := Run(context.Background(), h.deps, Options{Now: saturday})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Skipped || *asked != 0 || len(h.records.rows) != 1 || h.records.rows[0].Scheduled {
+			t.Errorf("skipped %v, LastScheduled asked %d times, rows %+v", res.Skipped, *asked, h.records.rows)
+		}
+	})
+
+	t.Run("the timer's last brief cannot be read: no brief is written blind", func(t *testing.T) {
+		h, _ := weekly(t)
+		h.deps.LastScheduled = func(context.Context) (time.Time, error) { return time.Time{}, errors.New("the index is locked") }
+		_, err := Run(context.Background(), h.deps, Options{Now: saturday, Scheduled: true})
+		if err == nil || !strings.Contains(err.Error(), "last scheduled brief") || !strings.Contains(err.Error(), "the index is locked") {
+			t.Errorf("err = %v", err)
+		}
+		if len(h.idx.calls) != 0 || len(h.model.calls) != 0 || len(h.records.rows) != 0 {
+			t.Error("the run went on without knowing when the timer last wrote a brief")
+		}
+	})
+}
+
 func TestRunWindow(t *testing.T) {
 	t.Run("no brief yet: one interval", func(t *testing.T) {
 		h := newHarness(t)
@@ -616,6 +712,10 @@ func TestPreview(t *testing.T) {
 		Config: cfg, Index: no, Mail: no, Model: model, Records: no,
 		LastBrief: func(context.Context) (time.Time, error) {
 			no.touched("the index (LastBrief)")
+			return time.Time{}, nil
+		},
+		LastScheduled: func(context.Context) (time.Time, error) {
+			no.touched("the index (LastScheduled)")
 			return time.Time{}, nil
 		},
 		Kept: func(context.Context, time.Time, time.Time) ([]query.KeptCount, error) {

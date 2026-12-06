@@ -39,6 +39,14 @@ type Deps struct {
 	// wrote, not the time it was written. The zero time means there was none. With nil, every run is a
 	// first run.
 	LastBrief func(ctx context.Context) (time.Time, error)
+	// LastScheduled says where the window of the last brief the timer wrote ended: the WindowEnd of the
+	// newest row RecordBrief wrote with Scheduled set (store.DB.LastScheduledBrief reads it). The zero
+	// time means the timer has not written one yet. It is asked only when Options.Scheduled is set,
+	// and then it alone decides whether a brief is due, so that a brief written by hand never stands
+	// for the timer's and never moves the day of a weekly one. LastBrief still says where the window
+	// starts, so no mail is covered twice. Optional: with nil, LastBrief decides both, as it did
+	// before sully noted who asked for a brief.
+	LastScheduled func(ctx context.Context) (time.Time, error)
 	// Kept counts what the filing rules kept in the Inbox in a window. Optional: the filer knows.
 	Kept func(ctx context.Context, start, end time.Time) ([]query.KeptCount, error)
 	// Purchases returns the amounts already worked out for a window's receipts. Optional.
@@ -62,7 +70,8 @@ type Options struct {
 	// for one, and notes nothing: the next brief covers the same mail again.
 	DryRun bool
 	// Scheduled is set by the timer. Run then writes a brief only when one is due (see Due) and there
-	// is something to say; otherwise it returns a Result with Skipped set, and no error.
+	// is something to say; otherwise it returns a Result with Skipped set, and no error. A brief
+	// written this way is noted as the timer's (store.BriefRecord.Scheduled).
 	Scheduled bool
 	// Preview writes the brief from the made-up sample mailbox that ships with sully and never from
 	// real mail: the index, the mail program, the filing counts and the amounts are all left alone.
@@ -144,7 +153,7 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 		}
 		// Every source of data is the sample. Nothing of the person's is read, and nothing is noted.
 		d.Index, d.Mail, d.Kept, d.Purchases = sample, sample, sample.kept, sample.purchases
-		d.LastBrief, d.Records = nil, nil
+		d.LastBrief, d.LastScheduled, d.Records = nil, nil, nil
 		res.Window = Window{Start: now.Add(-sampleSpan), End: now}
 	default:
 		var last time.Time
@@ -154,7 +163,16 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 			}
 		}
 		if o.Scheduled {
-			due, reason := Due(now, last, cfg.Brief)
+			timers := last
+			if d.LastScheduled != nil {
+				if timers, err = d.LastScheduled(ctx); err != nil {
+					return res, fmt.Errorf("sully could not read when the last scheduled brief was written: %w", err)
+				}
+			}
+			due, reason := Due(now, timers, cfg.Brief)
+			if due && timers.IsZero() && !last.IsZero() {
+				reason = "no scheduled brief has been written yet"
+			}
 			res.Reason = reason
 			if !due {
 				res.Skipped = true
@@ -232,7 +250,7 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 	}
 	id, err := d.Records.RecordBrief(ctx, store.BriefRecord{
 		Recipe: r.JSON(), WindowStart: res.Window.Start.UTC(), WindowEnd: res.Window.End.UTC(),
-		Engine: cfg.Engine.Preset, Model: cfg.Engine.Model, Path: res.Path, CreatedAt: now.UTC(),
+		Engine: cfg.Engine.Preset, Model: cfg.Engine.Model, Path: res.Path, Scheduled: o.Scheduled, CreatedAt: now.UTC(),
 	})
 	if err != nil {
 		return res, fmt.Errorf("the brief is at %s, but sully could not note that it was written, so the next brief may cover the same mail again: %w", res.Path, err)

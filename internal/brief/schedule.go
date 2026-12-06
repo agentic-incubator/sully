@@ -21,10 +21,13 @@ import (
 //     counted from midnight by the clock on the wall.
 //   - Any other interval ("7h", "50m"): a brief when that much time has gone by.
 //
-// An interval of several days is counted from the last brief, whoever asked for it: sully does not
-// note whether a brief was written by the timer or by hand. A weekly brief written by hand on a
-// Wednesday, or written late on a Sunday because the computer was asleep, makes that weekday the day of
-// the next one. No mail is lost either way, because each brief starts where the last one ended.
+// An interval of several days is counted from the last brief Due is told about. Run tells it about the
+// last brief the timer wrote when it knows which that was (Deps.LastScheduled): a weekly brief written
+// by hand on a Wednesday then leaves Saturday's brief where it was, and Saturday's brief starts where
+// Wednesday's ended. Without that, the count runs from the last brief, whoever asked for it, and a
+// brief written by hand on a Wednesday makes Wednesday the day of the next one. Either way a brief the
+// timer wrote late, on a Sunday because the computer was asleep, makes Sunday the day of the next one.
+// No mail is lost in any of these, because each brief starts where the last one ended.
 //
 // brief.days applies to all three. brief.quiet applies to intervals shorter than a day: a brief that
 // comes once a day at a set time is not held back by quiet hours. A brief that was missed (the computer
