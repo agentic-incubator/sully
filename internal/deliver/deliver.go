@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agentic-incubator/sully/internal/atomicfile"
 	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/render"
 )
@@ -139,19 +140,7 @@ func writeFile(path, content string) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("could not create the folder %s: %w", dir, err)
 	}
-	tmp, err := os.CreateTemp(dir, ".sully-*.tmp") // created with mode 0600
-	if err != nil {
-		return "", fmt.Errorf("could not write in the folder %s: %w", dir, err)
-	}
-	_, err = tmp.WriteString(content)
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Rename(tmp.Name(), path)
-	}
-	if err != nil {
-		_ = os.Remove(tmp.Name())
+	if err := atomicfile.Write(path, []byte(content), 0o600); err != nil {
 		return "", fmt.Errorf("could not write %s: %w", path, err)
 	}
 	return path, nil

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	addon "github.com/agentic-incubator/sully/bridges/thunderbird"
+	"github.com/agentic-incubator/sully/internal/atomicfile"
 	"github.com/agentic-incubator/sully/internal/bridge"
 )
 
@@ -107,31 +108,12 @@ func installHost(goos, home, sullyPath string) (string, error) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { // #nosec G301 -- a folder Thunderbird and Firefox share; nothing private is in it
 			return "", fmt.Errorf("create the folder for Thunderbird's helper file: %w", err)
 		}
-		if err := writeFileAtomic(path, content); err != nil {
+		// Mode 0644: Thunderbird must be able to read it, and it holds no secret.
+		if err := atomicfile.Write(path, content, 0o644); err != nil {
 			return "", fmt.Errorf("write Thunderbird's helper file %s: %w", path, err)
 		}
 	}
 	return paths[0], nil
-}
-
-func writeFileAtomic(path string, content []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".sully-*.tmp")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	if _, err := tmp.Write(content); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Chmod(0o644); err != nil { // #nosec G302 -- Thunderbird must be able to read it; it holds no secret
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
 }
 
 // UninstallHost removes the host's manifest. It is not an error if it was not there. It removes
