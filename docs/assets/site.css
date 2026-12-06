@@ -499,6 +499,7 @@ svg { display: block; }
 .tc-trio .a-jot { left: calc(9.5 * var(--u)); height: calc(11 * var(--u)); }
 .gr-win { fill: var(--pl-r); opacity: .8; }
 .gr-door { fill: var(--ink); opacity: .45; }
+.gr-sign { opacity: var(--post-sign, 1); }
 
 /* ─────────── the post office (the story stage) ─────────── */
 .stage {
@@ -814,6 +815,13 @@ svg { display: block; }
 /* ─────────── motion off ─────────── */
 /* With motion off, four subject lines stand in a short column on the right, clear of the clock and the
    pigeonholes. A phone has no room for them, so there the pile tells the story on its own. */
+/* The street on the title card stands still, so it is parked with the post office to the left of the
+   three friends instead of behind Sully. The sign stands 86.4svh into the street, the street repeats
+   every 144svh, and Moxie's left edge is 21.4 trio units left of the middle: this puts the building's
+   right wall about 2svh clear of her. On a window narrower than about 3:4 the sign would be cut by the
+   edge or land on Moxie, so there it is left out and the street shows only houses. */
+.no-motion .tc-ground-far { transform: translate3d(calc(50vw - 22 * min(1svh, 2vw) - 242svh), 0, 0); }
+@media (max-aspect-ratio: 73/100) { .no-motion .tc-ground-far { --post-sign: 0; } }
 .no-motion .flyer { left: auto; }
 .no-motion .flyer:nth-child(1) { top: 25cqh; right: 3cqw; }
 .no-motion .flyer:nth-child(2) { top: 30.5cqh; right: 1.5cqw; }
