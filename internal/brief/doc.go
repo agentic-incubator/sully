@@ -22,7 +22,11 @@
 //     The model writes short references like [open](#m12); Go turns them into the real links.
 //
 // The pure functions Due and WindowFor decide when a scheduled brief is written and what span of time
-// it covers.
+// it covers. A brief is noted in the index only once it has reached a place the person can read it,
+// so a brief that could not be delivered is written again, over the same mail, the next time.
+//
+// A preview (Options.Preview, or Preview) is written from a made-up mailbox that ships inside the
+// program, fixtures/mailbox.json. It reads nothing of the person's and notes nothing.
 //
 // Adapted from willy's brief package (MIT, same owner): the writer, the split into several calls for a
 // model with a small context, and the idea of checking a model's text in Go.

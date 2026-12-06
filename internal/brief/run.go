@@ -1,0 +1,262 @@
+package brief
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/agentic-incubator/sully/internal/config"
+	"github.com/agentic-incubator/sully/internal/deliver"
+	"github.com/agentic-incubator/sully/internal/guard"
+	"github.com/agentic-incubator/sully/internal/query"
+	"github.com/agentic-incubator/sully/internal/recipe"
+	"github.com/agentic-incubator/sully/internal/render"
+	"github.com/agentic-incubator/sully/internal/store"
+)
+
+// Records is where sully notes that a brief was written. *store.DB implements it.
+type Records interface {
+	RecordBrief(ctx context.Context, b store.BriefRecord) (int64, error)
+}
+
+// Deps is everything Run needs from the rest of sully. Each part can be a fake in a test.
+type Deps struct {
+	// Config is the settings: the recipe and the schedule ([brief]), where briefs go, and the engine's
+	// name and context size.
+	Config config.Config
+	// Index is sully's read API. *query.Engine implements it.
+	Index Index
+	// Mail reads message text from the mail program's own copy. Every bridge.Source implements it. With
+	// nil no text is read, and the brief is written from senders and subjects alone.
+	Mail Bodies
+	// Model writes. Every engine.Engine implements it. It is asked for plain text and offered no tools.
+	Model Model
+	// Records notes the brief once it is delivered. With nil nothing is noted.
+	Records Records
+	// LastBrief says where the last brief's window ended: the WindowEnd of the newest row RecordBrief
+	// wrote, not the time it was written. The zero time means there was none. With nil, every run is a
+	// first run.
+	LastBrief func(ctx context.Context) (time.Time, error)
+	// Kept counts what the filing rules kept in the Inbox in a window. Optional: the filer knows.
+	Kept func(ctx context.Context, start, end time.Time) ([]query.KeptCount, error)
+	// Purchases returns the amounts already worked out for a window's receipts. Optional.
+	Purchases func(ctx context.Context, start, end time.Time) ([]store.Purchase, error)
+	// Deliver sends the finished brief out. With nil it is deliver.All.
+	Deliver func(ctx context.Context, c config.Config, b deliver.Brief) []deliver.Result
+	// Logf gets a line for each thing that went wrong without stopping the brief. It is never given
+	// message text. Optional.
+	Logf func(format string, args ...any)
+}
+
+// Options say which brief to write.
+type Options struct {
+	// Now is the moment the brief is written, in the zone whose clock the person reads. The zero value
+	// means this moment, in the computer's zone.
+	Now time.Time
+	// Since makes the brief cover the mail from then until Now. The zero value means: from where the
+	// last brief ended, or one interval (brief.every) when there was none.
+	Since time.Time
+	// DryRun writes the brief to brief.output_dir only, as Markdown and as a page when the settings ask
+	// for one, and notes nothing: the next brief covers the same mail again.
+	DryRun bool
+	// Scheduled is set by the timer. Run then writes a brief only when one is due (see Due) and there
+	// is something to say; otherwise it returns a Result with Skipped set, and no error.
+	Scheduled bool
+	// Preview writes the brief from the made-up sample mailbox that ships with sully and never from
+	// real mail: the index, the mail program, the filing counts and the amounts are all left alone.
+	// A preview covers the sample's one day, goes to brief.output_dir only, under a name that starts
+	// with "preview-", and is not noted. Since and Scheduled mean nothing to it.
+	Preview bool
+}
+
+// Result is what Run did.
+type Result struct {
+	// Skipped is set when a scheduled run wrote nothing. Reason says why.
+	Skipped bool
+	// Reason says in plain words why a scheduled brief was, or was not, written.
+	Reason string
+	// Preview is set when the brief was written from the sample mailbox.
+	Preview bool
+	// Window is the span of time the brief covers.
+	Window Window
+	Title  string
+	// Markdown is the brief as the Markdown file, Obsidian and Notion get it. Long lists end in an
+	// "and 12 more" line.
+	Markdown string
+	// Full is the brief with every item, as the page shows it under its folds.
+	Full string
+	// HTML is the page.
+	HTML string
+	// Messages is how many messages the brief was written from; Read is how many of them had their
+	// text read.
+	Messages, Read int
+	// Guard says what was taken out of the model's text and how many messages are under Heads-up.
+	Guard guard.Report
+	// Deliveries says where the brief went, and for each place it did not reach, why.
+	Deliveries []deliver.Result
+	// Path is the first place the brief was written to: a file, or a page's address.
+	Path string
+	// RecordID is the brief's row in the index; 0 when it was not noted.
+	RecordID int64
+}
+
+// Failed lists the deliveries that did not work. A brief that reached at least one place is a brief
+// that was written: Run returns no error for it, and the caller says what is in this list.
+func (r Result) Failed() []deliver.Result {
+	var out []deliver.Result
+	for _, d := range r.Deliveries {
+		if d.Err != nil {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// Run writes one brief, start to end:
+//
+//	recipe.FromConfig -> Collect -> Writer.Write -> guard.Apply -> render.Page -> deliver -> RecordBrief
+//
+// The brief is noted (Records.RecordBrief) only after it reached at least one of the places in
+// brief.deliver. When it reached none, Run returns an error and notes nothing, so that the next run
+// covers the same mail again. A dry run and a preview are never noted.
+//
+// Message text is read into memory, shown to the model inside a fence, and dropped. What is written to
+// a file or sent anywhere is the finished brief and nothing else.
+func Run(ctx context.Context, d Deps, o Options) (Result, error) {
+	now := o.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	cfg := d.Config
+	r, err := recipe.FromConfig(cfg.Brief)
+	if err != nil {
+		return Result{}, fmt.Errorf("the brief's settings need a fix before a brief can be written: %w", err)
+	}
+	res := Result{Preview: o.Preview}
+
+	switch {
+	case o.Preview:
+		sample, err := newSample(now)
+		if err != nil {
+			return res, err
+		}
+		// Every source of data is the sample. Nothing of the person's is read, and nothing is noted.
+		d.Index, d.Mail, d.Kept, d.Purchases = sample, sample, sample.kept, sample.purchases
+		d.LastBrief, d.Records = nil, nil
+		res.Window = Window{Start: now.Add(-sampleSpan), End: now}
+	default:
+		var last time.Time
+		if d.LastBrief != nil && (o.Scheduled || o.Since.IsZero()) {
+			if last, err = d.LastBrief(ctx); err != nil {
+				return res, fmt.Errorf("sully could not read when the last brief was written: %w", err)
+			}
+		}
+		if o.Scheduled {
+			due, reason := Due(now, last, cfg.Brief)
+			res.Reason = reason
+			if !due {
+				res.Skipped = true
+				return res, nil
+			}
+		}
+		if !o.Since.IsZero() {
+			if !o.Since.Before(now) {
+				return res, fmt.Errorf("a brief covers mail up to now: %s is not in the past", o.Since.Format("Mon 2 Jan 2006 15:04"))
+			}
+			res.Window = Window{Start: o.Since, End: now}
+		} else {
+			res.Window.Start, res.Window.End = WindowFor(now, last, cfg.Brief)
+		}
+	}
+
+	bundle, err := Collect(ctx, Sources{Recipe: r, Index: d.Index, Mail: d.Mail, Kept: d.Kept, Purchases: d.Purchases, Logf: d.Logf}, res.Window)
+	if err != nil {
+		return res, fmt.Errorf("the mail for the brief could not be gathered: %w", err)
+	}
+	res.Messages, res.Read = bundle.Messages()
+	if o.Scheduled && !o.Preview && bundle.Empty() {
+		res.Skipped = true
+		res.Reason = fmt.Sprintf("no mail came in or went out since %s, so there is nothing to write", res.Window.Start.In(now.Location()).Format("Mon 2 Jan 15:04"))
+		return res, nil
+	}
+
+	md, err := Writer{Model: d.Model, Recipe: r, Budget: cfg.Engine.ContextTokens, Now: now, Logf: d.Logf}.Write(ctx, bundle)
+	if err != nil {
+		return res, err
+	}
+	md, res.Guard = guard.Apply(md, bundle.Facts())
+	if o.Preview {
+		md = withNotice(md, previewNotice)
+	}
+	page, err := render.Page(md)
+	if err != nil {
+		return res, fmt.Errorf("the brief's page could not be made: %w", err)
+	}
+	res.Title, res.Full, res.Markdown, res.HTML = render.Title(md), md, render.Short(md), page
+
+	out := deliver.Brief{Title: res.Title, Markdown: res.Markdown, HTML: page, Date: now}
+	if o.Preview {
+		out.File = "preview-" + deliver.Name(now)
+	}
+	if o.DryRun || o.Preview {
+		cfg.Brief.Deliver = filesOnly(cfg.Brief.Deliver)
+	}
+	send := d.Deliver
+	if send == nil {
+		send = deliver.All
+	}
+	res.Deliveries = send(ctx, cfg, out)
+	if len(res.Deliveries) == 0 {
+		return res, errors.New("the brief was written but has nowhere to go: brief.deliver is empty; set it to markdown, html, obsidian or notion")
+	}
+	var failed []string
+	for _, del := range res.Deliveries {
+		switch {
+		case del.Err != nil:
+			failed = append(failed, fmt.Sprintf("%s: %v", del.Format, del.Err))
+			if d.Logf != nil {
+				d.Logf("brief: not delivered as %s: %v", del.Format, del.Err)
+			}
+		case res.Path == "":
+			res.Path = del.Where
+		}
+	}
+	if len(failed) == len(res.Deliveries) {
+		return res, fmt.Errorf("the brief was written but could not be delivered (%s); nothing was noted, so the next brief covers the same mail", strings.Join(failed, "; "))
+	}
+
+	if o.DryRun || o.Preview || d.Records == nil {
+		return res, nil
+	}
+	id, err := d.Records.RecordBrief(ctx, store.BriefRecord{
+		Recipe: r.JSON(), WindowStart: res.Window.Start.UTC(), WindowEnd: res.Window.End.UTC(),
+		Engine: cfg.Engine.Preset, Model: cfg.Engine.Model, Path: res.Path, CreatedAt: now.UTC(),
+	})
+	if err != nil {
+		return res, fmt.Errorf("the brief is at %s, but sully could not note that it was written, so the next brief may cover the same mail again: %w", res.Path, err)
+	}
+	res.RecordID = id
+	return res, nil
+}
+
+// Preview writes a brief from the made-up sample mailbox: Run with Options.Preview set.
+func Preview(ctx context.Context, d Deps, o Options) (Result, error) {
+	o.Preview = true
+	return Run(ctx, d, o)
+}
+
+// filesOnly keeps the formats that are files in brief.output_dir. With neither asked for, Markdown it is.
+func filesOnly(formats []string) []string {
+	var out []string
+	for _, f := range formats {
+		if f == config.FormatMarkdown || f == config.FormatHTML {
+			out = append(out, f)
+		}
+	}
+	if len(out) == 0 {
+		out = []string{config.FormatMarkdown}
+	}
+	return out
+}
