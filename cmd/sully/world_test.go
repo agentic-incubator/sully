@@ -18,11 +18,16 @@ type mail struct {
 	account  string // applemailtest.GmailAccount (the default) or applemailtest.OutlookAccount
 	sent     bool   // in Sent rather than the Inbox
 	from     string // default: a made-up sender
+	fromName string // default: a made-up name
 	to       []string
 	subject  string
 	received time.Time
 	unread   bool
 	flagged  bool
+	body     string            // more text for the message, after the usual made-up line
+	files    []string          // names of attached files
+	headers  map[string]string // extra header lines, such as List-Unsubscribe
+	absent   bool              // Mail has not downloaded the message: there is no file to read its text from
 }
 
 // deliver puts a message into the made-up Mail: into the folder's index, as Mail's own sync would,
@@ -33,12 +38,19 @@ func (w *world) deliver(m mail) int64 {
 		m.account = applemailtest.GmailAccount
 	}
 	msg := applemailtest.Message{
-		Account: m.account, From: m.from, FromName: "Sam " + senderSentinel, To: m.to,
+		Account: m.account, From: m.from, FromName: m.fromName, To: m.to,
 		Subject: subjectSentinel + " " + m.subject, Date: m.received.Add(-30 * time.Second), Received: m.received,
 		Read: !m.unread, Flagged: m.flagged, Body: "Hello,\r\n" + bodySentinel + " made-up text.\r\n",
+		Attachments: m.files, Headers: m.headers, NoFile: m.absent,
+	}
+	if m.body != "" {
+		msg.Body += m.body + "\r\n"
 	}
 	if msg.From == "" {
 		msg.From = senderSentinel + "@fabrikam.example"
+	}
+	if msg.FromName == "" {
+		msg.FromName = "Sam " + senderSentinel
 	}
 	shown := ""
 	switch {

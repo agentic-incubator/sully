@@ -104,6 +104,9 @@ type world struct {
 	now     time.Time
 	shown   map[int64]string // where the Mail folder's index last had each message
 	labeled map[int64]bool   // Gmail mail kept in All Mail and shown by label
+	// showsMail is set while a test runs a command whose job is to show mail (find, subs, open, ask):
+	// such a command may print subjects and senders. No command may ever print the text of a message.
+	showsMail bool
 }
 
 func newWorld(t *testing.T) *world {
@@ -127,9 +130,18 @@ func newWorld(t *testing.T) *world {
 	return w
 }
 
-// settings writes the settings file.
+// settings writes the settings file. Unless the test names a model server of its own, the file points
+// the engine at an address where nothing listens and switches search by meaning off, so that neither a
+// test in this process nor the built program can ever talk to a model server that happens to run on
+// the computer the tests run on.
 func (w *world) settings(toml string) {
 	w.t.Helper()
+	if !strings.Contains(toml, "[engine]") {
+		toml += "\n[engine]\nbase_url = \"" + nowhereServer + "\"\n"
+	}
+	if !strings.Contains(toml, "[embed]") {
+		toml += "\n[embed]\nenabled = false\n"
+	}
 	if err := os.MkdirAll(filepath.Dir(w.config), 0o700); err != nil {
 		w.t.Fatal(err)
 	}
@@ -155,20 +167,34 @@ func (w *world) sully(args ...string) result {
 func (w *world) sullyWith(ctx context.Context, typed string, args ...string) result {
 	w.t.Helper()
 	before := w.mailFolder()
+	bodiesBefore := w.requests()[scripts.Body]
 	var stdout, stderr bytes.Buffer
 	code := run(ctx, append([]string{"--config", w.config, "--db", w.db}, args...), strings.NewReader(typed), &stdout, &stderr)
 	res := result{code: code, stdout: stdout.String(), stderr: stderr.String()}
 	if after := w.mailFolder(); after != before {
 		w.t.Errorf("sully %s changed the Mail folder itself.\nbefore:\n%s\nafter:\n%s", strings.Join(args, " "), before, after)
 	}
+	if asked := w.requests()[scripts.Body] - bodiesBefore; asked > 0 && (len(args) == 0 || !readsText[args[0]]) {
+		w.t.Errorf("sully %s asked the mail app for the text of %d message(s); only %v may read message text", strings.Join(args, " "), asked, readsText)
+	}
 	w.noMailText(strings.Join(args, " "), res.stdout+res.stderr)
 	return res
 }
 
-// noMailText fails the test when output holds anything from a message.
+// readsText names the commands that may read the text of a message: the ones that prepare mail for
+// search by meaning, and the two that let a model read a message it found. Every other command works
+// from sully's index alone.
+var readsText = map[string]bool{"sync": true, "watch": true, "embed": true, "ask": true, "mcp": true}
+
+// noMailText fails the test when output holds anything from a message. The text of a message may never
+// be printed; its subject and sender only by the commands that show mail (see showsMail).
 func (w *world) noMailText(what, output string) {
 	w.t.Helper()
-	for _, word := range []string{bodySentinel, subjectSentinel, senderSentinel} {
+	banned := []string{bodySentinel, subjectSentinel, senderSentinel}
+	if w.showsMail {
+		banned = banned[:1]
+	}
+	for _, word := range banned {
 		if strings.Contains(output, word) {
 			w.t.Errorf("sully %s printed %q, which comes from a message:\n%s", what, word, output)
 		}
@@ -227,16 +253,17 @@ func (w *world) requests() map[string]int {
 }
 
 // onlyEnsureAndMove fails the test when sully asked the made-up Mail for anything that changes it other
-// than "make sure this folder exists" and "move these messages", or when it read the text of a message.
+// than "make sure this folder exists" and "move these messages". Which commands may read the text of a
+// message is checked on every run (see readsText).
 func (w *world) onlyEnsureAndMove() {
 	w.t.Helper()
 	for script, n := range w.requests() {
 		switch script {
-		case scripts.Ping, scripts.Accounts: // these only ask
+		case scripts.Ping, scripts.Accounts, scripts.Body: // these only ask
 		case scripts.EnsureMailbox, scripts.Move: // the only two changes sully may ask for
 		default:
-			w.t.Errorf("sully ran the script %q %d time(s); it may only run %s, %s, %s and %s",
-				script, n, scripts.Ping, scripts.Accounts, scripts.EnsureMailbox, scripts.Move)
+			w.t.Errorf("sully ran the script %q %d time(s); it may only run %s, %s, %s, %s and %s",
+				script, n, scripts.Ping, scripts.Accounts, scripts.Body, scripts.EnsureMailbox, scripts.Move)
 		}
 	}
 }

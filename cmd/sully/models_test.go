@@ -1,0 +1,272 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"hash/fnv"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"unicode"
+)
+
+// No test may reach a real model server or start the real Claude Code program, whatever it forgets to
+// set up. This runs before any test does: requests to a model server go through modelGuard, which lets
+// them reach the made-up servers the tests start themselves and refuses every other address the way a
+// computer does when nothing listens there; starting Claude Code fails.
+func init() {
+	modelHTTP = &http.Client{Transport: guard}
+	claudeExec = func(context.Context, []byte, string, ...string) ([]byte, error) {
+		return nil, errors.New("a test tried to start the real Claude Code program")
+	}
+}
+
+// nowhereServer is an address on this computer where nothing listens.
+const nowhereServer = "http://127.0.0.1:1/v1"
+
+// modelGuard is the only way from these tests to a model server.
+type modelGuard struct {
+	mu      sync.Mutex
+	allowed map[string]bool // host:port of the made-up servers
+	refused []string        // every other address a test asked for
+}
+
+var guard = &modelGuard{allowed: map[string]bool{}}
+
+func (g *modelGuard) RoundTrip(req *http.Request) (*http.Response, error) {
+	g.mu.Lock()
+	ok := g.allowed[req.URL.Host]
+	if !ok {
+		g.refused = append(g.refused, req.URL.Host)
+	}
+	g.mu.Unlock()
+	if !ok {
+		if req.Body != nil {
+			_ = req.Body.Close()
+		}
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused: these tests reach no model server but their own")}
+	}
+	return http.DefaultTransport.RoundTrip(req)
+}
+
+// askedElsewhere returns the addresses the tests asked for that are not theirs, and forgets them.
+func (g *modelGuard) askedElsewhere() []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	out := g.refused
+	g.refused = nil
+	return out
+}
+
+// models is a made-up model server on this computer. It lists models, makes vectors and plays a chat
+// model that follows a script. It records everything it was sent, so a test can tell what left sully.
+type models struct {
+	t   *testing.T
+	url string // the address for the settings; it ends in /v1
+
+	mu           sync.Mutex
+	names        []string                    // what GET /v1/models lists
+	embedded     []string                    // every text sent to /v1/embeddings
+	chats        []chatRequest               // every request to /v1/chat/completions
+	script       func(chatRequest) reply     // the chat model; nil answers "I do not know."
+	noEmbedModel bool                        // /v1/embeddings answers that the model is not installed
+	vector       func(text string) []float32 // nil = wordVector
+}
+
+// chatRequest is what a chat model is sent.
+type chatRequest struct {
+	Messages []chatMessage `json:"messages"`
+	Tools    []struct {
+		Function struct {
+			Name string `json:"name"`
+		} `json:"function"`
+	} `json:"tools"`
+}
+
+type chatMessage struct {
+	Role       string `json:"role"`
+	Content    string `json:"content"`
+	ToolCallID string `json:"tool_call_id"`
+}
+
+// offered lists the tools the model was offered.
+func (r chatRequest) offered() []string {
+	var names []string
+	for _, t := range r.Tools {
+		names = append(names, t.Function.Name)
+	}
+	return names
+}
+
+// results returns what the tools answered so far, in order.
+func (r chatRequest) results() []string {
+	var out []string
+	for _, m := range r.Messages {
+		if m.Role == "tool" {
+			out = append(out, m.Content)
+		}
+	}
+	return out
+}
+
+// question is what the person asked.
+func (r chatRequest) question() string {
+	for _, m := range r.Messages {
+		if m.Role == "user" {
+			return m.Content
+		}
+	}
+	return ""
+}
+
+// reply is what the scripted model says: text, or the tools it wants called.
+type reply struct {
+	text  string
+	calls []toolCall
+}
+
+type toolCall struct{ name, args string }
+
+func say(text string) reply { return reply{text: text} }
+
+func call(name, args string) reply { return reply{calls: []toolCall{{name, args}}} }
+
+// newModels starts a made-up model server and lets the tests' requests reach it.
+func newModels(t *testing.T) *models {
+	t.Helper()
+	m := &models{t: t, names: []string{"tiny-model", "tiny-embed:latest"}}
+	srv := httptest.NewServer(http.HandlerFunc(m.serve))
+	host := strings.TrimPrefix(srv.URL, "http://")
+	guard.mu.Lock()
+	guard.allowed[host] = true
+	guard.mu.Unlock()
+	t.Cleanup(func() {
+		srv.Close()
+		guard.mu.Lock()
+		delete(guard.allowed, host)
+		guard.mu.Unlock()
+	})
+	m.url = srv.URL + "/v1"
+	return m
+}
+
+// settings is the part of a settings file that points sully's engine and its search model at this
+// server.
+func (m *models) settings() string {
+	return "\n[engine]\npreset = \"ollama\"\nbase_url = \"" + m.url + "\"\nmodel = \"tiny-model\"\n" +
+		"\n[embed]\nenabled = true\nbase_url = \"" + m.url + "\"\nmodel = \"tiny-embed\"\n"
+}
+
+func (m *models) serve(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Path {
+	case "/v1/models":
+		m.mu.Lock()
+		names := append([]string{}, m.names...)
+		m.mu.Unlock()
+		data := []map[string]string{}
+		for _, name := range names {
+			data = append(data, map[string]string{"id": name})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+	case "/v1/embeddings":
+		var req struct {
+			Model string   `json:"model"`
+			Input []string `json:"input"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		m.mu.Lock()
+		missing, vector := m.noEmbedModel, m.vector
+		m.embedded = append(m.embedded, req.Input...)
+		m.mu.Unlock()
+		if missing {
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprintf(w, `{"error":{"message":"model %q not found, try pulling it first"}}`, req.Model)
+			return
+		}
+		if vector == nil {
+			vector = wordVector
+		}
+		data := []map[string]any{}
+		for i, text := range req.Input {
+			data = append(data, map[string]any{"index": i, "embedding": vector(text)})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+	case "/v1/chat/completions":
+		var req chatRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		m.mu.Lock()
+		m.chats = append(m.chats, req)
+		script := m.script
+		m.mu.Unlock()
+		answer := say("I do not know.")
+		if script != nil {
+			answer = script(req)
+		}
+		msg := map[string]any{"role": "assistant", "content": answer.text}
+		finish := "stop"
+		if len(answer.calls) > 0 {
+			finish = "tool_calls"
+			var calls []any
+			for i, c := range answer.calls {
+				calls = append(calls, map[string]any{"id": fmt.Sprintf("call_%d_%s", i, c.name), "type": "function",
+					"function": map[string]any{"name": c.name, "arguments": c.args}})
+			}
+			msg["tool_calls"] = calls
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": msg, "finish_reason": finish}}})
+	default:
+		http.NotFound(w, r) // /api/ps among them: this server is not Ollama
+	}
+}
+
+// sent returns every text sully sent to be turned into a vector, and every chat request.
+func (m *models) sent() (embedded []string, chats []chatRequest) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]string{}, m.embedded...), append([]chatRequest{}, m.chats...)
+}
+
+// everything returns all the text this server was ever sent, in one piece.
+func (m *models) everything() string {
+	embedded, chats := m.sent()
+	var sb strings.Builder
+	for _, text := range embedded {
+		sb.WriteString(text + "\n")
+	}
+	for _, c := range chats {
+		for _, msg := range c.Messages {
+			sb.WriteString(msg.Content + "\n")
+		}
+	}
+	return sb.String()
+}
+
+// wordVector is a vector a test can reason about: one number per bucket of words, so two texts that
+// share words point the same way. The labels a model wants in front of a text are left out.
+func wordVector(text string) []float32 {
+	const size = 64
+	v := make([]float32, size)
+	words := strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	for _, word := range words {
+		switch word {
+		case "search", "query", "document", "search_query", "search_document", "hello", "made", "up", "text":
+			continue
+		}
+		h := fnv.New32a()
+		_, _ = h.Write([]byte(word))
+		v[h.Sum32()%size]++
+	}
+	v[0] += 0.01 // never all zeros
+	return v
+}
