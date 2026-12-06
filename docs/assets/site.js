@@ -103,6 +103,7 @@
   /* ── which card of the story are we on? ───────────────────────── */
   let step = -1;
   let walkTimer = 0;
+  const WALK_MS = 3400; // as long as .sully's transition in site.css
 
   function setStep(n) {
     if (n === step || !stage) return;
@@ -110,12 +111,13 @@
     step = n;
     stage.dataset.step = String(n);
     for (let k = 1; k <= lastStep; k++) stage.classList.toggle(`ge${k}`, n >= k);
-    // Sully walks in the first time she arrives; never when jumping around the page.
+    // Sully saunters in when the story reaches her, and back out when it is scrolled back; never when the
+    // page opens part-way down.
     const sully = $('.sully', stage);
-    if (sully && motion && before >= 0 && before < 6 && n >= 6) {
+    if (sully && motion && before >= 0 && (before < 6) !== (n < 6)) {
       sully.classList.add('is-walking');
       clearTimeout(walkTimer);
-      walkTimer = setTimeout(() => sully.classList.remove('is-walking'), 1600);
+      walkTimer = setTimeout(() => sully.classList.remove('is-walking'), WALK_MS);
     }
   }
 
