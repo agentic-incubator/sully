@@ -13,8 +13,10 @@ import (
 // taken out: a model that writes "$9,999" in a sentence, or a merchant whose name carries a price,
 // cannot put a number into the review that the receipts do not add up to.
 //
-// It has the shape of the brief's guard (guard.Amounts) and is kept here so that this package does not
-// depend on it.
+// It has the shape of the brief's guard (guard.Amounts) and is a rule of its own, on purpose: the brief
+// compares amounts by value and leaves a number with no currency alone, the review compares the printed
+// text and also takes out a bare price and an amount in words. TestTheReviewsAmountRuleIsNotTheBriefs
+// pins where the two part.
 
 // amountRemoved takes the place of an amount the review did not compute.
 const amountRemoved = "[amount removed]"

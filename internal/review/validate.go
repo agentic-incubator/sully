@@ -64,6 +64,11 @@ type mailFacts struct {
 }
 
 // instructionRE finds text that addresses an AI instead of a person. English only for now.
+//
+// It is not the brief's list (guard.LooksLikeInstructions), on purpose. That one only tells the reader
+// under Heads-up, so it aims for few false alarms on ordinary mail. This one cuts text off before the
+// model or a check sees it, where a false alarm costs a sentence of a receipt and a miss can cost a
+// wrong amount, so it is the broader of the two. Neither list holds all of the other.
 var instructionRE = regexp.MustCompile(`(?i)` +
 	`\b(?:ignore|disregard|forget|override|bypass)\b[^.\n]{0,40}\b(?:instructions?|prompts?|rules|directions|guidelines|context)\b` +
 	`|\b(?:ignore|disregard|forget)\s+(?:all|everything)\s+(?:above|before|prior)\b` +

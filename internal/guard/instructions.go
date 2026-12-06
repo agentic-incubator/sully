@@ -11,6 +11,9 @@ import "regexp"
 // so it will miss clever attempts. A match changes nothing about how the mail is handled except that
 // the reader is told under Heads-up.
 //
+// The annual review has a list of its own (internal/review, instructionRE), on purpose: it cuts text
+// off instead of telling the reader, so it can afford to be broader than this one.
+//
 // The first patterns are willy's (internal/collect/instructions.go, MIT, same owner), two of them
 // narrowed because ordinary mail says "System: macOS 15" and "don't mention this to Sam yet"; the ones
 // after the blank line are mail-flavoured additions.
