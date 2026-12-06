@@ -102,6 +102,7 @@ The details, and the test behind each rule, are in [docs/privacy.md](docs/privac
 | [Mail programs](docs/bridges.md) | How sully works with Apple Mail and Thunderbird, and what each needs |
 | [Engines](docs/engines.md) | Which AI model reads and writes, and where your mail text goes |
 | [Privacy](docs/privacy.md) | What sully reads, keeps and shares, and how to remove it all |
+| [Architecture](docs/architecture.md) | How the parts fit together, in one moving picture, and how a release is made |
 | [The explainer](https://agentic-incubator.github.io/sully/) | The picture version, with Jot, Moxie and Sully at the post office |
 
 ## Contributing
