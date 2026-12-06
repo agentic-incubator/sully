@@ -51,6 +51,9 @@ var (
 	// ErrCopiedNotMoved means Thunderbird copied a message instead of moving it: it is now in both
 	// folders. Thunderbird does that when the server will not let the original go. Moving it again
 	// would only make another copy.
+	//
+	// UNVERIFIED: "another copy" has not been seen with a real Thunderbird; the stand-in add-on
+	// keeps one copy however often it is asked.
 	ErrCopiedNotMoved error = &cannotError{"the message was copied instead of moved, so it is now in both folders"}
 	// ErrRefused means the add-on's own rules refused the request: for example a move into Trash.
 	// The rules are fixed, so the same request is refused every time.
