@@ -32,6 +32,7 @@ func registry() []command {
 		askCommand,
 		subsCommand,
 		openCommand,
+		engineCommand,
 		scheduleCommand,
 		configCommand,
 		forgetCommand,
