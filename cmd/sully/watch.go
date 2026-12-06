@@ -23,16 +23,14 @@ var watchCommand = command{
 		"It checks every 15 seconds while mail is arriving and every 5 minutes when it is quiet or the computer\n" +
 		"is on battery (see the watch settings). Only one watcher runs at a time; a second one stops at once.\n\n" +
 		"  --once   do one check (read what is new, file what is due) and stop\n\n" +
+		"After filing, it prepares new mail for search by meaning, a hundred messages at a time (see `sully\n" +
+		"help embed`). When the model for that does not answer, it says so once, goes on recording and\n" +
+		"filing, and tries again later.\n\n" +
 		"It writes one line per event to standard error: counts and folder names, never anything from a message.\n" +
 		"Stop it with Ctrl-C. The mail that was already in your Inbox before sully's first look is never filed\n" +
 		"by the watcher; that is what `sully file --backfill` is for.\n",
 	run: runWatch,
 }
-
-// embedStep prepares new mail for topic search. It arrives with search; until then there is nothing to
-// embed and the watcher skips the step. It is a variable so that search can plug in without touching
-// the watcher.
-var embedStep func(ctx context.Context, a *app) error
 
 // refreshEvery is the shortest time between two full looks at the Inbox and Sent.
 const refreshEvery = time.Minute
@@ -91,10 +89,14 @@ func runWatch(ctx context.Context, a *app, args []string) error {
 			n, err := w.sync(ctx)
 			return n, forTheLog(err)
 		},
-		File: func(ctx context.Context) error { return forTheLog(w.file(ctx)) },
-	}
-	if embedStep != nil {
-		steps.Embed = func(ctx context.Context) error { return forTheLog(embedStep(ctx, a)) }
+		// Filing comes first and preparing mail for search by meaning after it, in the same step: the
+		// watch package would run its own Embed step before File, and would slow the whole watcher
+		// down when a search model is not there. Here a missing model costs one line in the log.
+		File: func(ctx context.Context) error {
+			err := forTheLog(w.file(ctx))
+			w.embed(ctx)
+			return err
+		},
 	}
 	opts := watch.Options{
 		Poll: cfg.Watch.Poll.Std(), IdlePoll: cfg.Watch.IdlePoll.Std(), IdleAfter: cfg.Watch.IdleAfter.Std(),
@@ -119,6 +121,7 @@ type watcher struct {
 	pace     refreshPace
 	settings fileStamp
 	waiting  string // what the filer last said it is waiting for, so it is logged once
+	search   searchPace
 }
 
 // logf writes one line to standard error. Lines hold counts and folder names only: never a subject, a
@@ -127,17 +130,72 @@ func (w *watcher) logf(format string, args ...any) {
 	w.a.errf("%s %s\n", w.a.now().In(w.a.zone).Format("2006-01-02 15:04:05"), sprintf(format, args...))
 }
 
-// once is `sully watch --once`: every step one time, stopping at the first that fails.
+// once is `sully watch --once`: record, file, then prepare mail for search by meaning, one time.
+// Recording or filing that fails stops it; a search model that does not answer does not.
 func (w *watcher) once(ctx context.Context) error {
 	if _, err := w.sync(ctx); err != nil {
 		return err
 	}
-	if embedStep != nil {
-		if err := embedStep(ctx, w.a); err != nil {
-			return err
+	if err := w.file(ctx); err != nil {
+		return err
+	}
+	w.embed(ctx)
+	return nil
+}
+
+// watchEmbedRound is how many messages one check prepares for search by meaning at most, so that
+// filing is never kept waiting long by a large backlog.
+var watchEmbedRound = 100
+
+// searchPace is what the watcher remembers about preparing mail for search by meaning: what it last
+// said about a problem, so that it says it once, and when it may try again.
+type searchPace struct {
+	said string        // the problem last logged; "" = none
+	wait time.Duration // how long to wait after the latest failure
+	next time.Time     // no try before this moment
+}
+
+// The watcher tries again five minutes after a failure, then waits twice as long each time, up to an
+// hour.
+const (
+	searchRetryFirst = 5 * time.Minute
+	searchRetryMost  = time.Hour
+)
+
+// embed prepares a round of waiting mail for search by meaning. It never fails the watcher: when the
+// model does not answer, or the mail can't be read right now, it writes one plain line, waits, and
+// tries again later, while recording and filing go on as before.
+func (w *watcher) embed(ctx context.Context) {
+	if !w.cfg.Embed.Enabled {
+		return
+	}
+	now := w.a.now()
+	if now.Before(w.search.next) {
+		return
+	}
+	got, err := w.a.prepareForSearch(ctx, w.db, w.mail, w.cfg, watchEmbedRound, nil)
+	if got.Done > 0 {
+		if got.Waiting > 0 {
+			w.logf("prepared %s for search by meaning; %s waiting", count(got.Done, "message"), countAre(got.Waiting, "more message"))
+		} else {
+			w.logf("prepared %s for search by meaning", count(got.Done, "message"))
 		}
 	}
-	return w.file(ctx)
+	switch {
+	case ctx.Err() != nil:
+	case err != nil:
+		w.search.wait = min(max(2*w.search.wait, searchRetryFirst), searchRetryMost)
+		w.search.next = now.Add(w.search.wait)
+		if line := prepareProblem(err, w.cfg); line != w.search.said {
+			w.logf("search by meaning: %s. sully goes on recording and filing, and tries this again later", line)
+			w.search.said = line
+		}
+	default:
+		if w.search.said != "" {
+			w.logf("search by meaning works again")
+		}
+		w.search = searchPace{}
+	}
 }
 
 // sync records the mail that arrived since the last check and returns how many messages were new.
@@ -175,6 +233,8 @@ func (w *watcher) sync(ctx context.Context) (int, error) {
 	}
 	if err == nil {
 		_ = w.db.SetMeta(ctx, metaLastSync, w.a.now().UTC().Format(time.RFC3339))
+		// Once a day: who writes how often, for `sully subs` and the model's tools.
+		_ = refreshSenderStats(ctx, w.db, w.a.now(), false)
 	}
 	return res.New, err
 }

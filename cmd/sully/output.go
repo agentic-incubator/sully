@@ -52,6 +52,14 @@ func count(n int, noun string) string {
 	return fmt.Sprintf("%d %ss", n, noun)
 }
 
+// countAre is count with its verb: "1 message is", "3 messages are".
+func countAre(n int, noun string) string {
+	if n == 1 {
+		return fmt.Sprintf("1 %s is", noun)
+	}
+	return fmt.Sprintf("%d %ss are", n, noun)
+}
+
 // isTerminal reports whether a person is typing at r. A file, a pipe or nothing at all (/dev/null, as
 // a background job has it) is not a terminal. It asks the system for the terminal's settings, which
 // only a terminal has. Tests replace it.

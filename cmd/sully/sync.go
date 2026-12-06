@@ -16,7 +16,11 @@ var syncCommand = command{
 	notes: "sully records who wrote, when, the subject, the folder and attachment names. --full reads everything\n" +
 		"again instead of only what is new.\n\n" +
 		"The first sync also notes the time. Mail that was already in your Inbox before that moment is left\n" +
-		"alone; only `sully file --backfill` files it. Mail that arrives afterwards is filed as it comes.\n",
+		"alone; only `sully file --backfill` files it. Mail that arrives afterwards is filed as it comes.\n\n" +
+		"After recording, a sync prepares up to 500 messages for search by meaning, when that is switched on\n" +
+		"and its model answers: it reads each message's text from your mail app's copy, asks the model for\n" +
+		"a list of numbers that stands for the text, keeps the numbers and drops the text. When the model\n" +
+		"does not answer, the sync says so in one line and is still a good sync. `sully embed` does the rest.\n",
 	run: runSync,
 }
 
@@ -30,7 +34,15 @@ type syncView struct {
 	MovedByYou   int    `json:"moved_by_you"`  // mail that left the Inbox or Sent by your own hand
 	FirstSync    bool   `json:"first_sync"`
 	FilingSince  string `json:"filing_since"` // mail that arrived before this is the backlog
+	// PreparedForSearch counts the messages this sync made searchable by meaning; WaitingForSearch the
+	// ones still waiting (`sully embed` works through them). Both are 0 when search by meaning is off.
+	PreparedForSearch int `json:"prepared_for_search"`
+	WaitingForSearch  int `json:"waiting_for_search"`
 }
+
+// syncEmbedRound is how many messages one `sully sync` prepares for search by meaning at most, so that
+// a first sync of a large mailbox still ends. `sully embed` and the watcher do the rest.
+var syncEmbedRound = 500
 
 func runSync(ctx context.Context, a *app, args []string) error {
 	fs := a.flags()
@@ -73,11 +85,24 @@ func runSync(ctx context.Context, a *app, args []string) error {
 			a.errf("sully could not work out who writes how often (%v); `sully subs` may show an older list.\n", err)
 		}
 	}
+	// Recording comes first; preparing mail for search by meaning comes after, in a bounded round. A
+	// search model that does not answer is one plain line, never a failed sync.
+	var search prepared
+	if runErr == nil && cfg.Embed.Enabled {
+		var err error
+		search, err = a.prepareForSearch(ctx, db, mail, cfg, syncEmbedRound, func(done int) {
+			a.errf("prepared %s for search by meaning\n", count(done, "message"))
+		})
+		if err != nil && ctx.Err() == nil {
+			a.errf("Search by meaning: %s.\n", prepareProblem(err, cfg))
+		}
+	}
 
 	if *asJSON {
 		if err := a.printJSON(syncView{
 			Accounts: res.Accounts, Folders: res.Folders, MessagesRead: res.Seen, New: res.New,
 			CheckedAgain: res.Refreshed, MovedByYou: res.Left, FirstSync: first, FilingSince: since.Format(time.RFC3339),
+			PreparedForSearch: search.Done, WaitingForSearch: search.Waiting,
 		}); err != nil {
 			return err
 		}
@@ -86,6 +111,14 @@ func runSync(ctx context.Context, a *app, args []string) error {
 	a.out("Read %s: %s new to sully, in %s.\n", count(res.Accounts, "account"), count(res.New, "message"), count(res.Folders, "folder"))
 	if res.Left > 0 {
 		a.out("%s had left the Inbox or Sent since the last look (moved or deleted by you); sully leaves them where they are.\n", count(res.Left, "message"))
+	}
+	switch {
+	case search.Done > 0 && search.Waiting > 0:
+		a.out("Prepared %s for search by meaning; %s waiting (`sully embed` does them all).\n", count(search.Done, "message"), countAre(search.Waiting, "more message"))
+	case search.Done > 0:
+		a.out("Prepared %s for search by meaning.\n", count(search.Done, "message"))
+	case search.Waiting > 0:
+		a.out("%s not prepared for search by meaning yet (`sully embed` does that).\n", countAre(search.Waiting, "message"))
 	}
 	if first {
 		a.out("\nThis was sully's first look at your mail. The mail that was already in your Inbox stays there:\n" +

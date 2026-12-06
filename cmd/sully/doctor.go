@@ -22,9 +22,13 @@ var doctorCommand = command{
 		{"doctor [--json]", "check every part of sully and say what to fix"},
 	},
 	notes: "It checks the settings file, the mail app and its permissions, sully's index, which accounts are in\n" +
-		"use, since when sully files new mail, and the background service. Every line is ok or a problem, and\n" +
-		"every problem says what to do. It changes nothing, never opens your mail app, and exits with 1 when\n" +
-		"there is a problem.\n",
+		"use, since when sully files new mail, the background service, the engine that answers questions, the\n" +
+		"model for search by meaning, and what an agent may read through `sully mcp`.\n\n" +
+		"Every line is ok, a note or a PROBLEM, and every problem says what to do. A note is something worth\n" +
+		"knowing that stops nothing, like \"no engine is chosen yet\". doctor changes nothing, never opens your\n" +
+		"mail app, reads no mail, and exits with 1 when there is a problem.\n\n" +
+		"The only thing it asks a model server is which models it has, and only a server on this computer.\n" +
+		"`sully engine test` goes further and tries the engine.\n",
 	run: runDoctor,
 }
 
@@ -40,7 +44,114 @@ func runDoctor(ctx context.Context, a *app, args []string) error {
 	checks = append(checks, checkMailApp(ctx, cfg)...)
 	checks = append(checks, checkIndex(ctx, a, cfg)...)
 	checks = append(checks, checkBackground(ctx, a)...)
+	checks = append(checks, checkModels(ctx, cfg)...)
 	return reportChecks(a, checks, *asJSON)
+}
+
+// engineChosen reports whether the person has picked an engine yet. sully starts out pointing at Ollama
+// with no model named; until a model is named (or Claude Code is chosen) nothing was picked, and a
+// model server that is not there is something to know about, not a problem.
+func engineChosen(e config.Engine) bool { return e.IsClaudeCode() || e.Model != "" }
+
+// checkModels reports on the engine that answers questions, on the model for search by meaning, and on
+// what an agent may read through `sully mcp`. The only thing it ever sends is the question "which
+// models do you have?", and only to a server on this computer: an engine somewhere else is not
+// contacted here (`sully engine test` does that). No mail is read.
+func checkModels(ctx context.Context, cfg config.Config) []checkView {
+	return []checkView{checkEngine(ctx, cfg), checkSearchModel(ctx, cfg), checkAgents(cfg)}
+}
+
+func checkEngine(ctx context.Context, cfg config.Config) checkView {
+	e := cfg.Engine
+	c := checkView{Name: "Engine", OK: true}
+	switch {
+	case !engineChosen(e):
+		c.Warning = true
+		c.Detail = "No engine is chosen yet, so `sully ask` can't answer. Finding and filing mail work without one."
+		c.Fix = "Pick one: `sully engine list` shows the choices, and `sully engine use ollama <model>` picks a model on this computer."
+	case e.IsClaudeCode():
+		c.Detail = "Claude Code, the `claude` program on this computer. `sully engine test` tries it."
+	case !e.IsLocal():
+		if e.APIKeyEnv != "" && e.APIKey() == "" {
+			c.OK = false
+			c.Detail = fmt.Sprintf("%s at %s needs an API key, and the environment variable %s is not set.", e.Model, e.BaseURL, e.APIKeyEnv)
+			c.Fix = fmt.Sprintf("Set %s where you start sully (sully never stores the key), or pick another engine with `sully engine use`.", e.APIKeyEnv)
+			break
+		}
+		c.Detail = fmt.Sprintf("%s at %s. It is not on this computer, so doctor does not contact it; `sully engine test` does.", e.Model, e.BaseURL)
+	default:
+		names, err := modelsAt(ctx, e.BaseURL, e.LocalOnly, e.APIKeyEnv)
+		switch {
+		case err != nil && (isDialError(err) || errors.Is(err, context.DeadlineExceeded)):
+			c.OK = false
+			c.Detail = fmt.Sprintf("Nothing is answering at %s, so `sully ask` can't answer.", e.BaseURL)
+			c.Fix = startHint(e.Preset)
+		case err != nil:
+			c.Warning = true
+			c.Detail = fmt.Sprintf("The server at %s answers, but did not list its models: %s", e.BaseURL, oneLineOf(err))
+			c.Fix = "Run `sully engine test` to see whether it answers a question."
+		case !hasModel(names, e.Model):
+			c.Warning = true
+			c.Detail = fmt.Sprintf("The server at %s answers, but does not list a model called %s.", e.BaseURL, e.Model)
+			c.Fix = "Run `sully engine test` to see whether it answers anyway."
+			if e.Preset == config.PresetOllama {
+				c.Fix += fmt.Sprintf(" To download the model: ollama pull %s", e.Model)
+			}
+		default:
+			c.Detail = fmt.Sprintf("%s at %s, on this computer. `sully engine test` tries it.", e.Model, e.BaseURL)
+		}
+	}
+	return c
+}
+
+func checkSearchModel(ctx context.Context, cfg config.Config) checkView {
+	c := checkView{Name: "Search by meaning", OK: true}
+	m := cfg.Embed
+	off := "Or switch search by meaning off: sully config set embed.enabled false"
+	if !m.Enabled {
+		c.Detail = "Switched off: sully finds mail by its words, senders and dates."
+		return c
+	}
+	if !config.IsLocalURL(m.BaseURL) {
+		c.Detail = fmt.Sprintf("%s at %s. It is not on this computer, so doctor does not contact it; `sully engine test` does.", m.Model, m.BaseURL)
+		return c
+	}
+	names, err := modelsAt(ctx, m.BaseURL, cfg.Engine.LocalOnly, keyEnvFor(cfg))
+	switch {
+	case err != nil && (isDialError(err) || errors.Is(err, context.DeadlineExceeded)):
+		c.Detail = fmt.Sprintf("The model for it is not answering at %s, so sully finds mail by its words only.", m.BaseURL)
+		c.Fix = fmt.Sprintf("Start the model server there (for Ollama: open the Ollama app, then `ollama pull %s`). %s", m.Model, off)
+	case err != nil:
+		c.Warning = true
+		c.Detail = fmt.Sprintf("The server at %s answers, but did not list its models: %s", m.BaseURL, oneLineOf(err))
+		c.Fix = "Run `sully engine test` to see whether search by meaning works."
+		return c
+	case !hasModel(names, m.Model):
+		c.Detail = fmt.Sprintf("The server at %s answers, but does not have the model %s, so sully finds mail by its words only.", m.BaseURL, m.Model)
+		c.Fix = fmt.Sprintf("Get the model (with Ollama: ollama pull %s). %s", m.Model, off)
+	default:
+		c.Detail = fmt.Sprintf("%s at %s, on this computer. `sully embed` prepares the mail that is still waiting.", m.Model, m.BaseURL)
+		return c
+	}
+	// Not ready. Before an engine is chosen that is a note: nothing was set up yet, and search by
+	// words works. After, it is a problem: the person asked for this and is not getting it.
+	if engineChosen(cfg.Engine) {
+		c.OK = false
+	} else {
+		c.Warning = true
+	}
+	return c
+}
+
+// checkAgents says what an agent connected through `sully mcp` may read.
+func checkAgents(cfg config.Config) checkView {
+	c := checkView{Name: "Agents (sully mcp)", OK: true}
+	if mcpMayReadBodies(cfg.Engine) {
+		c.Detail = "An agent you connect can search your mail and read the text of messages (read_message is on). It can't change anything. `sully help mcp` says how to turn reading off."
+	} else {
+		c.Detail = "An agent you connect can search your mail, but not read the text of messages (read_message is off). It can't change anything. `sully help mcp` says how to turn reading on."
+	}
+	return c
 }
 
 // checkSettings reads the settings file. When it has a mistake the other checks go on with the
