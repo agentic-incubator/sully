@@ -162,7 +162,8 @@ type Writer interface {
 	// and references, assigns its thread, keeps message_fts in step and builds its links. It reports
 	// whether the message is new to the index. now sets first_seen_at for a new message.
 	UpsertMessage(ctx context.Context, accountID int64, m bridge.Message, clientLink string, now time.Time) (id int64, created bool, err error)
-	// MessageMoved records that the client moved a message: its folder and its new client ref.
+	// MessageMoved records that the client moved a message: its folder and its new client ref. An empty
+	// newClientRef keeps the ref the index already has (Apple Mail does not report a new one).
 	MessageMoved(ctx context.Context, messageID, folderID int64, newClientRef string) error
 	// MarkLeftFolder puts aside the messages the index has in a folder that the mail client no longer
 	// lists there. stillThere is the complete listing, as message keys (see MessageKey).
