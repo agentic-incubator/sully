@@ -193,7 +193,7 @@ func (w *world) sullyWith(ctx context.Context, typed string, args ...string) res
 // readsText names the commands that may read the text of a message: the ones that prepare mail for
 // search by meaning, and the two that let a model read a message it found. Every other command works
 // from sully's index alone.
-var readsText = map[string]bool{"sync": true, "watch": true, "embed": true, "ask": true, "mcp": true}
+var readsText = map[string]bool{"sync": true, "watch": true, "embed": true, "ask": true, "mcp": true, "brief": true, "extract": true}
 
 // noMailText fails the test when output holds anything from a message. The text of a message may never
 // be printed; its subject and sender only by the commands that show mail (see showsMail).

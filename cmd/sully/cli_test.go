@@ -24,7 +24,7 @@ func TestUsageHelpAndVersion(t *testing.T) {
 			t.Errorf("the usage text does not list %q:\n%s", c.name, help.stdout)
 		}
 	}
-	for _, later := range []string{"sully brief", "sully review", "sully extract"} {
+	for _, later := range []string{"sully review", "sully extract"} {
 		if strings.Contains(help.stdout, later) {
 			t.Errorf("the usage text lists %q, which this version does not have", later)
 		}

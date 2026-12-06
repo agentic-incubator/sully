@@ -98,6 +98,26 @@ func readingCommands(t *testing.T, w *world, m *models) int {
 	}
 	w.showing(exitOK, "ask", "what old mail is there?")
 
+	// The brief: the same model, now only asked to write. It is shown mail and offered no tools.
+	m.mu.Lock()
+	m.script = func(req chatRequest) reply {
+		if len(req.offered()) != 0 {
+			t.Errorf("the writer of a brief was offered the tools %v", req.offered())
+		}
+		return say(briefText)
+	}
+	m.mu.Unlock()
+	object("brief", "sections", "--json")
+	w.ok("brief", "sections")
+	object("brief", "preview", "--json")
+	object("brief", "--since", "400d", "--dry-run", "--json")
+	shown("brief", "--since", "400d", "--print", "--json")
+	w.ok("brief", "--since", "400d", "--no-sync")
+	object("brief", "--scheduled", "--json")
+	m.mu.Lock()
+	m.script = nil
+	m.mu.Unlock()
+
 	object("engine", "list", "--json")
 	object("engine", "show", "--json")
 	w.ok("engine", "show")
