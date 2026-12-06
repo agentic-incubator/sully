@@ -4,7 +4,8 @@
 # checksums.txt. The tag is made with GITHUB_TOKEN, which doesn't start other workflows, so the build
 # runs here rather than on a tag-push trigger.
 #
-# Three steps wait for the repository to be public, and switch themselves on when it is:
+# Three steps need the repository to be public. It is, so they run; each still checks, so a private
+# fork skips them instead of failing:
 #   - the Homebrew cask in agentic-incubator/homebrew-tap (also needs the HOMEBREW_TAP_TOKEN secret);
 #   - the provenance attestation (on this plan GitHub only offers it for public repositories);
 #   - the install check (a private repository's release files can't be downloaded without signing in).
@@ -93,9 +94,9 @@ jobs:
   # Installs what was just published, the way a person would, on macOS and Linux. Only when the
   # repository is public: a private repository's release files and cask can't be fetched without signing in.
   #
-  # UNVERIFIED: this job cannot run while the repository is private, so its first real run is the first
-  # public release. Least certain: installing a cask with Homebrew on Linux, and whether the Linux runner
-  # still ships Homebrew (the step says so and moves on when it does not).
+  # UNVERIFIED: it has never run; its first real run is the first public release. Least certain:
+  # installing a cask with Homebrew on Linux, and whether each Linux runner ships Homebrew (the step
+  # says so and moves on when it does not).
   install-check:
     name: Install check (${{ matrix.os }})
     needs: [release-please, goreleaser]
@@ -103,7 +104,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # One runner for each of the four archives: Linux x64 and arm64, macOS arm64 and Intel.
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read

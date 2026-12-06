@@ -56,19 +56,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # One leg for each of the four builds a release ships. The repository is public, so these
+        # standard runners cost nothing and every leg runs the race detector; coverage is reported once.
         include:
           - name: Linux x64
             os: ubuntu-latest
-            race: true
+            coverage: true
           - name: Linux arm64
             os: ubuntu-24.04-arm
-            race: false
-          # macOS minutes are scarce while the repository is private (they cost about ten times a Linux
-          # minute and the free allowance covers roughly 190 a month). This leg stays lean: plain tests,
-          # no race detector, no coverage. The race detector runs on Linux x64 above.
+            coverage: false
           - name: macOS arm64
             os: macos-latest
-            race: false
+            coverage: false
+          # GitHub's last Intel Mac runner. GitHub says Intel Macs leave its runners when the macOS 15
+          # image is retired, in fall 2027; then this leg goes, and darwin/amd64 is only built (below).
+          - name: macOS x64
+            os: macos-15-intel
+            coverage: false
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -79,12 +83,12 @@ jobs:
       # would be skipped without a word, so a runner without Node fails here instead.
       - name: Node is installed (the Thunderbird add-on's tests need it)
         run: node --version
-      - name: Test with the race detector
-        if: ${{ matrix.race }}
+      - name: Test with the race detector and coverage
+        if: ${{ matrix.coverage }}
         run: go test -race -coverprofile=coverage.out ./... && go tool cover -func=coverage.out | tail -1
-      - name: Test
-        if: ${{ !matrix.race }}
-        run: go test ./...
+      - name: Test with the race detector
+        if: ${{ !matrix.coverage }}
+        run: go test -race ./...
       - name: Build without cgo and run it
         env:
           CGO_ENABLED: "0"

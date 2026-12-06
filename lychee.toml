@@ -6,11 +6,6 @@ timeout = 20
 # 429: rate limited, not broken. 403: some sites refuse automated clients but work in a browser.
 accept = ["200..=299", "403", "429"]
 exclude = [
-  # WHILE THE REPOSITORY IS PRIVATE: every page of sully's own repository answers 404 to anyone who is
-  # not signed in, so these links cannot be checked. (In CI lychee would pass them without looking, on a
-  # laptop it would fail them; skipping them keeps the two in step.) Delete this one line when the
-  # repository goes public. The narrower rules below stay.
-  "^https://github\\.com/agentic-incubator/sully(/|$)",
   # release-please's CHANGELOG links compare/vA...vB before tag vB exists, so they 404 until the release.
   "^https://github\\.com/agentic-incubator/sully/compare/",
   # Release pages and downloads named in docs before that release is out.
