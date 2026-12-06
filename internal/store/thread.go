@@ -18,6 +18,14 @@ const maxThreadRefs = 50
 // collapses runs of spaces, so "RE: Fwd:  Kitchen remodel" and "kitchen remodel" compare equal.
 func NormalizeSubject(s string) string { return schema.NormalizeSubject(s) }
 
+// threadByProviderSQL finds the thread the provider named. Its last term (the id is not empty) repeats the
+// WHERE clause of the partial index thread_provider; without it SQLite can't use that index and scans
+// every thread of the account for each new message, which made a first sync of a large mailbox crawl.
+// TestThreadByProviderUsesItsIndex holds the plan in place.
+const threadByProviderSQL = `SELECT id FROM thread
+	WHERE account_id = ? AND provider_thread_id = ? AND provider_thread_id <> ''
+	ORDER BY id LIMIT 1`
+
 // threadInput is what assignThread needs to know about a message that is new to the index.
 type threadInput struct {
 	accountID        int64
@@ -40,9 +48,7 @@ func assignThread(ctx context.Context, tx *sql.Tx, in threadInput) (int64, error
 	if in.providerThreadID != "" {
 		// The provider knows best: when it names the thread, nothing else is tried.
 		lookups = []func() (int64, error){func() (int64, error) {
-			return oneID(tx.QueryRowContext(ctx,
-				`SELECT id FROM thread WHERE account_id = ? AND provider_thread_id = ? ORDER BY id LIMIT 1`,
-				in.accountID, in.providerThreadID))
+			return oneID(tx.QueryRowContext(ctx, threadByProviderSQL, in.accountID, in.providerThreadID))
 		}}
 	}
 	for _, find := range lookups {

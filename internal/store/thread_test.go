@@ -1,6 +1,7 @@
 package store
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -130,5 +131,45 @@ func TestMailWithNoSubjectIsNotThreadedBySubject(t *testing.T) {
 	b := threadOf(t, f, f.put(t, mail("e2@example.org", "sam@northwind.example", "Re:", time.Hour)))
 	if a == b {
 		t.Error("two mails with empty subjects must not be put in one thread")
+	}
+}
+
+// planOf returns the detail lines of EXPLAIN QUERY PLAN for a query, as SQLite plans it on the writer
+// handle that sync uses.
+func planOf(t *testing.T, d *DB, query string, args ...any) string {
+	t.Helper()
+	rows, err := d.rw.Query(`EXPLAIN QUERY PLAN `+query, args...)
+	if err != nil {
+		t.Fatalf("EXPLAIN QUERY PLAN %s: %v", query, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var lines []string
+	for rows.Next() {
+		var id, parent, notUsed int
+		var detail string
+		if err := rows.Scan(&id, &parent, &notUsed, &detail); err != nil {
+			t.Fatal(err)
+		}
+		lines = append(lines, detail)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// Without the partial index, placing each new message scanned every thread of its account, so a first
+// sync slowed down with every message it recorded and never finished on a large mailbox.
+func TestThreadByProviderUsesItsIndex(t *testing.T) {
+	f := newFixture(t)
+	plan := planOf(t, f.DB, threadByProviderSQL, f.gmail.ID, "T-1")
+	if !strings.Contains(plan, "INDEX thread_provider (account_id=? AND provider_thread_id=?)") {
+		t.Errorf("finding a thread by the provider's id must use the index thread_provider; plan:\n%s", plan)
+	}
+	// The old query, without the index's own WHERE term, can't use the partial index. This shows the
+	// test above would catch the term being dropped again.
+	old := planOf(t, f.DB, `SELECT id FROM thread WHERE account_id = ? AND provider_thread_id = ? ORDER BY id LIMIT 1`, f.gmail.ID, "T-1")
+	if strings.Contains(old, "thread_provider") {
+		t.Errorf("expected the query without the extra term to miss thread_provider; plan:\n%s", old)
 	}
 }
