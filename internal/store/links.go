@@ -29,11 +29,6 @@ func gmailLink(hdr string) string {
 	return "https://mail.google.com/mail/u/0/#search/rfc822msgid%3A" + url.QueryEscape(hdr)
 }
 
-// Outlook.com addresses use the consumer site; work and school mailboxes use the Microsoft 365 one.
-var outlookConsumerDomains = map[string]bool{
-	"outlook.com": true, "hotmail.com": true, "live.com": true, "msn.com": true, "passport.com": true,
-}
-
 // outlookLink opens a search on Outlook on the web for the message's subject and sender.
 //
 // UNVERIFIED: Microsoft documents no web link by Message-ID (a real link needs Exchange's own item id,
@@ -54,8 +49,8 @@ func outlookLink(accountEmail, subject, fromEmail string) string {
 		return ""
 	}
 	base := "https://outlook.office.com/mail/deeplink/search?query="
-	d := domainOf(accountEmail)
-	if outlookConsumerDomains[d] || strings.HasPrefix(d, "hotmail.") || strings.HasPrefix(d, "live.") || strings.HasPrefix(d, "outlook.") {
+	// Outlook.com addresses use the consumer site; work and school mailboxes use the Microsoft 365 one.
+	if bridge.ProviderOfDomain(bridge.DomainOf(accountEmail)) == bridge.ProviderOutlook {
 		base = "https://outlook.live.com/mail/0/deeplink/search?query="
 	}
 	return base + url.QueryEscape(strings.Join(terms, " "))

@@ -94,7 +94,7 @@ func upsertMessage(ctx context.Context, tx *sql.Tx, accountID int64, m bridge.Me
 		return 0, false, err
 	}
 	fromEmail := cleanEmail(m.From.Email)
-	inReplyTo := cleanID(m.InReplyTo)
+	inReplyTo := bridge.CleanMessageID(m.InReplyTo)
 	received := unix(m.Received)
 	if received == 0 {
 		received = unix(m.Date)
@@ -229,7 +229,7 @@ func findMessage(ctx context.Context, tx *sql.Tx, accountID int64, hdr, clientRe
 func referenceIDs(m bridge.Message) []string {
 	var out []string
 	for _, r := range append(append([]string(nil), m.References...), m.InReplyTo) {
-		if r = cleanID(r); r != "" && !slices.Contains(out, r) {
+		if r = bridge.CleanMessageID(r); r != "" && !slices.Contains(out, r) {
 			out = append(out, r)
 		}
 	}
@@ -258,7 +258,7 @@ func (b *addressBook) id(a bridge.Address) (int64, error) {
 		INSERT INTO address (email, display_name, domain) VALUES (?, ?, ?)
 		ON CONFLICT (email) DO UPDATE SET
 		  display_name = CASE WHEN excluded.display_name <> '' THEN excluded.display_name ELSE address.display_name END
-		RETURNING id`, email, strings.TrimSpace(a.Name), domainOf(email)).Scan(&id)
+		RETURNING id`, email, strings.TrimSpace(a.Name), bridge.DomainOf(email)).Scan(&id)
 	if err != nil {
 		return 0, fmt.Errorf("record address: %w", err)
 	}
@@ -321,7 +321,7 @@ func addReferences(ctx context.Context, tx *sql.Tx, id int64, inReplyTo string, 
 		}
 	}
 	for _, r := range references {
-		if r = cleanID(r); r == "" {
+		if r = bridge.CleanMessageID(r); r == "" {
 			continue
 		}
 		if _, err := tx.ExecContext(ctx, q, id, r, "references"); err != nil {

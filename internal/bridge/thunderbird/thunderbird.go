@@ -162,18 +162,13 @@ func (b *Bridge) Client() string { return bridge.ClientThunderbird }
 // scheme is not registered with the system, so whoever opens the link must hand it to Thunderbird
 // itself (open -a Thunderbird 'mid:...'); which command works there has not been tried.
 func (b *Bridge) ClientLink(messageID string) string {
-	id := cleanID(messageID)
+	id := bridge.CleanMessageID(messageID)
 	if id == "" {
 		return ""
 	}
 	// Thunderbird percent-decodes what follows "mid:". "@" and the usual id characters stay as
 	// they are; everything else is escaped.
 	return "mid:" + strings.ReplaceAll(url.PathEscape(id), "%40", "@")
-}
-
-// cleanID strips the angle brackets and spaces around a Message-ID.
-func cleanID(s string) string {
-	return strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(s), "<"), ">")
 }
 
 // ---- the connection ----

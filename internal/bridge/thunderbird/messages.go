@@ -144,7 +144,7 @@ func (b *Bridge) Messages(ctx context.Context, q bridge.ListQuery) (bridge.Page,
 			return bridge.Page{}, err
 		}
 		for _, m := range res.Messages {
-			if _, ok := wire.Levels(m.Path); !ok || cleanID(m.ID) == "" {
+			if _, ok := wire.Levels(m.Path); !ok || bridge.CleanMessageID(m.ID) == "" {
 				continue
 			}
 			key := fingerprint(m.ID, m.Path)
@@ -213,7 +213,7 @@ func toMessage(account string, m wire.Message) bridge.Message {
 		AccountRef: account,
 		FolderRef:  folderRef(account, m.Path),
 		Ref:        m.ID, // the Message-ID is the only name that lasts in Thunderbird
-		MessageID:  cleanID(m.ID),
+		MessageID:  bridge.CleanMessageID(m.ID),
 		Date:       date,
 		Received:   date, // UNVERIFIED: the add-on API gives one date per message; sully uses it for both
 		Subject:    m.Subject,
@@ -284,7 +284,7 @@ func messageIDs(values []string) []string {
 		if len(hits) == 0 {
 			for _, word := range strings.Fields(v) {
 				if strings.Contains(word, "@") {
-					out = append(out, cleanID(word))
+					out = append(out, bridge.CleanMessageID(word))
 				}
 			}
 			continue

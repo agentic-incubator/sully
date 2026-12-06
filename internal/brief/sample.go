@@ -223,7 +223,7 @@ func (s *sampleMail) Window(_ context.Context, start, end time.Time) (query.Wind
 				at = len(d.NewSenders)
 				newSenders[m.From.Email] = at
 				d.NewSenders = append(d.NewSenders, query.NewSender{
-					Name: m.From.Name, Email: m.From.Email, Domain: domainOf(m.From.Email), Bulk: m.Kind == "bulk", LatestMessageID: m.ID,
+					Name: m.From.Name, Email: m.From.Email, Domain: bridge.DomainOf(m.From.Email), Bulk: m.Kind == "bulk", LatestMessageID: m.ID,
 				})
 			}
 			d.NewSenders[at].Count++
@@ -318,7 +318,7 @@ func (s *sampleMail) Renewals(_ context.Context, within time.Duration) ([]query.
 		}
 		out = append(out, query.Renewal{
 			Subscription: query.Subscription{
-				Name: r.Name, Email: r.Email, Domain: domainOf(r.Email), Cadence: r.Cadence, LooksLikeReceipt: true,
+				Name: r.Name, Email: r.Email, Domain: bridge.DomainOf(r.Email), Cadence: r.Cadence, LooksLikeReceipt: true,
 				UnsubscribeLink: r.Unsubscribe, LatestSubject: r.LatestSubject,
 			},
 			DueAt: s.now.Add(in).UTC(), DaysUntil: r.DueInDays,
@@ -331,7 +331,7 @@ func (s *sampleMail) Renewals(_ context.Context, within time.Duration) ([]query.
 func (s *sampleMail) Senders(context.Context, query.SenderFilters) ([]query.Sender, error) {
 	var out []query.Sender
 	for _, email := range s.file.RepliedTo {
-		out = append(out, query.Sender{Email: email, Domain: domainOf(email), YouReplied: true})
+		out = append(out, query.Sender{Email: email, Domain: bridge.DomainOf(email), YouReplied: true})
 	}
 	return out, nil
 }
@@ -377,13 +377,6 @@ func (s *sampleMail) purchases(_ context.Context, start, end time.Time) ([]store
 		})
 	}
 	return out, nil
-}
-
-func domainOf(email string) string {
-	if i := strings.LastIndex(email, "@"); i >= 0 {
-		return strings.ToLower(email[i+1:])
-	}
-	return ""
 }
 
 // fileKind sorts a file into the kinds the index counts attachments by.

@@ -223,14 +223,7 @@ func classifyProvider(scheme string, gmailFolders bool, hints []string, server, 
 	case containsAny(host, "outlook.com", "office365.com", "hotmail.com", "live.com"):
 		return bridge.ProviderOutlook
 	}
-	_, domain, _ := strings.Cut(email, "@")
-	switch {
-	case domain == "gmail.com" || domain == "googlemail.com":
-		return bridge.ProviderGmail
-	case domain == "msn.com" || strings.HasPrefix(domain, "outlook.") || strings.HasPrefix(domain, "hotmail.") || strings.HasPrefix(domain, "live."):
-		return bridge.ProviderOutlook
-	}
-	return bridge.ProviderOther
+	return bridge.ProviderOfDomain(bridge.DomainOf(email))
 }
 
 func containsAny(s string, needles ...string) bool {

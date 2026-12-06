@@ -585,23 +585,6 @@ func TestNewMail(t *testing.T) {
 
 // ---- small pieces ----
 
-func TestProviderOfDomain(t *testing.T) {
-	cases := map[string]string{
-		"gmail.com": bridge.ProviderGmail, "googlemail.com": bridge.ProviderGmail,
-		"outlook.com": bridge.ProviderOutlook, "outlook.de": bridge.ProviderOutlook, "hotmail.com": bridge.ProviderOutlook,
-		"hotmail.co.uk": bridge.ProviderOutlook, "live.com": bridge.ProviderOutlook, "live.com.au": bridge.ProviderOutlook,
-		"msn.com":     bridge.ProviderOutlook,
-		"example.com": bridge.ProviderOther, "contoso.example": bridge.ProviderOther, "notgmail.com": bridge.ProviderOther,
-		"gmail.com.example": bridge.ProviderOther, "outlook.example.org": bridge.ProviderOther, "mail.live.example": bridge.ProviderOther,
-		"": bridge.ProviderOther,
-	}
-	for domain, want := range cases {
-		if got := providerOfDomain(domain); got != want {
-			t.Errorf("providerOfDomain(%q) = %q, want %q", domain, got, want)
-		}
-	}
-}
-
 func TestProviderOf(t *testing.T) {
 	cases := []struct {
 		name string

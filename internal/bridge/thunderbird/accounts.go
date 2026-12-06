@@ -61,30 +61,9 @@ func providerOf(a wire.Account) string {
 		}
 	}
 	for _, email := range a.Emails {
-		if p := providerOfDomain(domainOf(email)); p != bridge.ProviderOther {
+		if p := bridge.ProviderOfDomain(bridge.DomainOf(email)); p != bridge.ProviderOther {
 			return p
 		}
-	}
-	return bridge.ProviderOther
-}
-
-func domainOf(email string) string {
-	at := strings.LastIndex(email, "@")
-	if at < 0 {
-		return ""
-	}
-	return strings.ToLower(strings.TrimSpace(email[at+1:]))
-}
-
-var outlookDomain = regexp.MustCompile(`^(outlook|hotmail|live)(\.[a-z]{2,3}){1,2}$`)
-
-// providerOfDomain names the provider that owns a mail domain, for the well-known personal ones.
-func providerOfDomain(domain string) string {
-	switch {
-	case domain == "gmail.com" || domain == "googlemail.com":
-		return bridge.ProviderGmail
-	case domain == "msn.com" || domain == "passport.com" || outlookDomain.MatchString(domain):
-		return bridge.ProviderOutlook
 	}
 	return bridge.ProviderOther
 }

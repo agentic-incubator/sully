@@ -111,14 +111,6 @@ func wholeWord(w string, words []string) (string, bool) {
 	return "", false
 }
 
-// domainOf returns the part of an address after the "@", lowercase.
-func domainOf(email string) string {
-	if i := strings.LastIndex(email, "@"); i >= 0 {
-		return strings.ToLower(email[i+1:])
-	}
-	return ""
-}
-
 // fromMachine reports whether an address is one nobody writes from by hand: what the query package
 // calls an automated sender (no-reply@, notifications@), or a desk (info@, service@).
 func fromMachine(email string) bool {

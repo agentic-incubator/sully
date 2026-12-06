@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/query"
 	"github.com/agentic-incubator/sully/internal/store/schema"
 )
@@ -127,7 +128,7 @@ var freeMail = map[string]bool{
 
 // workAddress reports whether an address is at a domain of its own, not at a free mail service.
 func workAddress(email string) bool {
-	domain := domainOf(email)
+	domain := bridge.DomainOf(email)
 	if domain == "" {
 		return false
 	}
@@ -181,7 +182,7 @@ func (t *Totals) mail(ctx context.Context, ro *sql.DB, q MailReader, rows []Row,
 		if a.Received+a.Sent > 0 {
 			t.Mail.Accounts++
 		}
-		own[domainOf(a.Account)] = true
+		own[bridge.DomainOf(a.Account)] = true
 	}
 	t.Mail.Filed, t.Mail.MonthFolders = w.FiledTotal, len(w.Filed)
 	t.Inbox.Received = t.Mail.Received
@@ -461,7 +462,7 @@ var (
 // a request and its completion can be matched. English only, DocuSign-style wording.
 func signatureNotice(subject, fromEmail string) (state int, document string) {
 	w := plainWords(subject)
-	_, service := startsWord(plainWords(domainOf(fromEmail)), signingServices)
+	_, service := startsWord(plainWords(bridge.DomainOf(fromEmail)), signingServices)
 	_, done := startsWord(w, signedSubjects)
 	_, asked := startsWord(w, askedSubjects)
 	switch {
@@ -621,7 +622,7 @@ func (t *Totals) returns(ctx context.Context, ro *sql.DB, rows []Row) error {
 			}
 			at := time.Unix(received, 0).In(t.Start.Location())
 			// A label, a confirmation and a reminder for one return are one return.
-			key := domainOf(email) + at.Format("|2006-01")
+			key := bridge.DomainOf(email) + at.Format("|2006-01")
 			if seen[key] {
 				return nil
 			}
@@ -629,7 +630,7 @@ func (t *Totals) returns(ctx context.Context, ro *sql.DB, rows []Row) error {
 			t.Deliveries.Returns++
 			sender := nameOr(name, email)
 			for _, r := range refunds {
-				sameSender := domainOf(r.FromEmail) == domainOf(email) || merchantKey(r.Merchant) == merchantKey(sender)
+				sameSender := bridge.DomainOf(r.FromEmail) == bridge.DomainOf(email) || merchantKey(r.Merchant) == merchantKey(sender)
 				if sameSender && !r.MailAt.Before(at.Add(-48*time.Hour)) && r.MailAt.Before(at.Add(refundWait)) {
 					return nil
 				}

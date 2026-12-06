@@ -24,7 +24,7 @@ func (b *Bridge) Body(ctx context.Context, ref bridge.MessageRef, maxChars int) 
 	account, path, ok := parseFolderRef(ref.FolderRef)
 	id := ref.Ref
 	if id == "" {
-		id = cleanID(ref.MessageID)
+		id = bridge.CleanMessageID(ref.MessageID)
 	}
 	if !ok || id == "" || (ref.AccountRef != "" && ref.AccountRef != account) {
 		return bridge.Body{}, fmt.Errorf("%w: sully does not know where this message is in Thunderbird", bridge.ErrNotFound)

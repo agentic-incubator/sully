@@ -162,7 +162,7 @@ func markMe(ctx context.Context, tx *sql.Tx, emails []string) error {
 		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO address (email, domain, is_me) VALUES (?, ?, 1)
-			ON CONFLICT (email) DO UPDATE SET is_me = 1`, e, domainOf(e)); err != nil {
+			ON CONFLICT (email) DO UPDATE SET is_me = 1`, e, bridge.DomainOf(e)); err != nil {
 			return err
 		}
 	}

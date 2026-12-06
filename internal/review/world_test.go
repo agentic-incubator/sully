@@ -97,8 +97,8 @@ func (w *world) deliver(l letter) int64 {
 		Seen: l.Seen, Answered: l.Answered, InReplyTo: l.InReplyTo, Size: int64(len(l.Body)),
 	}
 	if l.List {
-		m.ListID = "<news." + domainOf(l.From.Email) + ">"
-		m.ListUnsubscribe = "<https://" + domainOf(l.From.Email) + "/unsubscribe>"
+		m.ListID = "<news." + bridge.DomainOf(l.From.Email) + ">"
+		m.ListUnsubscribe = "<https://" + bridge.DomainOf(l.From.Email) + "/unsubscribe>"
 	}
 	for i, name := range l.Files {
 		m.Attachments = append(m.Attachments, bridge.Attachment{Part: fmt.Sprint(i + 2), Filename: name, MIMEType: "application/octet-stream", Size: 2048})

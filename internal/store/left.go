@@ -29,7 +29,7 @@ const leftChunk = 500
 // without angle brackets, or "noid:<client ref>" for mail that has none. "" means the message has
 // neither and can't be recorded. Use it to build the stillThere list for MarkLeftFolder.
 func MessageKey(m bridge.Message) string {
-	if id := cleanID(m.MessageID); id != "" {
+	if id := bridge.CleanMessageID(m.MessageID); id != "" {
 		return id
 	}
 	if m.Ref == "" {
@@ -55,7 +55,7 @@ func MessageKey(m bridge.Message) string {
 func (d *DB) MarkLeftFolder(ctx context.Context, accountID, folderID int64, stillThere []string) (int64, error) {
 	there := make(map[string]bool, len(stillThere))
 	for _, key := range stillThere {
-		if key = cleanID(key); key != "" {
+		if key = bridge.CleanMessageID(key); key != "" {
 			there[key] = true
 		}
 	}

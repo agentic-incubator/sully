@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/store"
 )
@@ -158,7 +159,7 @@ func merchantKey(merchant string) string {
 // named reports whether the mail names the merchant: one identifying word of its name starts a word of
 // the sender's name, the sender's domain, the subject or the text.
 func named(merchant string, m mailFacts) bool {
-	where := plainWords(m.FromName + " " + domainOf(m.FromEmail) + " " + m.Subject + " " + m.Text)
+	where := plainWords(m.FromName + " " + bridge.DomainOf(m.FromEmail) + " " + m.Subject + " " + m.Text)
 	words := merchantWords(merchant)
 	if len(words) == 0 { // a name made of common words only ("The Shop") must appear whole
 		return strings.Contains(where, plainWords(merchant))

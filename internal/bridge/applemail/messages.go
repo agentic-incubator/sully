@@ -254,7 +254,7 @@ func (ix *index) scan(ctx context.Context, after int64, accountBoxes []int64, fo
 		r.dateSent, r.dateReceived = sent.Int64, received.Int64
 		r.read, r.flagged = read.Int64 != 0, flagged.Int64 != 0
 		r.flags, r.size, r.conversation = flags.Int64, size.Int64, conversation.Int64
-		r.messageID = cleanMessageID(header.String)
+		r.messageID = bridge.CleanMessageID(header.String)
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -436,7 +436,7 @@ func firstMessageID(v string) string {
 	if found := messageIDPattern.FindStringSubmatch(v); found != nil {
 		return found[1]
 	}
-	return cleanMessageID(v)
+	return bridge.CleanMessageID(v)
 }
 
 var addressParser = mail.AddressParser{WordDecoder: headerWords}

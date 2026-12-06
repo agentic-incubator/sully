@@ -185,19 +185,11 @@ func (b *Bridge) Client() string { return bridge.ClientAppleMail }
 // UNVERIFIED: the message:// form is from a 2007 write-up (daringfireball.net) and has not been
 // opened on macOS 27. The Message-ID must sit between encoded angle brackets.
 func (b *Bridge) ClientLink(messageID string) string {
-	id := cleanMessageID(messageID)
+	id := bridge.CleanMessageID(messageID)
 	if id == "" {
 		return ""
 	}
 	return "message://%3C" + url.PathEscape(id) + "%3E"
-}
-
-// cleanMessageID trims spaces and one pair of angle brackets from a Message-ID.
-func cleanMessageID(s string) string {
-	s = strings.TrimSpace(s)
-	s = strings.TrimPrefix(s, "<")
-	s = strings.TrimSuffix(s, ">")
-	return strings.TrimSpace(s)
 }
 
 func firstNonEmpty(values ...string) string {

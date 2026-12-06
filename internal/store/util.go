@@ -40,25 +40,10 @@ func fromUnix(n int64) time.Time {
 	return time.Unix(n, 0).UTC()
 }
 
-// cleanID strips the angle brackets and spaces around a Message-ID.
-func cleanID(s string) string {
-	s = strings.TrimSpace(s)
-	s = strings.TrimPrefix(s, "<")
-	s = strings.TrimSuffix(s, ">")
-	return strings.TrimSpace(s)
-}
-
 // headerOf returns the real Message-ID for a stored message_id_hdr: "" when the mail had none.
 func headerOf(stored string) string { return schema.HeaderOfKey(stored) }
 
 func cleanEmail(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
-
-func domainOf(email string) string {
-	if i := strings.LastIndex(email, "@"); i >= 0 {
-		return email[i+1:]
-	}
-	return ""
-}
 
 // jsonList writes a list of ids or names as JSON text, to be bound as one value and read in SQL with
 // json_each(?). A list of any length then needs no change to the SQL text.

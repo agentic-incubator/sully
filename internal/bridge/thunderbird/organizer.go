@@ -153,7 +153,7 @@ func moveID(ref bridge.MessageRef) string {
 	if ref.Ref != "" {
 		return ref.Ref
 	}
-	return cleanID(ref.MessageID)
+	return bridge.CleanMessageID(ref.MessageID)
 }
 
 func moveError(item wire.MoveItem) error {
