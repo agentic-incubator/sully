@@ -51,7 +51,14 @@ var (
 	// ErrBodyNotLocal means the client has not downloaded this message's body.
 	ErrBodyNotLocal = errors.New("the message body is not downloaded")
 	// ErrUnsupported means this bridge cannot do this on this computer (for example Apple Mail on Linux).
+	// It does not say whether asking again later could work: a missing piece may be put right.
 	ErrUnsupported = errors.New("not supported by this mail client here")
+	// ErrRefused means the bridge's own fixed rules refuse this request (for example a move into
+	// Trash). The same request is refused every time, so a caller asks once and not again.
+	ErrRefused = errors.New("refused by the rules for this mail client")
+	// ErrCopiedNotMoved means the client copied a message instead of moving it, so it is now in both
+	// folders. Asking again could leave another copy, so a caller asks once and not again.
+	ErrCopiedNotMoved = errors.New("the message was copied instead of moved")
 )
 
 // Account is one mail account as the client knows it.

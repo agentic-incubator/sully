@@ -43,10 +43,11 @@ const (
 
 // Errors of this bridge beyond the ones in package bridge.
 //
-// Both also count as bridge.ErrUnsupported (errors.Is says so): Thunderbird cannot do what was
-// asked, and asking again will not change that. Code that knows only package bridge, such as the
-// filer, goes by that: it does not ask again, and it does not take either for a closed Thunderbird
-// or a missing permission.
+// Each is also the error of the same name in package bridge (errors.Is says so): Thunderbird cannot
+// do what was asked, and asking again will not change that. Code that knows only package bridge, such
+// as the filer, goes by bridge.ErrRefused and bridge.ErrCopiedNotMoved: it asks once and not again,
+// and it does not take either for a closed Thunderbird or a missing permission. Both also still count
+// as bridge.ErrUnsupported, as they did before those two names existed.
 var (
 	// ErrCopiedNotMoved means Thunderbird copied a message instead of moving it: it is now in both
 	// folders. Thunderbird does that when the server will not let the original go. Moving it again
@@ -54,17 +55,24 @@ var (
 	//
 	// UNVERIFIED: "another copy" has not been seen with a real Thunderbird; the stand-in add-on
 	// keeps one copy however often it is asked.
-	ErrCopiedNotMoved error = &cannotError{"the message was copied instead of moved, so it is now in both folders"}
+	ErrCopiedNotMoved error = &cannotError{text: "the message was copied instead of moved, so it is now in both folders", kind: bridge.ErrCopiedNotMoved}
 	// ErrRefused means the add-on's own rules refused the request: for example a move into Trash.
 	// The rules are fixed, so the same request is refused every time.
-	ErrRefused error = &cannotError{"refused by sully's rules for Thunderbird"}
+	ErrRefused error = &cannotError{text: "refused by sully's rules for Thunderbird", kind: bridge.ErrRefused}
 )
 
-// cannotError is an error of this bridge that is also a bridge.ErrUnsupported, without that
-// error's words: the text says what happened here.
-type cannotError struct{ text string }
+// cannotError is an error of this bridge that is also one of package bridge's (kind) and a
+// bridge.ErrUnsupported, without those errors' words: the text says what happened here.
+type cannotError struct {
+	text string
+	kind error
+}
 
 func (e *cannotError) Error() string { return e.text }
+
+// Is makes errors.Is(err, bridge.ErrRefused) or errors.Is(err, bridge.ErrCopiedNotMoved) true for
+// the error of that kind, and for nothing else.
+func (e *cannotError) Is(target error) bool { return target == e.kind }
 
 func (e *cannotError) Unwrap() error { return bridge.ErrUnsupported }
 

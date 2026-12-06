@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -382,20 +383,23 @@ func TestErrorsFromTheAddon(t *testing.T) {
 	}
 }
 
-// The two errors of this bridge are also bridge.ErrUnsupported, so that code which knows only package
-// bridge (the filer) treats them as "this cannot be done, do not ask again". They keep their own
-// words and stay apart from each other and from the errors about Thunderbird as a whole.
+// The two errors of this bridge are also package bridge's errors of the same names, so that code which
+// knows only package bridge (the filer) treats them as "this cannot be done, do not ask again". They
+// are still bridge.ErrUnsupported as well, keep their own words, and stay apart from each other and
+// from the errors about Thunderbird as a whole.
 func TestRefusedAndCopiedAreUnsupported(t *testing.T) {
 	cases := map[string]struct {
 		sentinel error
+		kind     error   // package bridge's error of the same name
+		other    error   // package bridge's error of the other name
 		reported []error // the ways the bridge reports it
 	}{
-		"refused": {ErrRefused, []error{
+		"refused": {ErrRefused, bridge.ErrRefused, bridge.ErrCopiedNotMoved, []error{
 			ErrRefused,
 			mapError(&wire.Error{Code: wire.CodeRefused, Message: "Not there."}),
 			errors.Join(errors.New("move"), ErrRefused),
 		}},
-		"copied, not moved": {ErrCopiedNotMoved, []error{
+		"copied, not moved": {ErrCopiedNotMoved, bridge.ErrCopiedNotMoved, bridge.ErrRefused, []error{
 			ErrCopiedNotMoved,
 			moveError(wire.MoveItem{Code: wire.MoveCopiedNotMoved, Message: "The server kept the original."}),
 			moveError(wire.MoveItem{Code: wire.MoveCopiedNotMoved}),
@@ -405,6 +409,9 @@ func TestRefusedAndCopiedAreUnsupported(t *testing.T) {
 		for _, err := range tc.reported {
 			if !errors.Is(err, tc.sentinel) || !errors.Is(err, bridge.ErrUnsupported) {
 				t.Errorf("%s: %v must be both itself and bridge.ErrUnsupported", name, err)
+			}
+			if !errors.Is(err, tc.kind) || errors.Is(err, tc.other) {
+				t.Errorf("%s: %v must be package bridge's error of the same name, and not the other one", name, err)
 			}
 			if strings.Contains(err.Error(), bridge.ErrUnsupported.Error()) {
 				t.Errorf("%s: %q repeats the words of bridge.ErrUnsupported instead of its own", name, err)
@@ -421,11 +428,15 @@ func TestRefusedAndCopiedAreUnsupported(t *testing.T) {
 	}
 	// It does not work the other way round, and the failures that may go better next time stay ordinary.
 	plain := errors.Join(errors.New("install"), bridge.ErrUnsupported)
-	if errors.Is(plain, ErrRefused) || errors.Is(plain, ErrCopiedNotMoved) {
+	if errors.Is(plain, ErrRefused) || errors.Is(plain, ErrCopiedNotMoved) || errors.Is(plain, bridge.ErrRefused) || errors.Is(plain, bridge.ErrCopiedNotMoved) {
 		t.Error("a plain bridge.ErrUnsupported is taken for one of the two")
 	}
+	another := fmt.Errorf("another mail client: %w, %w", bridge.ErrRefused, bridge.ErrCopiedNotMoved)
+	if errors.Is(another, ErrRefused) || errors.Is(another, ErrCopiedNotMoved) {
+		t.Error("package bridge's error is taken for this bridge's own")
+	}
 	for _, code := range []string{wire.MoveNotMoved, wire.MoveUnconfirmed, wire.MoveNotFound, ""} {
-		if err := moveError(wire.MoveItem{Code: code}); errors.Is(err, bridge.ErrUnsupported) {
+		if err := moveError(wire.MoveItem{Code: code}); errors.Is(err, bridge.ErrUnsupported) || errors.Is(err, bridge.ErrRefused) || errors.Is(err, bridge.ErrCopiedNotMoved) {
 			t.Errorf("a move that ended as %q is reported as something another try can never fix: %v", code, err)
 		}
 	}
