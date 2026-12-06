@@ -2,12 +2,14 @@ package filer_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/bridge/fake"
+	"github.com/agentic-incubator/sully/internal/bridge/thunderbird"
 	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/filer"
 	"github.com/agentic-incubator/sully/internal/store"
@@ -158,5 +160,105 @@ func TestSyncThenFileEndToEnd(t *testing.T) {
 	}
 	if sync(); client.Where("dragged@example.net") != "Receipts" {
 		t.Error("a later sync and nothing else moved the dragged message")
+	}
+}
+
+// A move the mail app answers with "copied, not moved", against a real index. The message is asked for
+// once. The index keeps it in the Inbox, the filing log has the reason, and neither later looks at the
+// mailbox nor a restarted sully (a new Filer over the same index) ask for it again.
+func TestCopiedNotMovedEndToEnd(t *testing.T) {
+	ctx := context.Background()
+	const me = "dana@example.com"
+	const copied, fine = "copied@example.net", "fine@example.net"
+	now := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
+	client := fake.New(bridge.ClientThunderbird)
+	client.AddAccount("g", bridge.ProviderGmail, me)
+	db := storetest.OpenTemp(t)
+	db.SetClock(func() time.Time { return now })
+	for _, id := range []string{copied, fine} {
+		client.Deliver("g", "INBOX", bridge.Message{
+			MessageID: id, Date: now, Received: now, Subject: "About " + id, Seen: true,
+			From: bridge.Address{Email: "sam@northwind.example"}, To: []bridge.Address{{Email: me}},
+		}, "Body text that never reaches the index.")
+	}
+	// The Thunderbird bridge's own error, worded as that bridge words it. The filer knows nothing of
+	// that package: it goes by the bridge.ErrUnsupported this error also is.
+	client.FailMove[copied] = fmt.Errorf("%w: the server kept the original", thunderbird.ErrCopiedNotMoved)
+	sync := func() {
+		t.Helper()
+		if _, err := syncer.Discover(ctx, client, db); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := syncer.Run(ctx, client, db, syncer.Options{Refresh: []string{bridge.RoleInbox, bridge.RoleSent}, Now: func() time.Time { return now }}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	restarted := func() *filer.Filer {
+		return &filer.Filer{Client: client, Store: db, Config: config.Default().File, Zone: time.UTC, Now: func() time.Time { return now }}
+	}
+	asked := func() int {
+		n := 0
+		for _, call := range client.Calls {
+			if call == "move g "+copied+" -> 2026/12" {
+				n++
+			}
+		}
+		return n
+	}
+
+	sync()
+	now = now.Add(10 * time.Minute)
+	rep, err := restarted().Run(ctx, filer.Options{})
+	if err != nil || rep.Moved != 1 || rep.Failed != 1 || len(rep.Failures) != 1 {
+		t.Fatalf("first run: %+v, %v", rep, err)
+	}
+	reason := rep.Failures[0].Reason
+	if !strings.Contains(reason, "will not ask again") || !strings.Contains(reason, "it is now in both folders") {
+		t.Errorf("reason = %q", reason)
+	}
+	if client.Where(fine) != "2026/12" || asked() != 1 {
+		t.Errorf("the other message is in %q; the copied one was asked for %d times", client.Where(fine), asked())
+	}
+
+	for range 3 {
+		now = now.Add(time.Hour)
+		sync()
+		f := restarted()
+		plan, err := f.Plan(ctx, filer.Options{})
+		if err != nil || plan.CantMove != 1 || plan.Due != 0 || plan.Retrying != 0 {
+			t.Errorf("plan after a restart: %+v, %v", plan, err)
+		}
+		if rep, err := f.Run(ctx, filer.Options{Backfill: true, Refile: true}); err != nil || rep.Moved != 0 || rep.Failed != 0 {
+			t.Errorf("run after a restart: %+v, %v", rep, err)
+		}
+	}
+	if asked() != 1 {
+		t.Errorf("the mail app was asked %d times to move the message, want once", asked())
+	}
+
+	// The index never said the message left the Inbox, and the log holds the one try and its reason.
+	accounts, err := db.Accounts(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cands, err := db.Candidates(ctx, accounts[0].ID, []string{bridge.RoleInbox}, 0)
+	if err != nil || len(cands) != 1 || cands[0].MessageHdr != copied || cands[0].FolderPath != "INBOX" {
+		t.Errorf("mail the index still has in the Inbox: %+v, %v", cands, err)
+	}
+	log, err := db.FilingLog(ctx, store.FilingFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tries := 0
+	for _, e := range log {
+		if e.MessageHdr == copied {
+			tries++
+			if !e.ConfirmedAt.IsZero() || e.Error != reason {
+				t.Errorf("log entry = %+v, want an unconfirmed row with the reason", e)
+			}
+		}
+	}
+	if tries != 1 {
+		t.Errorf("the filing log has %d entries for the message, want 1", tries)
 	}
 }

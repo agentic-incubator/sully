@@ -129,6 +129,7 @@ const (
 	verdictDeferred                 // due, but over this run's limit
 	verdictMovedBack                // the person moved it back with `sully unfile`; it stays put
 	verdictBacklog                  // it was in the mailbox before sully started; only a backfill files it
+	verdictCantMove                 // the mail app cannot move it (or copied it instead); sully does not ask again
 )
 
 // decision is the verdict for one message, with the rule that decided and the folder it goes to.
@@ -145,7 +146,8 @@ type decision struct {
 // it arrived. It looks at headers, flags and the clock, and at nothing a model or a message could say.
 //
 // The order of the checks is fixed: a keep rule, then mail the person moved back, mail with no date,
-// the backlog, mail waiting to be read, the delay, and a move that just failed.
+// the backlog, mail the mail app cannot move, mail waiting to be read, the delay, and a move that just
+// failed.
 func (f *Filer) judge(c store.Candidate, now time.Time, o Options) decision {
 	d := decision{cand: c, rule: firstRule(f.Config.Rules, mailOf(c))}
 	delay := f.Config.Delay.Std()
@@ -174,6 +176,8 @@ func (f *Filer) judge(c store.Candidate, now time.Time, o Options) decision {
 	}
 	d.folder = folder
 	switch {
+	case f.givenUp(c.MessageID):
+		d.verdict = verdictCantMove
 	case f.Config.KeepUnread && c.FolderRole == bridge.RoleInbox && !c.Seen:
 		d.verdict = verdictUnread
 	case !f.due(c, delay, now, o.Backfill):

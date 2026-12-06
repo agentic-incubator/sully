@@ -61,7 +61,11 @@ func TestPlainReason(t *testing.T) {
 		{bridge.ErrClientNotRunning, "not running"},
 		{fmt.Errorf("osascript: %w", bridge.ErrPermission), "sully doctor"},
 		{bridge.ErrNotFound, "could not find this message"},
-		{bridge.ErrUnsupported, "can't move mail"},
+		{bridge.ErrUnsupported, "can't make this move"},
+		// What the mail app could not do is said in its own words, not swallowed.
+		{fmt.Errorf("%w: the osascript program was not found", bridge.ErrUnsupported), "the osascript program was not found"},
+		{errCopied, "it is now in both folders"},
+		{fmt.Errorf("move: %w", errRefused), "refused by the mail app's rules"},
 		{context.Canceled, "stopped before"},
 		{errNoAnswer, "gave no answer"},
 		{errBoom, "made-up failure"},

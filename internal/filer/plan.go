@@ -45,6 +45,9 @@ type AccountPlan struct {
 	Deferred  int           // due, but over this run's limit
 	MovedBack int           // moved back by you with `sully unfile`; left alone unless Options.Refile
 	Backlog   int           // already in the Inbox before sully started; filed only by a backfill
+	// CantMove counts mail the mail app said it cannot move, or copied instead of moving. sully asked
+	// once, wrote the reason to the filing log, and does not ask again: it stays where it is.
+	CantMove int
 }
 
 // Plan is a dry run: what a Run with the same options would do, without asking the mail client for
@@ -60,6 +63,7 @@ type Plan struct {
 	Deferred  int
 	MovedBack int // held back: moved back by you with `sully unfile`
 	Backlog   int // already in the Inbox before sully started; use backfill
+	CantMove  int // the mail app cannot move it, or copied it instead; asked once, never again
 }
 
 func (f *Filer) now() time.Time {
@@ -90,6 +94,11 @@ func (f *Filer) Plan(ctx context.Context, o Options) (Plan, error) {
 // and the real run can't disagree.
 func (f *Filer) decide(ctx context.Context, o Options) ([]accountWork, error) {
 	if err := f.Config.Validate(); err != nil {
+		return nil, err
+	}
+	// First, which mail an earlier run found the mail app cannot move: without that, a restarted
+	// watcher would ask for it again.
+	if err := f.recall(ctx); err != nil {
 		return nil, err
 	}
 	accounts, err := f.Store.Accounts(ctx)
@@ -269,6 +278,8 @@ func (f *Filer) planOf(work []accountWork) Plan {
 				ap.MovedBack++
 			case verdictBacklog:
 				ap.Backlog++
+			case verdictCantMove:
+				ap.CantMove++
 			}
 		}
 		for _, fc := range folders {
@@ -289,6 +300,7 @@ func (f *Filer) planOf(work []accountWork) Plan {
 		p.Deferred += ap.Deferred
 		p.MovedBack += ap.MovedBack
 		p.Backlog += ap.Backlog
+		p.CantMove += ap.CantMove
 	}
 	return p
 }

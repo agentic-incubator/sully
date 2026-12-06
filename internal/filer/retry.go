@@ -1,6 +1,15 @@
 package filer
 
-import "time"
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/agentic-incubator/sully/internal/bridge"
+	"github.com/agentic-incubator/sully/internal/store"
+)
 
 // retry remembers a message whose move the client refused, so the watcher does not ask again on every
 // check and fill the filing log with the same failure.
@@ -38,5 +47,75 @@ func (f *Filer) noteFailure(messageID int64, now time.Time) {
 func (f *Filer) noteMoved(messageID int64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	delete(f.retries, messageID)
+}
+
+// ---- moves the mail app cannot make ----
+//
+// Some failures are not worth a second try. When the mail app says of one message that it cannot
+// make this move (an error wrapping bridge.ErrUnsupported), asking again gets the same answer, and
+// can do harm: Thunderbird reports "copied, not moved" this way, and every further try would leave
+// another copy in the month folder. Such a message is asked for once and then left alone, for good.
+//
+// "For good" has to outlive the watcher, which is started again at every login. So the memory is the
+// filing log itself: the row of that one try carries a reason that starts with reasonNotAgain, and
+// each Filer reads those rows back once before it decides anything.
+
+// reasonNotAgain starts the filing-log reason of a move the mail app cannot make. recall finds the
+// rows by it, so change the words only together with a way to still recognize the old ones.
+const reasonNotAgain = "the mail app can't move this message, so sully will not ask again"
+
+// cantMove reports whether the mail app said of this one message that it cannot make the move.
+func cantMove(err error) bool {
+	return errors.Is(err, bridge.ErrUnsupported) && !stopsRun(err)
+}
+
+// notAgainReason words such a failure for the filing log and the person: the fixed opening, then
+// what the mail app said happened ("the message was copied instead of moved, so it is now in both
+// folders").
+func notAgainReason(err error) string {
+	return reasonNotAgain + ": " + cut(err.Error())
+}
+
+// recall reads back, once per Filer, which messages an earlier run found the mail app cannot move.
+func (f *Filer) recall(ctx context.Context) error {
+	f.mu.Lock()
+	done := f.recalled
+	f.mu.Unlock()
+	if done {
+		return nil
+	}
+	entries, err := f.Store.FilingLog(ctx, store.FilingFilter{})
+	if err != nil {
+		return fmt.Errorf("read sully's filing log: %w", err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.given == nil {
+		f.given = map[int64]bool{}
+	}
+	for _, e := range entries {
+		if e.ConfirmedAt.IsZero() && strings.HasPrefix(e.Error, reasonNotAgain) {
+			f.given[e.MessageID] = true
+		}
+	}
+	f.recalled = true
+	return nil
+}
+
+// givenUp reports whether the mail app cannot move this message, as found by this run or an earlier one.
+func (f *Filer) givenUp(messageID int64) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.given[messageID]
+}
+
+func (f *Filer) noteCantMove(messageID int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.given == nil {
+		f.given = map[int64]bool{}
+	}
+	f.given[messageID] = true
 	delete(f.retries, messageID)
 }

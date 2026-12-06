@@ -61,6 +61,14 @@ var errNoAnswer = errors.New("the mail app gave no answer for this message")
 //
 // When the client refuses a whole request for any other reason, every message of that request is
 // counted in Report.Failed and listed in Report.Failures, and the run stops.
+//
+// A single message the client could not move is counted and listed the same way, and asked for again
+// after a wait that grows from a minute to an hour. One kind is never asked for again: when the client
+// says it cannot make the move at all (its error for that message wraps bridge.ErrUnsupported: a move
+// its rules refuse, or one that ended as a copy, so the message is now in both folders). That message
+// is not recorded as filed, it is counted and listed in this run only, its reason goes to the filing
+// log, and from then on it shows under Plan.CantMove, also after sully is restarted. A second try
+// could only repeat the refusal or make another copy.
 func (f *Filer) Run(ctx context.Context, o Options) (Report, error) {
 	if err := ctx.Err(); err != nil {
 		return Report{Paused: true}, err
@@ -217,16 +225,27 @@ func (r *runState) moveBatch(ctx context.Context, account store.Account, batch [
 			res = results[i]
 		}
 		if res.Err != nil {
-			if ferr := r.f.Store.FailFiling(keep, logIDs[i], plainReason(res.Err)); ferr != nil {
+			// A move the mail app cannot make is asked for this once and never again: the reason
+			// written here is how a later run, or a restarted sully, knows (see retry.go).
+			final := cantMove(res.Err)
+			reason := plainReason(res.Err)
+			if final {
+				reason = notAgainReason(res.Err)
+			}
+			if ferr := r.f.Store.FailFiling(keep, logIDs[i], reason); ferr != nil {
 				return fmt.Errorf("write to sully's filing log: %w", ferr)
 			}
-			if stopsRun(res.Err) {
+			switch {
+			case stopsRun(res.Err):
 				if stop == nil {
 					stop = res.Err // not this message's fault: it stays due
 				}
-				continue
+			case final:
+				r.f.noteCantMove(d.cand.MessageID)
+				r.count(account, d, target.Path, reason)
+			default:
+				r.failed(account, d, target.Path, res.Err)
 			}
-			r.failed(account, d, target.Path, res.Err)
 			continue
 		}
 		at := r.f.now()
@@ -258,9 +277,14 @@ func stopsRun(err error) bool {
 // failed counts one message the client would not move, and makes sully wait before asking again.
 func (r *runState) failed(account store.Account, d decision, toFolder string, err error) {
 	r.f.noteFailure(d.cand.MessageID, r.f.now())
+	r.count(account, d, toFolder, plainReason(err))
+}
+
+// count adds one message that was not moved to the report, with the reason the person reads.
+func (r *runState) count(account store.Account, d decision, toFolder, reason string) {
 	r.rep.Failed++
 	r.rep.Failures = append(r.rep.Failures, Failure{
-		AccountID: account.ID, MessageID: d.cand.MessageID, FromFolder: d.cand.FolderPath, ToFolder: toFolder, Reason: plainReason(err),
+		AccountID: account.ID, MessageID: d.cand.MessageID, FromFolder: d.cand.FolderPath, ToFolder: toFolder, Reason: reason,
 	})
 }
 
@@ -313,13 +337,19 @@ func plainReason(err error) string {
 	case errors.Is(err, bridge.ErrNotFound):
 		return "the mail app could not find this message; it may have been moved or deleted"
 	case errors.Is(err, bridge.ErrUnsupported):
-		return "this mail app can't move mail on this computer"
+		// The mail app's own words say what it cannot do: nothing at all on this computer, a move its
+		// rules refuse, or a move that ended as a copy.
+		return "the mail app can't make this move: " + cut(err.Error())
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return "stopped before the mail app answered"
 	}
-	text := err.Error()
+	return "the mail app could not move it: " + cut(err.Error())
+}
+
+// cut keeps a mail client's words short enough for one line of the filing log.
+func cut(text string) string {
 	if len(text) > 200 {
 		text = text[:200]
 	}
-	return "the mail app could not move it: " + text
+	return text
 }

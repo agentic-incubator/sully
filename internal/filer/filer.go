@@ -43,6 +43,8 @@ var _ Store = store.Writer(nil)
 
 // Filer files mail. Fill in Client, Store and Config; the rest has sensible defaults. Use one Filer
 // for the life of the watcher: it remembers moves that just failed so it does not ask again at once.
+// Moves the mail app cannot make at all are remembered in the filing log instead, so a new Filer
+// knows them too and never asks for them again.
 type Filer struct {
 	Client bridge.Organizer // the mail client: ensure a folder, move messages. Nothing else.
 	Store  Store
@@ -57,8 +59,10 @@ type Filer struct {
 	// Progress, when set, is called after every batch of moves.
 	Progress func(Event)
 
-	mu      sync.Mutex
-	retries map[int64]retry // by message id: moves that failed and when to ask again
+	mu       sync.Mutex
+	retries  map[int64]retry // by message id: moves that failed and when to ask again
+	given    map[int64]bool  // by message id: moves the mail app cannot make; given up for good
+	recalled bool            // given was read back from the filing log
 }
 
 // Options narrows a Plan or a Run.
