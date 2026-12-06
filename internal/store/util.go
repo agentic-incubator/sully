@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 // noIDPrefix starts message_id_hdr for mail that has no Message-ID header: "noid:<client_ref>".
-const noIDPrefix = "noid:"
+const noIDPrefix = schema.NoIDPrefix
 
 // SetClock replaces the clock the store uses where a method takes no time of its own (the "move in
 // flight" window of Candidates, the default created_at of a brief). Tests use it; nil restores time.Now.
@@ -54,12 +56,7 @@ func cleanID(s string) string {
 }
 
 // headerOf returns the real Message-ID for a stored message_id_hdr: "" when the mail had none.
-func headerOf(stored string) string {
-	if strings.HasPrefix(stored, noIDPrefix) {
-		return ""
-	}
-	return stored
-}
+func headerOf(stored string) string { return schema.HeaderOfKey(stored) }
 
 func cleanEmail(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 

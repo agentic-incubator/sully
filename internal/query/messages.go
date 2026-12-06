@@ -5,10 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/embed"
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 // Message returns one message's summary.
@@ -22,9 +22,6 @@ func (e *Engine) Message(ctx context.Context, id int64) (MessageSummary, error) 
 	}
 	return out[0], nil
 }
-
-// noIDPrefix marks, in the index, mail that has no Message-ID header (see package store).
-const noIDPrefix = "noid:"
 
 // Ref returns what a bridge needs to find the message in the mail client: to read its body
 // (bridge.Source.Body) or to open it. The query package itself never asks for a body.
@@ -40,9 +37,7 @@ func (e *Engine) Ref(ctx context.Context, id int64) (bridge.MessageRef, error) {
 	if err != nil {
 		return bridge.MessageRef{}, err
 	}
-	if strings.HasPrefix(ref.MessageID, noIDPrefix) {
-		ref.MessageID = ""
-	}
+	ref.MessageID = schema.HeaderOfKey(ref.MessageID)
 	return ref, nil
 }
 
@@ -80,10 +75,7 @@ func (e *Engine) Similar(ctx context.Context, id int64, limit int) ([]MessageSum
 	if err != nil {
 		return nil, err
 	}
-	q := make([]int8, len(blob))
-	for i, b := range blob {
-		q[i] = int8(b) //nolint:gosec // a stored byte is an int8 by definition
-	}
+	q := schema.BlobVector(blob)
 	limit = e.limit(limit)
 	// A few spare hits, in case some belong to an account that is turned off.
 	hits, err := embed.Search(ctx, e.ro, model, q, norm, limit+10, func(other int64) bool { return other != id })

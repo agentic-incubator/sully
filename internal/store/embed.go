@@ -7,25 +7,14 @@ import (
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 // VectorBlob turns an int8 vector into the bytes stored in embedding.vector: one byte per dimension.
-func VectorBlob(v []int8) []byte {
-	b := make([]byte, len(v))
-	for i, x := range v {
-		b[i] = byte(x) //nolint:gosec // G115: no overflow, the same eight bits stored as a byte (-1 is 0xff)
-	}
-	return b
-}
+func VectorBlob(v []int8) []byte { return schema.VectorBlob(v) }
 
 // BlobVector is the reverse of VectorBlob.
-func BlobVector(b []byte) []int8 {
-	v := make([]int8, len(b))
-	for i, x := range b {
-		v[i] = int8(x) //nolint:gosec // G115: no overflow, the same eight bits read as a signed number (0xff is -1)
-	}
-	return v
-}
+func BlobVector(b []byte) []int8 { return schema.BlobVector(b) }
 
 // EmbedQueue lists messages of accounts that are turned on which have no embedding made by model (none
 // at all, or one from another model). Newest first, so fresh mail becomes searchable first. limit 0

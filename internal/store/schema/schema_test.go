@@ -1,0 +1,95 @@
+package schema
+
+import (
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// Everything below is made up.
+
+func TestStripReplyPrefixes(t *testing.T) {
+	for in, want := range map[string]string{
+		"Re: Kitchen remodel quote":      "Kitchen remodel quote",
+		"RE: Fwd:  re: Paint colours":    "Paint colours",
+		"FW: Offsite planning":           "Offsite planning",
+		"AW: SV: Angebot Nr. 12":         "Angebot Nr. 12",
+		"Regarding the lease":            "Regarding the lease",
+		"Awesome news":                   "Awesome news",
+		"Re:":                            "",
+		"":                               "",
+		"  Lunch on  Friday?  ":          "Lunch on  Friday?",
+		"Fwd:Re:Statement of work (Re:)": "Statement of work (Re:)",
+		"Ré: not a prefix":               "Ré: not a prefix",
+	} {
+		if got := StripReplyPrefixes(in); got != want {
+			t.Errorf("StripReplyPrefixes(%q) = %q, want %q", in, got, want)
+		}
+		// Threading compares the same text, lowercased and with single spaces.
+		if got, want := NormalizeSubject(in), strings.ToLower(strings.Join(strings.Fields(want), " ")); got != want {
+			t.Errorf("NormalizeSubject(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestHeaderOfKey(t *testing.T) {
+	for key, want := range map[string]string{
+		"a1@example.org":      "a1@example.org",
+		NoIDPrefix + "17":     "",
+		NoIDPrefix:            "",
+		"":                    "",
+		"noid@example.org":    "noid@example.org",
+		"x" + NoIDPrefix + "": "x" + NoIDPrefix,
+	} {
+		if got := HeaderOfKey(key); got != want {
+			t.Errorf("HeaderOfKey(%q) = %q, want %q", key, got, want)
+		}
+	}
+}
+
+func TestVectorBlobRoundTrip(t *testing.T) {
+	v := []int8{0, 1, -1, 127, -128, 64, -64}
+	blob := VectorBlob(v)
+	if len(blob) != len(v) || blob[2] != 0xff || blob[4] != 0x80 {
+		t.Errorf("VectorBlob(%v) = %v", v, blob)
+	}
+	if got := BlobVector(blob); !slices.Equal(got, v) {
+		t.Errorf("BlobVector(VectorBlob(%v)) = %v", v, got)
+	}
+	if len(VectorBlob(nil)) != 0 || len(BlobVector(nil)) != 0 {
+		t.Error("an empty vector must stay empty")
+	}
+}
+
+// The package is safe for a reader of the index to import only as long as it can reach nothing: no
+// database, no file, no network, and nothing else of sully's.
+func TestPackageReachesNothing(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := 0
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checked++
+		for _, imp := range file.Imports {
+			path, _ := strconv.Unquote(imp.Path.Value)
+			if path != "strings" {
+				t.Errorf("%s imports %q: this package may import nothing but strings", name, path)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Error("no source file was checked; is the test running in the package's folder?")
+	}
+}

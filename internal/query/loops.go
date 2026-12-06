@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 // Open loops: conversations where somebody is waiting. The idea of working these out from who wrote
@@ -265,24 +267,9 @@ func (e *Engine) finishLoops(ctx context.Context, loops []Loop, limit int) ([]Lo
 	return out, nil
 }
 
-// stripReply removes leading "Re:", "Fwd:" and "Fw:" from a subject, however many there are.
-func stripReply(subject string) string {
-	s := strings.TrimSpace(subject)
-	for {
-		lower := strings.ToLower(s)
-		cut := 0
-		for _, prefix := range []string{"re:", "fwd:", "fw:"} {
-			if strings.HasPrefix(lower, prefix) {
-				cut = len(prefix)
-				break
-			}
-		}
-		if cut == 0 {
-			return s
-		}
-		s = strings.TrimSpace(s[cut:])
-	}
-}
+// stripReply removes the reply and forward prefixes from the start of a subject, however many there
+// are. The list of prefixes is the one threading goes by.
+func stripReply(subject string) string { return schema.StripReplyPrefixes(subject) }
 
 // vipMatcher turns a VIP list into a test on a sender's address. Each entry is an address, a pattern
 // with "*", or a domain (which also covers its subdomains).

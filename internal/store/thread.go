@@ -4,7 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
+
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 // threadWindow is how far apart two messages with the same subject may be and still be one conversation.
@@ -13,25 +14,9 @@ const threadWindow = 30 * 24 * 60 * 60 // seconds
 // maxThreadRefs caps how many References ids are looked up when placing a message in a thread.
 const maxThreadRefs = 50
 
-var replyPrefixes = []string{"re:", "fwd:", "fw:", "aw:", "sv:"}
-
 // NormalizeSubject strips reply and forward prefixes (Re:, Fwd:, Fw:, AW:, SV:), lowercases the rest and
 // collapses runs of spaces, so "RE: Fwd:  Kitchen remodel" and "kitchen remodel" compare equal.
-func NormalizeSubject(s string) string {
-	s = strings.ToLower(strings.Join(strings.Fields(s), " "))
-	for {
-		stripped := false
-		for _, p := range replyPrefixes {
-			if strings.HasPrefix(s, p) {
-				s = strings.TrimSpace(s[len(p):])
-				stripped = true
-			}
-		}
-		if !stripped {
-			return s
-		}
-	}
-}
+func NormalizeSubject(s string) string { return schema.NormalizeSubject(s) }
 
 // threadInput is what assignThread needs to know about a message that is new to the index.
 type threadInput struct {
