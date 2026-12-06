@@ -275,7 +275,7 @@ func TestForgetNeedsExactlyOneChoice(t *testing.T) {
 // emptied. Forget must say so instead of reporting a clean result.
 func TestForgetSaysWhenTheLogCouldNotBeCleared(t *testing.T) {
 	if testing.Short() {
-		t.Skip("waits out the index's five-second busy timeout")
+		t.Skip("waits out the checkpoint's five-second wait")
 	}
 	f := newFixture(t)
 	fillForForget(t, f)
@@ -297,5 +297,13 @@ func TestForgetSaysWhenTheLogCouldNotBeCleared(t *testing.T) {
 	// Once the reader is done, forgetting again (nothing left to delete) empties the log.
 	if n, err := f.Forget(ctx, ForgetFilter{Sender: "*@northwind.example"}); n != 0 || err != nil {
 		t.Errorf("second Forget = %d, %v; want 0, nil", n, err)
+	}
+	// The checkpoint waited the shorter time; the writer has its own wait back.
+	var wait int
+	if err := f.rw.QueryRowContext(ctx, `PRAGMA busy_timeout`).Scan(&wait); err != nil {
+		t.Fatal(err)
+	}
+	if wait != writerWaitMS {
+		t.Errorf("after Forget the writer waits %d ms for a lock, want %d", wait, writerWaitMS)
 	}
 }

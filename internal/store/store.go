@@ -120,17 +120,32 @@ func (d *DB) Close() error {
 	return first
 }
 
+// How long, in milliseconds, a statement waits for a lock another sully holds before it fails with
+// "database is locked". See dsn for the writer's, and Forget for the checkpoint's.
+const (
+	writerWaitMS     = 30000
+	readerWaitMS     = 5000
+	checkpointWaitMS = 5000
+)
+
 func dsn(path string, readOnly bool) string {
 	q := url.Values{}
-	q.Add("_pragma", "busy_timeout(5000)")
 	q.Add("_pragma", "foreign_keys(1)")
 	if readOnly {
+		q.Add("_pragma", fmt.Sprintf("busy_timeout(%d)", readerWaitMS))
 		q.Set("mode", "ro")
 		q.Add("_pragma", "query_only(1)")
 	} else {
-		// Write transactions take the write lock when they begin (BEGIN IMMEDIATE). `sully watch` and a
-		// command such as `sully sync` then take turns, waiting up to busy_timeout; with the default,
-		// a transaction that reads first and writes later fails at once with "database is locked".
+		// Write transactions take the write lock when they begin (BEGIN IMMEDIATE); with the default, a
+		// transaction that reads first and writes later fails at once with "database is locked".
+		//
+		// `sully watch` and a command such as `sully sync` then wait for each other, but SQLite's wait is
+		// not fair. The waiting writer looks again only every 100 ms, and a writer that runs one
+		// transaction after another frees the lock for microseconds in between, so the waiting one
+		// usually gets in only when the other has finished. 30 seconds gives such a run time to finish;
+		// one that writes without a break for longer still makes the other fail with "database is
+		// locked". Readers do not wait for writers, so the read-only handle keeps 5 seconds.
+		q.Add("_pragma", fmt.Sprintf("busy_timeout(%d)", writerWaitMS))
 		q.Set("_txlock", "immediate")
 		q.Add("_pragma", "journal_mode(WAL)")
 		q.Add("_pragma", "synchronous(NORMAL)")

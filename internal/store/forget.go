@@ -55,8 +55,25 @@ func (d *DB) Forget(ctx context.Context, f ForgetFilter) (int64, error) {
 	if err != nil {
 		return n, err
 	}
+	//
+	// The checkpoint waits for readers to finish while it holds the write lock, so every other writer
+	// waits behind it. It waits checkpointWaitMS, not the writer's longer wait, and then reports
+	// ErrLogNotCleared; the writer's own wait is put back afterwards.
+	conn, err := rw.Conn(ctx)
+	if err != nil {
+		return n, fmt.Errorf("%w: %w", ErrLogNotCleared, err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := conn.ExecContext(ctx, fmt.Sprintf("PRAGMA busy_timeout = %d", checkpointWaitMS)); err != nil {
+		return n, fmt.Errorf("%w: %w", ErrLogNotCleared, err)
+	}
+	// Should this fail, the connection keeps the shorter wait until it is closed: writes from this sully
+	// then give up sooner, nothing worse.
+	defer func() {
+		_, _ = conn.ExecContext(context.WithoutCancel(ctx), fmt.Sprintf("PRAGMA busy_timeout = %d", writerWaitMS))
+	}()
 	var busy, logFrames, checkpointed int
-	if err := rw.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &checkpointed); err != nil {
+	if err := conn.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &checkpointed); err != nil {
 		return n, fmt.Errorf("%w: %w", ErrLogNotCleared, err)
 	}
 	if busy != 0 {

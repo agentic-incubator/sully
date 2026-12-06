@@ -11,8 +11,9 @@ import (
 )
 
 // `sully watch` and a command such as `sully sync` each open the index for writing. Two writers on one
-// file must take turns, not fail with "database is locked".
-func TestTwoWritersTakeTurns(t *testing.T) {
+// file must wait for each other, not fail with "database is locked". They do not strictly take turns:
+// the one that waits usually gets in only when the other has finished (see dsn).
+func TestTwoWritersWaitForEachOther(t *testing.T) {
 	f := newFixture(t)
 	second, err := Open(f.Path())
 	if err != nil {
