@@ -46,8 +46,16 @@ func TestForget(t *testing.T) {
 	// Asked, and the answer is no.
 	answer(t, true)
 	no := w.sullyWith(context.Background(), "n\n", "forget", "--all")
-	if no.code != exitOK || !strings.Contains(no.stderr, "Forget everything sully knows about your mail? Your mail itself is not touched. But sully also forgets what it filed") || !strings.Contains(no.stderr, "Mail you moved back to the Inbox stays there. [y/N]") || !strings.Contains(no.stderr, "Nothing was forgotten") || w.messagesInIndex() != 3 {
+	if no.code != exitOK || !strings.Contains(no.stderr, "Forget everything sully knows about your mail? Your mail itself is not touched. But sully also forgets what it filed") || !strings.Contains(no.stderr, "can no longer move that mail back. And mail you moved back to the Inbox may be filed again. [y/N]") || !strings.Contains(no.stderr, "Nothing was forgotten") || w.messagesInIndex() != 3 {
 		t.Errorf("forget answered with no: exit %d, stderr %q, %d messages left", no.code, no.stderr, w.messagesInIndex())
+	}
+	// Forgetting some mail keeps what was moved back held back, so that question does not warn of it.
+	for _, some := range [][]string{{"forget", "--sender", "*@northwind.example"}, {"forget", "--folder", "2026/12"}} {
+		no := w.sullyWith(context.Background(), "n\n", some...)
+		if no.code != exitOK || !strings.Contains(no.stderr, "can no longer move that mail back. [y/N]") || strings.Contains(no.stderr, "filed again") ||
+			!strings.Contains(no.stderr, "Nothing was forgotten") || w.messagesInIndex() != 3 {
+			t.Errorf("sully %v answered with no: exit %d, stderr %q, %d messages left", some, no.code, no.stderr, w.messagesInIndex())
+		}
 	}
 	answer(t, false)
 
