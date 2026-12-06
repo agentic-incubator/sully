@@ -20,6 +20,9 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/agentic-incubator/sully/internal/config"
+	"github.com/agentic-incubator/sully/internal/engine"
 )
 
 // Errors callers can test for with errors.Is.
@@ -106,20 +109,10 @@ func (c *Client) endpoint() (string, error) {
 
 // IsLoopback reports whether a web address points at this computer: the name localhost, or an address
 // in 127.0.0.0/8 or ::1. Anything else, including a name that merely starts with "localhost", is not.
+// The rule itself is config.IsLocalURL, the one the settings check and the chat engine use: there is
+// one answer to "is this address on this computer".
 func IsLoopback(rawURL string) bool {
-	u, err := url.Parse(strings.TrimSpace(rawURL))
-	if err != nil {
-		return false
-	}
-	return loopbackHost(u.Hostname())
-}
-
-func loopbackHost(host string) bool {
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
+	return config.IsLocalURL(strings.TrimSpace(rawURL))
 }
 
 // loopbackTransport refuses, at the moment of connecting, any address that is not this computer. It
@@ -130,11 +123,7 @@ var loopbackTransport = func() *http.Transport {
 	t.DialContext = (&net.Dialer{
 		Timeout: 10 * time.Second,
 		Control: func(_, address string, _ syscall.RawConn) error {
-			host, _, err := net.SplitHostPort(address)
-			if err != nil {
-				return err
-			}
-			if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
+			if !engine.IsLoopbackAddress(address) {
 				return fmt.Errorf("%w: refused to connect to %s", ErrNotLocal, address)
 			}
 			return nil
@@ -159,7 +148,7 @@ func (c *Client) httpClient() *http.Client {
 	}
 	// A server on this computer must not be able to forward the text to another one.
 	hc.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
-		if !loopbackHost(req.URL.Hostname()) {
+		if !config.IsLocalURL(req.URL.String()) {
 			return fmt.Errorf("%w: the server tried to pass the request on to %s", ErrNotLocal, req.URL.Host)
 		}
 		return nil

@@ -259,6 +259,28 @@ func TestLoopbackClientOnlyDialsThisComputer(t *testing.T) {
 	}
 }
 
+func TestIsLoopbackAddress(t *testing.T) {
+	for addr, want := range map[string]bool{
+		"127.0.0.1:11434":         true,
+		"127.8.9.10:80":           true,
+		"[::1]:11434":             true,
+		"203.0.113.7:443":         false,
+		"192.168.1.20:1234":       false,
+		"10.0.0.5:11434":          false,
+		"0.0.0.0:11434":           false,
+		"[2001:db8::1]:443":       false,
+		"localhost:11434":         false, // a name, not yet looked up: the dialer never passes one
+		"127.0.0.1":               false, // no port
+		"127.0.0.1.example.org:1": false,
+		"not-an-address":          false,
+		"":                        false,
+	} {
+		if got := IsLoopbackAddress(addr); got != want {
+			t.Errorf("IsLoopbackAddress(%q) = %v, want %v", addr, got, want)
+		}
+	}
+}
+
 func TestPlainHTTPAcrossTheInternetIsRefused(t *testing.T) {
 	a := API{BaseURL: "http://models.example.com/v1", Model: "m", HTTP: noNetwork(t)}
 	if _, err := a.Complete(context.Background(), "s", "i", "x"); err == nil || !strings.Contains(err.Error(), "unencrypted") {

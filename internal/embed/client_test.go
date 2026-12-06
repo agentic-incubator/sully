@@ -15,6 +15,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/agentic-incubator/sully/internal/config"
 )
 
 // fakeServer is a made-up embeddings server. It answers the OpenAI way and remembers, in memory only,
@@ -316,6 +318,14 @@ func TestIsLoopback(t *testing.T) {
 		if got := IsLoopback(tt.url); got != tt.want {
 			t.Errorf("IsLoopback(%q) = %v, want %v", tt.url, got, tt.want)
 		}
+		// The settings check and the chat engine ask config; all three must give one answer.
+		if got := config.IsLocalURL(tt.url); got != tt.want {
+			t.Errorf("config.IsLocalURL(%q) = %v, want %v", tt.url, got, tt.want)
+		}
+	}
+	// An address typed with spaces around it is still the same address.
+	if !IsLoopback("  http://localhost:11434/v1\n") {
+		t.Error("spaces around a local address must not make it look remote")
 	}
 }
 
