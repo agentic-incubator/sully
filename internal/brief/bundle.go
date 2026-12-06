@@ -1,0 +1,109 @@
+package brief
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/agentic-incubator/sully/internal/guard"
+	"github.com/agentic-incubator/sully/internal/query"
+	"github.com/agentic-incubator/sully/internal/recipe"
+	"github.com/agentic-incubator/sully/internal/store"
+)
+
+// Bundle is everything one brief is written from: the window's counts, the lists each section of the
+// recipe needs, and, in memory only, the text of the messages worth reading.
+//
+// A Bundle is never written anywhere. The message text sits in fields nothing outside this package can
+// reach, a Bundle refuses to be turned into JSON, and printing or logging one shows counts only. The
+// one place the text goes is the model's input, built by Writer.
+type Bundle struct {
+	Start, End time.Time
+	Recipe     recipe.Recipe
+	// Data is the window's metadata, with Kept filled in when the caller knows it.
+	Data query.WindowData
+	// Purchases are the amounts sully has already worked out for the window's receipts, when the caller
+	// has them. They are derived rows, not message text.
+	Purchases []store.Purchase
+	// Flagged lists the messages that looked like instructions to an AI.
+	Flagged []guard.Flag
+
+	blocks   []block    // the model's input, a block for each section that needs one
+	messages []*message // every message the brief can link to; message n is messages[n-1]
+	unsubs   []string   // unsubscribe links; link n is unsubs[n-1]
+	links    []string   // every address found in the window's mail
+	read     int        // how many messages had their text read
+}
+
+// message is one message of the input.
+type message struct {
+	n        int // its number in the input: "#m12"
+	sum      query.MessageSummary
+	subject  string // one clean line; "" when it was withheld
+	withheld bool   // the subject looked like instructions to an AI
+	flagged  bool   // the subject or the text looked like instructions to an AI
+	link     string // opens the message: in the mail program when it can, else in the browser
+
+	// The text is here and nowhere else.
+	body string
+	cut  bool // the text was cut at the limit
+}
+
+// block is one part of the input: the mail a section is written from.
+type block struct {
+	section string // the recipe section it serves; "" for the mail no section claimed
+	title   string
+	note    string  // one line under the title: a count, a hint
+	entries []entry // in the order the section should weigh them
+	// whole marks a block that is written from as one thing (a count, a list of headlines): it is never
+	// divided between two calls to the model.
+	whole bool
+}
+
+// entry is one line of a block: a message, with what the section knows about it, or a plain fact.
+type entry struct {
+	msg  *message // nil for a plain fact
+	note string   // "VIP; still waiting since Mon 30 Nov", or the fact itself
+}
+
+// Facts is what the guard checks the written brief against: every address that really was in the mail
+// or that sully built, and the messages that looked like instructions.
+func (b Bundle) Facts() guard.Facts {
+	return guard.Facts{Links: append([]string(nil), b.links...), Flagged: append([]guard.Flag(nil), b.Flagged...)}
+}
+
+// Messages is how many messages the input holds, and how many of them had their text read.
+func (b Bundle) Messages() (listed, read int) { return len(b.messages), b.read }
+
+// Empty reports whether nothing arrived and nothing was sent in the window.
+func (b Bundle) Empty() bool { return b.Data.Total == 0 }
+
+// errNeverWritten is why a Bundle cannot be turned into JSON.
+var errNeverWritten = errors.New("a brief's bundle holds message text and is never written out")
+
+// MarshalJSON refuses: a Bundle holds message text and must not end up in a file, a log or a request.
+func (b Bundle) MarshalJSON() ([]byte, error) { return nil, errNeverWritten }
+
+// MarshalText refuses, for the same reason.
+func (b Bundle) MarshalText() ([]byte, error) { return nil, errNeverWritten }
+
+// String shows counts only, so that a Bundle printed or logged by mistake gives nothing away.
+func (b Bundle) String() string {
+	return fmt.Sprintf("brief.Bundle{%d messages, %d read, %d blocks; text withheld}", len(b.messages), b.read, len(b.blocks))
+}
+
+// GoString is String: %#v must not show the text either.
+func (b Bundle) GoString() string { return b.String() }
+
+// LogValue is what a structured log records for a Bundle.
+func (b Bundle) LogValue() slog.Value { return slog.StringValue(b.String()) }
+
+func (m *message) String() string {
+	if m == nil {
+		return "message(nil)"
+	}
+	return fmt.Sprintf("message #m%d (text withheld)", m.n)
+}
+
+func (m *message) GoString() string { return m.String() }
