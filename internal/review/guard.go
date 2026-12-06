@@ -19,16 +19,46 @@ import (
 // amountRemoved takes the place of an amount the review did not compute.
 const amountRemoved = "[amount removed]"
 
+// How the check reads a number, and the words it knows money by. English only, like the rest.
+const (
+	checkNumber   = `\d+(?:[.,'’ ]\d{3})*(?:[.,]\d+)?`
+	checkSymbol   = `(?:US|CA|C|AU|A|NZ|HK|NT|S|MX|R)?\$|CN¥|[€£¥₹₩₪₺₫₱]`
+	currencyWords = `dollars?|bucks?|euros?|pounds?|quid|yen|yuan|cents?|pence|francs?|rupees?|pesos?|kron(?:a|or|er)|dinars?|dirhams?|shekels?|zloty|rand|grand`
+	multipliers   = `[km]|bn|thousand|million|billion|grand`
+	numberWords   = `one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|` +
+		`twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion|dozen`
+)
+
 var (
 	// bareMoneyRE finds a number written like a price with no currency beside it: "1,899.99", "12,50".
 	bareMoneyRE = regexp.MustCompile(`\d+(?:[.,]\d{3})*[.,]\d{2}`)
+	// wordMoneyRE finds money written the way people say it. Its first group is the number and its second
+	// a word that multiplies it, when the amount is written "9,999 dollars", "9,999$", "9 999 $" or
+	// "2k dollars". The other forms have no groups: "$2k", "nine thousand dollars" and "1.5 million USD".
+	wordMoneyRE = func() *regexp.Regexp {
+		codes := make([]string, 0, len(currencies))
+		for code := range currencies {
+			codes = append(codes, code)
+		}
+		sort.Strings(codes)
+		return regexp.MustCompile(
+			`(` + checkNumber + `)\s?((?i:` + multipliers + `))?\s?(?:(?:US|U\.S\.)\s?)?(?:\$|(?i:` + currencyWords + `)\b)` +
+				`|(?:` + checkSymbol + `)\s?` + checkNumber + `\s?(?i:` + multipliers + `)\b` +
+				`|(?i:\b(?:` + numberWords + `)(?:[\s-]+(?:and[\s-]+)?(?:` + numberWords + `))*\s+(?:(?:US|U\.S\.)\s)?(?:` + currencyWords + `)\b)` +
+				`|` + checkNumber + `\s?(?i:` + multipliers + `)\s?(?:` + strings.Join(codes, "|") + `)\b`)
+	}()
 	// linkTargetRE finds where a Markdown link points. An address is not prose and is left alone.
 	linkTargetRE = regexp.MustCompile(`\]\([^)\n]*\)`)
 )
 
-// checkAmounts checks every money amount in md against the amounts Go computed. An amount stays only where
-// it is written exactly as one of allowed ("$1,899.99"), or is the bare number of one ("1,899.99").
-// Any other is replaced with "[amount removed]" and returned in removed, in the order found.
+// checkAmounts checks every money amount in md against the amounts Go computed. An amount stays only
+// where it is written exactly as one of allowed ("$1,899.99"), or is the bare number of one
+// ("1,899.99", "1,899.99 dollars"). Any other is replaced with "[amount removed]" and returned in
+// removed, in the order found.
+//
+// What counts as an amount: a number beside a currency symbol or code ("$9,999", "500 EUR", "99 kr"),
+// a number followed by a currency word ("9,999 dollars", "2k euros", "9 grand"), a number of money
+// spelled out ("nine thousand dollars"), and a bare number written like a price ("4,200.50").
 func checkAmounts(md string, allowed []string) (cleaned string, removed []string) {
 	type span struct{ from, to int }
 	var fine []span // where an allowed amount stands, or a link's address
@@ -67,6 +97,31 @@ func checkAmounts(md string, allowed []string) (cleaned string, removed []string
 			found = append(found, s)
 		}
 	}
+	// cuts reports whether s overlaps an amount found by its symbol or code without holding all of it:
+	// "24 $12.00" is the number 24 and then $12.00, not "24 $".
+	cuts := func(s span) bool {
+		for _, w := range withCurrency {
+			if s.from < w.to && w.from < s.to && (s.from > w.from || w.to > s.to) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, loc := range wordMoneyRE.FindAllStringSubmatchIndex(md, -1) {
+		s := span{loc[0], loc[1]}
+		if cuts(s) || inside(s) {
+			continue
+		}
+		if loc[2] >= 0 { // a number and a currency word
+			if prev, size := utf8.DecodeLastRuneInString(md[:s.from]); size > 0 && (unicode.IsLetter(prev) || unicode.IsDigit(prev) || prev == '.' || prev == ',') {
+				continue // the tail of a longer word or number
+			}
+			if loc[4] < 0 && bare[md[loc[2]:loc[3]]] {
+				continue // the bare number of a computed amount
+			}
+		}
+		found = append(found, s)
+	}
 	for _, loc := range bareMoneyRE.FindAllStringIndex(md, -1) {
 		s := span{loc[0], loc[1]}
 		overlaps := false
@@ -83,7 +138,13 @@ func checkAmounts(md string, allowed []string) (cleaned string, removed []string
 	if len(found) == 0 {
 		return md, nil
 	}
-	sort.Slice(found, func(i, j int) bool { return found[i].from < found[j].from })
+	// The earliest first, and of two that start together the longer: "$2k" is one amount, not "$2".
+	sort.Slice(found, func(i, j int) bool {
+		if found[i].from != found[j].from {
+			return found[i].from < found[j].from
+		}
+		return found[i].to > found[j].to
+	})
 	var b strings.Builder
 	at := 0
 	for _, s := range found {
