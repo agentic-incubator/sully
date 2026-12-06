@@ -459,7 +459,7 @@ func TestSetupFollowsTheDesign(t *testing.T) {
 	}
 	if err := order(body,
 		"## Step 1", "scripts/detect.sh",
-		"## Step 2", "brew install --cask agentic-incubator/tap/sully", "go build ./cmd/sully",
+		"## Step 2", "brew install --cask agentic-incubator/tap/sully", "releases/latest",
 		"## Step 3", "sully accounts --json",
 		"## Step 4", "Full Disk Access", "Automation",
 		"sully bridge install --client thunderbird --dry-run", "sully bridge install --client thunderbird\n",
@@ -470,6 +470,11 @@ func TestSetupFollowsTheDesign(t *testing.T) {
 		"## Step 8", "sully schedule install", "sully brief preview", "sully brief --now",
 	); err != nil {
 		t.Errorf("the steps are out of order: %v", err)
+	}
+	// Every release is ready to run, so setup installs a release and never builds sully: building would
+	// need Go, which the person should not have to install.
+	if strings.Contains(body, "go build") || strings.Contains(body, "go install") {
+		t.Error("setup tells the agent to build sully; it should install a release")
 	}
 	// An engine that is not on this computer is chosen only after the person was told where their mail
 	// goes and said yes, and the command then carries that yes.

@@ -76,10 +76,10 @@ Ask before each item. One question, one install, then run the check from step 1 
 | Situation | What to do |
 | --- | --- |
 | Homebrew is present | `brew install --cask agentic-incubator/tap/sully` |
-| Homebrew says it cannot find sully | sully is in private preview and is not in the tap yet. Build it instead (next row). |
-| Building it | Needs Go 1.26 or newer and a copy of the sully repository. In that folder run `go build ./cmd/sully`, then move the `sully` file it makes into a folder on the PATH, such as `~/.local/bin`. |
+| No Homebrew | Download the release file for this computer with `curl`, check it and unpack it, as the "Without Homebrew" steps in the README at https://github.com/agentic-incubator/sully say. The file is `darwin_arm64` for an Apple chip (`arch` prints `arm64`), `darwin_amd64` for an Intel Mac, `linux_amd64` or `linux_arm64` on Linux. Take the version from https://github.com/agentic-incubator/sully/releases/latest. Say the file's name and size and ask before downloading. Put `sully` in a folder on the PATH, such as `~/.local/bin`. |
 
-If sully is present but old, offer the same route again. Settings carry over.
+Never build sully from source for the person: every release is ready to run, and building needs Go.
+If sully is present but old, offer `brew upgrade sully`, or the same download again. Settings carry over.
 
 **A model on this computer.** Ask this first:
 
