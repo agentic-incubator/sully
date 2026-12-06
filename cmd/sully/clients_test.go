@@ -46,6 +46,11 @@ func (w *world) thunderbird() *thunderbirdtest.FakeAddon {
 	if _, err := thunderbird.InstallHost(fakeOsascript); err != nil { // any program file will do for the made-up helper file
 		w.t.Fatal(err)
 	}
+	// From here on every run of sully in this world is checked against this Thunderbird too: only the
+	// filing commands may ask it for a change, and only the reading commands for the text of a message
+	// (see sullyWith). And whatever the test does, sully asks it for nothing outside the eight requests.
+	w.tb = tb
+	w.t.Cleanup(func() { onlyKnownRequests(w.t, tb) })
 	return tb
 }
 

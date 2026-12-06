@@ -14,6 +14,8 @@ import (
 
 	scripts "github.com/agentic-incubator/sully/bridges/applemail"
 	"github.com/agentic-incubator/sully/internal/bridge/applemail/applemailtest"
+	"github.com/agentic-incubator/sully/internal/bridge/thunderbird/thunderbirdtest"
+	"github.com/agentic-incubator/sully/internal/bridge/thunderbird/wire"
 	"github.com/agentic-incubator/sully/tools/fakeosascript/fakemail"
 )
 
@@ -113,6 +115,8 @@ type world struct {
 	showsMail bool
 	// ran holds the command of every run of sully in this world, for the test of the whole day.
 	ran []string
+	// tb is the made-up Thunderbird, in the worlds that have one (see thunderbird in clients_test.go).
+	tb *thunderbirdtest.FakeAddon
 }
 
 func newWorld(t *testing.T) *world {
@@ -173,7 +177,7 @@ func (w *world) sully(args ...string) result {
 func (w *world) sullyWith(ctx context.Context, typed string, args ...string) result {
 	w.t.Helper()
 	before := w.mailFolder()
-	bodiesBefore := w.requests()[scripts.Body]
+	changesBefore, textsBefore := w.asked()
 	if len(args) > 0 {
 		w.ran = append(w.ran, args[0])
 	}
@@ -183,12 +187,33 @@ func (w *world) sullyWith(ctx context.Context, typed string, args ...string) res
 	if after := w.mailFolder(); after != before {
 		w.t.Errorf("sully %s changed the Mail folder itself.\nbefore:\n%s\nafter:\n%s", strings.Join(args, " "), before, after)
 	}
-	if asked := w.requests()[scripts.Body] - bodiesBefore; asked > 0 && (len(args) == 0 || !readsText[args[0]]) {
-		w.t.Errorf("sully %s asked the mail app for the text of %d message(s); only %v may read message text", strings.Join(args, " "), asked, readsText)
+	changes, texts := w.asked()
+	if n := changes - changesBefore; n > 0 && (len(args) == 0 || !filesMail[args[0]]) {
+		w.t.Errorf("sully %s asked a mail app for %d change(s) (a folder or a move); only %v may", strings.Join(args, " "), n, filesMail)
+	}
+	if n := texts - textsBefore; n > 0 && (len(args) == 0 || !readsText[args[0]]) {
+		w.t.Errorf("sully %s asked a mail app for the text of %d message(s); only %v may read message text", strings.Join(args, " "), n, readsText)
 	}
 	w.noMailText(strings.Join(args, " "), res.stdout+res.stderr)
 	return res
 }
+
+// asked counts what the made-up mail apps were asked for so far: changes (a folder to make sure of, a
+// move) and the text of a message. The made-up Thunderbird counts once a test has added it.
+func (w *world) asked() (changes, texts int) {
+	w.t.Helper()
+	apple := w.requests()
+	changes, texts = apple[scripts.EnsureMailbox]+apple[scripts.Move], apple[scripts.Body]
+	if w.tb != nil {
+		changes += w.tb.Count(wire.OpEnsureFolder) + w.tb.Count(wire.OpMove)
+		texts += w.tb.Count(wire.OpBody)
+	}
+	return changes, texts
+}
+
+// filesMail names the commands that file mail or move it back. No other command may ask a mail app to
+// change anything, whatever its options and whatever a model or a message says.
+var filesMail = map[string]bool{"file": true, "unfile": true, "watch": true}
 
 // readsText names the commands that may read the text of a message: the ones that prepare mail for
 // search by meaning, and the two that let a model read a message it found. Every other command works

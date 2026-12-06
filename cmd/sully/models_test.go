@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -73,6 +74,7 @@ type models struct {
 	names        []string                    // what GET /v1/models lists
 	embedded     []string                    // every text sent to /v1/embeddings
 	chats        []chatRequest               // every request to /v1/chat/completions
+	raw          [][]byte                    // the same requests, byte for byte as they arrived
 	script       func(chatRequest) reply     // the chat model; nil answers "I do not know."
 	noEmbedModel bool                        // /v1/embeddings answers that the model is not installed
 	embedQuotes  bool                        // /v1/embeddings fails, quoting the text it was sent in its error
@@ -156,6 +158,38 @@ func newModels(t *testing.T) *models {
 	return m
 }
 
+// quotingServer starts a model server that fails every request and says why by quoting what it was
+// sent, as some real servers do. It returns its address for the settings, and a way to read everything
+// it was sent. Nothing it answers may show up in what sully prints or writes.
+func quotingServer(t *testing.T) (url string, got func() string) {
+	t.Helper()
+	var mu sync.Mutex
+	var all strings.Builder
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		mu.Lock()
+		all.Write(raw)
+		mu.Unlock()
+		rw.WriteHeader(http.StatusInternalServerError)
+		fmt.Fprintf(rw, `{"error":{"message":%q}}`, "could not handle: "+string(raw))
+	}))
+	host := strings.TrimPrefix(srv.URL, "http://")
+	guard.mu.Lock()
+	guard.allowed[host] = true
+	guard.mu.Unlock()
+	t.Cleanup(func() {
+		srv.Close()
+		guard.mu.Lock()
+		delete(guard.allowed, host)
+		guard.mu.Unlock()
+	})
+	return srv.URL + "/v1", func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		return all.String()
+	}
+}
+
 // settings is the part of a settings file that points sully's engine and its search model at this
 // server.
 func (m *models) settings() string {
@@ -212,12 +246,14 @@ func (m *models) serve(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
 	case "/v1/chat/completions":
 		var req chatRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		raw, err := io.ReadAll(r.Body)
+		if err != nil || json.Unmarshal(raw, &req) != nil {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
 		m.mu.Lock()
 		m.chats = append(m.chats, req)
+		m.raw = append(m.raw, raw)
 		script := m.script
 		m.mu.Unlock()
 		answer := say("I do not know.")
@@ -246,6 +282,22 @@ func (m *models) sent() (embedded []string, chats []chatRequest) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return append([]string{}, m.embedded...), append([]chatRequest{}, m.chats...)
+}
+
+// rawChats returns every chat request as it arrived: the keys of its JSON object, nothing read into it.
+func (m *models) rawChats() []map[string]json.RawMessage {
+	m.t.Helper()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []map[string]json.RawMessage
+	for _, raw := range m.raw {
+		var keys map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &keys); err != nil {
+			m.t.Fatalf("a chat request is not a JSON object: %v\n%s", err, raw)
+		}
+		out = append(out, keys)
+	}
+	return out
 }
 
 // everything returns all the text this server was ever sent, in one piece.

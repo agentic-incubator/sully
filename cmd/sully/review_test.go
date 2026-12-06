@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -232,23 +230,8 @@ func TestExtractWithAnEngineElsewhere(t *testing.T) {
 func TestExtractWhenTheEngineFails(t *testing.T) {
 	w, m, out := reviewing(t)
 	w.ok("sync")
-	quoting := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		raw := make([]byte, 1<<16)
-		n, _ := r.Body.Read(raw)
-		rw.WriteHeader(http.StatusInternalServerError)
-		fmt.Fprintf(rw, `{"error":{"message":%q}}`, "could not handle: "+string(raw[:n]))
-	}))
-	defer quoting.Close()
-	host := strings.TrimPrefix(quoting.URL, "http://")
-	guard.mu.Lock()
-	guard.allowed[host] = true
-	guard.mu.Unlock()
-	t.Cleanup(func() {
-		guard.mu.Lock()
-		delete(guard.allowed, host)
-		guard.mu.Unlock()
-	})
-	w.settings(briefSettings(out, "") + "\n[engine]\npreset = \"ollama\"\nbase_url = \"" + quoting.URL + "/v1\"\nmodel = \"tiny-model\"\n")
+	quoting, _ := quotingServer(t)
+	w.settings(briefSettings(out, "") + "\n[engine]\npreset = \"ollama\"\nbase_url = \"" + quoting + "\"\nmodel = \"tiny-model\"\n")
 
 	res := w.sully("extract", "--year", "2025", "--json")
 	v := w.parse("extract --json", res.stdout)

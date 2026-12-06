@@ -10,6 +10,8 @@ import (
 
 	scripts "github.com/agentic-incubator/sully/bridges/applemail"
 	"github.com/agentic-incubator/sully/internal/bridge/applemail/applemailtest"
+	"github.com/agentic-incubator/sully/internal/bridge/thunderbird/thunderbirdtest"
+	"github.com/agentic-incubator/sully/internal/bridge/thunderbird/wire"
 )
 
 // snakeCase is what every key of sully's JSON output looks like.
@@ -216,6 +218,9 @@ func TestCLIChangesOnlyEnsureAndMove(t *testing.T) {
 	object(exitOK, "accounts", "use", "--all", "--json")
 	step("bridge", "probe", "--out", w.config+".probe.txt")
 	step("bridge", "install")
+	step("bridge", "install", "--client", "thunderbird", "--dry-run")
+	step("bridge", "uninstall", "--dry-run")
+	step("bridge", "uninstall")
 	step("sync")
 	object(exitOK, "sync", "--json")
 	object(exitOK, "sync", "--full", "--json")
@@ -341,5 +346,182 @@ func TestCLIChangesOnlyEnsureAndMove(t *testing.T) {
 		if !known[box.Account+" "+box.Path] && !month.MatchString(box.Path) {
 			t.Errorf("sully created the folder %q", box.Path)
 		}
+	}
+}
+
+// tbOld is one made-up message that was in Thunderbird before sully. Like the made-up mail in Apple
+// Mail, its subject, sender and text hold words that sully must never print where they don't belong.
+func tbOld(i int) thunderbirdtest.Message {
+	m := tbMessage(fmt.Sprintf("old%d.note@fabrikam.example", i), lastNovember.Add(time.Duration(i)*time.Hour))
+	m.Subject = fmt.Sprint(subjectSentinel, " old ", i)
+	m.Author = "Sam " + senderSentinel + " <" + senderSentinel + "@fabrikam.example>"
+	return m
+}
+
+// The same long day through Thunderbird alone. Thunderbird is asked through sully's add-on, which
+// knows eight requests; two of them change something: "make sure this folder exists" and "move these
+// messages". Only the filing commands may make those two (the harness checks that after every run),
+// nothing else is ever asked, and at the end every message is still there and the only new folders are
+// month folders. Apple Mail is not asked for anything all day.
+func TestThunderbirdIsAskedOnlyToEnsureAndMove(t *testing.T) {
+	w := newWorld(t)
+	m := newModels(t)
+	tb := w.thunderbird() // with a home folder of this test's own, where `sully skills install` writes
+	w.settings("[accounts]\nclient = \"thunderbird\"\n\n[file]\ndelay = \"0\"\nbatch = 2\n\n[tools]\nsql = true\n" + m.settings())
+	guard.askedElsewhere()
+	// The program Thunderbird is to start must be a file that is there: here, a stand-in.
+	oldPath := executablePath
+	executablePath = func() (string, error) { return fakeOsascript, nil }
+	t.Cleanup(func() { executablePath = oldPath })
+	account := map[string]string{tbInvoice: tbGmail, tbMeeting: tbOutlook}
+	for i := range 3 {
+		old := tbOld(i)
+		tb.Put(tbOutlook, "Inbox", old)
+		account[old.ID] = tbOutlook
+	}
+	known := map[string]bool{}
+	for _, acct := range []string{tbGmail, tbOutlook} {
+		for _, p := range tb.FolderPaths(acct) {
+			known[acct+" "+p] = true
+		}
+	}
+
+	jsonRuns := 0
+	object := func(wantCode int, args ...string) map[string]any {
+		t.Helper()
+		v := w.object(wantCode, args...)
+		checkKeys(t, strings.Join(args, " "), v)
+		jsonRuns++
+		return v
+	}
+
+	w.ok("accounts")
+	object(exitOK, "accounts", "--json")
+	w.ok("accounts", "use", "dana@contoso.example")
+	object(exitOK, "accounts", "use", "--all", "--json")
+	w.ok("bridge", "install", "--client", "thunderbird", "--dry-run")
+	w.ok("bridge", "install", "--client", "thunderbird")
+	w.ok("sync")
+	object(exitOK, "sync", "--json")
+	object(exitOK, "sync", "--full", "--json")
+	jsonRuns += readingCommands(t, w, m)
+	if n := changes(tb); n != 0 {
+		t.Errorf("before any filing command ran, sully asked Thunderbird for %d changes", n)
+	}
+	object(exitOK, "file", "--dry-run", "--json")
+	object(exitOK, "file", "--dry-run", "--backfill", "--json")
+	w.ok("config", "rule", "add", "--from", "*@northwind.example", "--keep")
+	object(exitOK, "config", "rule", "list", "--json")
+	object(exitOK, "config", "show", "--json")
+	object(exitOK, "schedule", "show", "--json")
+
+	// New mail arrives and the watcher files it. Then the mail that was there before, on a yes.
+	w.now = start.Add(10 * time.Minute)
+	fresh := tbMessage("n1.note@contoso.example", start.Add(5*time.Minute))
+	tb.Deliver(tbOutlook, "Inbox", fresh)
+	account[fresh.ID] = tbOutlook
+	w.ok("watch", "--once")
+	if got := fmt.Sprint(tb.Where(tbOutlook, fresh.ID)); got != "[2026/12]" {
+		t.Errorf("the watcher left the new note in %s", got)
+	}
+	object(exitFailure, "file", "--backfill", "--json") // nobody to ask
+	// Gmail keeps its sent mail in Sent whatever is asked, so one message ends up in both folders: this
+	// one run says so and exits with 1, and sully never asks for that move again.
+	if first := object(exitFailure, "file", "--backfill", "--yes", "--json"); path(t, first, "ran") != true {
+		t.Errorf("the backfill through Thunderbird: %v", first)
+	}
+	object(exitOK, "file", "--backfill", "--yes", "--json")
+	w.ok("file")
+	w.now = start.Add(40 * time.Minute)                      // sully does not believe a listing from the minutes after its own move
+	object(exitFailure, "unfile", "--since", "1h", "--json") // nobody to ask
+	object(exitOK, "unfile", "--since", "1h", "--yes", "--json")
+	w.ok("watch", "--once")
+	object(exitOK, "file", "--refile", "--json")
+	w.now = start.Add(80 * time.Minute)
+	w.ok("unfile", "--folder", "2026/11", "--yes")
+	w.ok("unfile", "--all", "--yes")
+	w.now = start.Add(2 * time.Hour)
+	w.ok("file", "--backfill", "--refile", "--yes")
+	if tb.Count(wire.OpEnsureFolder) == 0 || tb.Count(wire.OpMove) == 0 {
+		t.Fatalf("the day asked Thunderbird for %d folders and %d moves, so this test proves nothing", tb.Count(wire.OpEnsureFolder), tb.Count(wire.OpMove))
+	}
+
+	// The reading commands again, now that mail was filed and moved back; and once more with an agent
+	// allowed to read message text.
+	changesBefore := changes(tb)
+	jsonRuns += readingCommands(t, w, m)
+	w.ok("config", "set", "engine.local_only", "false")
+	w.ok("config", "set", "engine.tools", "true")
+	jsonRuns += readingCommands(t, w, m)
+	w.ok("config", "set", "engine.tools", "false")
+	w.ok("config", "set", "engine.local_only", "true")
+	if n := changes(tb) - changesBefore; n != 0 {
+		t.Errorf("the commands that only read asked Thunderbird for %d changes", n)
+	}
+	if embedded, chats := m.sent(); len(embedded) == 0 || len(chats) == 0 || !strings.Contains(m.everything(), bodySentinel) {
+		t.Fatalf("the model was sent %d texts and %d questions, or never the text of a message, so this test proves nothing about them", len(embedded), len(chats))
+	}
+	for _, args := range [][]string{{"doctor", "--json"}, {"bridge", "status", "--json"}} {
+		res := w.sully(args...)
+		v := w.parse(strings.Join(args, " "), res.stdout)
+		checkKeys(t, strings.Join(args, " "), v)
+		jsonRuns++
+		if (res.code == exitFailure) != (path(t, v, "ok") == false) {
+			t.Errorf("sully %v: exit %d with ok=%v", args, res.code, path(t, v, "ok"))
+		}
+	}
+	object(exitFailure, "forget", "--folder", "2026/12", "--json") // nobody to ask
+	object(exitOK, "forget", "--all", "--yes", "--json")
+	w.ok("sync")
+	w.ok("watch", "--once")
+	w.ok("bridge", "uninstall")
+	w.ok("version")
+	if jsonRuns < 60 {
+		t.Errorf("only %d --json outputs were checked", jsonRuns)
+	}
+	ran := map[string]bool{}
+	for _, call := range w.ran {
+		ran[call] = true
+	}
+	for _, cmd := range registry() {
+		if !ran[cmd.name] {
+			t.Errorf("the command %q was not run in this test: add it to the day", cmd.name)
+		}
+	}
+	if elsewhere := guard.askedElsewhere(); len(elsewhere) != 0 {
+		t.Errorf("sully asked model servers that are not this test's: %v", elsewhere)
+	}
+
+	// What Thunderbird was asked for, all day long: the eight requests and no other.
+	asked := map[string]int{}
+	for _, op := range tb.Requests() {
+		asked[op]++
+		switch op {
+		case wire.OpPing, wire.OpAccounts, wire.OpFolders, wire.OpList, wire.OpGet, wire.OpBody: // these only ask
+		case wire.OpEnsureFolder, wire.OpMove: // the only two changes sully may ask for
+		default:
+			t.Errorf("sully asked Thunderbird for %q", op)
+		}
+	}
+	if asked[wire.OpBody] == 0 || asked[wire.OpList] == 0 {
+		t.Errorf("the day never listed mail or never read a message, so this test proves little: %v", asked)
+	}
+	// Nothing was deleted: every message is still in Thunderbird. The only new folders are month folders.
+	for id, acct := range account {
+		if len(tb.Where(acct, id)) == 0 {
+			t.Errorf("the message %s is gone from Thunderbird", id)
+		}
+	}
+	month := regexp.MustCompile(`^2026(/(10|11|12))?$`)
+	for _, acct := range []string{tbGmail, tbOutlook} {
+		for _, p := range tb.FolderPaths(acct) {
+			if !known[acct+" "+p] && !month.MatchString(p) {
+				t.Errorf("sully created the folder %q in Thunderbird", p)
+			}
+		}
+	}
+	w.noTextInTheIndex()
+	if n := len(w.mailApp().Calls); n != 0 {
+		t.Errorf("with Thunderbird chosen, sully ran %d Apple Mail scripts", n)
 	}
 }
