@@ -92,12 +92,42 @@
         el.style.cssText =
           `left:${x.toFixed(1)}%;bottom:${between(Math.min(lo, top), top).toFixed(1)}cqh;` +
           `--r:${between(-30, 30).toFixed(0)}deg;--s:${between(0.85, 1.2).toFixed(2)};` +
-          `--env:${PAPERS[Math.floor(rand() * PAPERS.length)]};--delay:${Math.round(rand() * 480)}ms`;
+          `--env:${PAPERS[Math.floor(rand() * PAPERS.length)]};--delay:${Math.round(rand() * 480)}ms;` +
+          // when it starts to fall, which way it sways, and how it bobs once it has landed
+          `--fall:${Math.round(between(0, 2200))}ms;--sw:${rand() < 0.5 ? -1 : 1};` +
+          `--ft:${between(2.4, 3.8).toFixed(2)}s;--fd:${(-between(0, 3)).toFixed(2)}s`;
         el.innerHTML = '<svg viewBox="0 0 80 56"><use href="#env"/></svg>';
         frag.append(el);
       }
     }
     pile.replaceChildren(frag);
+  }
+
+  /* ── mail that keeps arriving ────────────────────────────────── */
+  // Letters fall from the top in every scene. Group 1 falls in every scene, group 2 when it is busy,
+  // group 3 only in the flood; site.css says which is which, and where they land.
+  function buildRain() {
+    const rain = $('.rain');
+    if (!rain) return;
+    const rand = seeded(20261206);
+    const between = (lo, hi) => lo + rand() * (hi - lo);
+    const groups = small.matches ? [2, 4, 4] : [2, 5, 9];
+    const frag = document.createDocumentFragment();
+    groups.forEach((count, g) => {
+      for (let i = 0; i < count; i++) {
+        // Group 1 falls at the two ends of the counter, clear of every face.
+        const at = g === 0 ? [0.06, 0.95][i] : between(0.04, 0.97);
+        const el = document.createElement('span');
+        el.className = `rd g${g + 1}`;
+        el.style.cssText =
+          `--at:${at.toFixed(3)};--j:${between(-0.5, 0.5).toFixed(2)};--sw:${rand() < 0.5 ? -1 : 1};` +
+          `--rt:${between(2.6, 3.6).toFixed(2)}s;--rdl:${(-between(0, 3.6)).toFixed(2)}s;--rr:${between(-25, 25).toFixed(0)}deg;` +
+          `--env:${PAPERS[Math.floor(rand() * PAPERS.length)]}`;
+        el.innerHTML = '<svg viewBox="0 0 80 56"><use href="#env"/></svg>';
+        frag.append(el);
+      }
+    });
+    rain.replaceChildren(frag);
   }
 
   /* ── which card of the story are we on? ───────────────────────── */
@@ -223,7 +253,8 @@
 
   /* ── go ───────────────────────────────────────────────────────── */
   buildPile();
-  small.addEventListener('change', () => { buildPile(); requestUpdate(); });
+  buildRain();
+  small.addEventListener('change', () => { buildPile(); buildRain(); requestUpdate(); });
   applyMotion();
   update();
 })();

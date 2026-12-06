@@ -588,11 +588,50 @@ svg { display: block; }
 /* the pile of letters on the counter (built by site.js) */
 .pile { position: absolute; left: var(--counter-x); right: 0; bottom: 0; height: 100%; z-index: 7; pointer-events: none; }
 .pe {
-  position: absolute; width: calc(7.2cqh * var(--s, 1)); translate: -50% 0; rotate: var(--r, 0deg); opacity: 0; transform: translateY(-70cqh);
+  position: absolute; width: calc(7.2cqh * var(--s, 1)); translate: -50% 0; opacity: 0; transform: translateY(-70cqh);
   transition: transform .6s var(--pop) var(--delay, 0ms), opacity .25s ease var(--delay, 0ms);
 }
-.pe svg { display: block; width: 100%; height: auto; overflow: visible; }
-.ge2 .pe.w2, .ge3 .pe.w3, .ge4 .pe.w4 { opacity: 1; transform: none; }
+/* The tilt sits on the picture, so a move of the letter itself goes where it is aimed. */
+.pe svg {
+  display: block; width: 100%; height: auto; overflow: visible; rotate: var(--r, 0deg);
+  animation: float var(--ft, 3s) ease-in-out var(--fd, 0s) infinite alternate;
+}
+/* Each letter flutters down, one after another, then keeps bobbing where it lands. The fall fills
+   backwards only, so the rules that take letters away again still win once it has landed. */
+.ge2 .pe.w2, .ge3 .pe.w3, .ge4 .pe.w4 {
+  opacity: 1; transform: none; transition: none; animation: drop 1.5s cubic-bezier(.4, .1, .6, 1) var(--fall, 0ms) backwards;
+}
+@keyframes drop {
+  0% { transform: translate(calc(var(--sw, 1) * 3cqh), -75cqh) rotate(-30deg); opacity: 0; }
+  10% { opacity: 1; }
+  30% { transform: translate(calc(var(--sw, 1) * -3cqh), -48cqh) rotate(22deg); }
+  55% { transform: translate(calc(var(--sw, 1) * 2.4cqh), -22cqh) rotate(-16deg); }
+  80% { transform: translate(calc(var(--sw, 1) * -1cqh), -5cqh) rotate(8deg); }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes float { from { transform: translate(0, 0) rotate(-2.5deg); } to { transform: translate(.25cqh, -.5cqh) rotate(2.5deg); } }
+
+/* Mail that keeps arriving (built by site.js). Group 1 falls in every scene, group 2 when it is busy,
+   group 3 only in the flood. Once Sully is there it lands in the gap beside her, where she picks it up. */
+.rain { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
+.rd {
+  position: absolute; top: 0; left: calc(var(--counter-x) + (97cqw - var(--counter-x)) * var(--at, .5)); width: 5.4cqh;
+  translate: -50% 0; opacity: 0; transition: opacity .5s; --land: calc(100cqh - var(--counter-h) - 3cqh);
+}
+.rd svg { display: block; width: 100%; height: auto; overflow: visible; animation: rain var(--rt, 3s) linear var(--rdl, 0s) infinite; }
+.rd.g1, .ge2 .rd.g2, .ge3 .rd.g3 { opacity: 1; }
+.ge6 .rd.g3, .stage[data-step="10"] .rd.g2, .stage[data-step="11"] .rd.g2, .stage[data-step="12"] .rd.g2, .stage[data-step="13"] .rd.g2 { opacity: 0; }
+.stage.ge8 .rd { left: calc(var(--pick-x, 70cqw) + var(--j, 0) * var(--pick-w, 6cqw)); }
+@keyframes rain {
+  0% { transform: translate(calc(var(--sw, 1) * 2cqh), -10cqh) rotate(-24deg); opacity: 0; }
+  6% { opacity: 1; }
+  28% { transform: translate(calc(var(--sw, 1) * -2.4cqh), calc(var(--land) * .28)) rotate(18deg); }
+  52% { transform: translate(calc(var(--sw, 1) * 1.8cqh), calc(var(--land) * .55)) rotate(-14deg); }
+  74% { transform: translate(calc(var(--sw, 1) * -.8cqh), calc(var(--land) * .82)) rotate(8deg); }
+  86% { transform: translate(0, var(--land)) rotate(var(--rr, 0deg)); opacity: 1; }
+  100% { transform: translate(0, var(--land)) rotate(var(--rr, 0deg)); opacity: 0; }
+}
+.no-motion .rain { display: none; }
 .stage.ge8 .pe {
   opacity: 0; transform: translate(-12cqw, -45cqh) scale(.25);
   transition: transform .8s cubic-bezier(.5, 0, .7, .4) var(--delay, 0ms), opacity .3s ease calc(var(--delay, 0ms) + 450ms);
