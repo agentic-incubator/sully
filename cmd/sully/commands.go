@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"slices"
 	"strings"
 )
 
@@ -105,6 +106,23 @@ func noWords(words []string, err error) error {
 	}
 	if len(words) > 0 {
 		return usagef("%q is one word too many here", words[0])
+	}
+	return nil
+}
+
+// optionsFor turns away an option that belongs to another form of the same command: --json on `sully
+// bridge install`, say, where only `sully bridge status` answers in JSON. An option that is taken and
+// then ignored misleads: an agent that asked for JSON would get plain text back. form is the command
+// with its second word, and allowed names the options that form takes.
+func optionsFor(fs *flag.FlagSet, form string, allowed ...string) error {
+	extra := ""
+	fs.Visit(func(f *flag.Flag) {
+		if extra == "" && !slices.Contains(allowed, f.Name) {
+			extra = f.Name
+		}
+	})
+	if extra != "" {
+		return usagef("there is no option --%s for `sully %s`", extra, form)
 	}
 	return nil
 }

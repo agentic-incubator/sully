@@ -60,11 +60,11 @@ func runConfig(ctx context.Context, a *app, args []string) error {
 	if len(words) == 0 {
 		return usagef("say which: path, show, get, set, edit or rule")
 	}
-	need := func(n int, form string) error {
+	need := func(n int, form string, options ...string) error {
 		if len(words)-1 != n {
 			return usagef("write it as: sully config %s", form)
 		}
-		return nil
+		return optionsFor(fs, "config "+words[0], options...)
 	}
 	switch words[0] {
 	case "path":
@@ -78,12 +78,12 @@ func runConfig(ctx context.Context, a *app, args []string) error {
 		a.out("%s\n", path)
 		return nil
 	case "show":
-		if err := need(0, "show"); err != nil {
+		if err := need(0, "show", "json"); err != nil {
 			return err
 		}
 		return configShow(a, *asJSON)
 	case "get":
-		if err := need(1, "get <key>"); err != nil {
+		if err := need(1, "get <key>", "json"); err != nil {
 			return err
 		}
 		cfg, err := a.config()
@@ -365,6 +365,9 @@ func runConfigRule(a *app, args []string) error {
 		if len(words) != 1 {
 			return usagef("write it as: sully config rule list")
 		}
+		if err := optionsFor(fs, "config rule list", "json"); err != nil {
+			return err
+		}
 		if *asJSON {
 			return a.printJSON(rulesListView{Rules: rulesView(cfg)})
 		}
@@ -373,6 +376,9 @@ func runConfigRule(a *app, args []string) error {
 	case "add":
 		if len(words) != 1 {
 			return usagef("%q is one word too many: give the rule with options, for example --from boss@example.com --keep", words[1])
+		}
+		if *asJSON {
+			return usagef("there is no option --json for `sully config rule add`. `sully config rule list --json` shows the rules")
 		}
 		switch {
 		case *keep && *delay != "":
@@ -400,6 +406,9 @@ func runConfigRule(a *app, args []string) error {
 	case "remove":
 		if len(words) != 2 {
 			return usagef("write it as: sully config rule remove N, with the number `sully config rule list` shows")
+		}
+		if err := optionsFor(fs, "config rule remove"); err != nil {
+			return err
 		}
 		n, err := strconv.Atoi(words[1])
 		if err != nil {

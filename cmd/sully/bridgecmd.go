@@ -20,7 +20,7 @@ var bridgeCommand = command{
 		{"bridge status [--client C] [--json]", "check that sully can read and move mail in your mail app"},
 		{"bridge probe [--out FILE]", "write a layout report of Apple Mail's index (no mail)"},
 		{"bridge install [--client C] [--dry-run]", "set a mail app up for sully (Thunderbird needs an add-on)"},
-		{"bridge uninstall [--dry-run]", "take away what `bridge install` wrote for Thunderbird"},
+		{"bridge uninstall [--client C] [--dry-run]", "take away what `bridge install` wrote for Thunderbird"},
 	},
 	notes: "sully never signs in to your mail. It works through the mail app that already holds your mail: Apple\n" +
 		"Mail, Thunderbird, or both. --client applemail or --client thunderbird names one of them.\n\n" +
@@ -54,12 +54,24 @@ func runBridge(ctx context.Context, a *app, args []string) error {
 	}
 	switch words[0] {
 	case "status":
+		if err := optionsFor(fs, "bridge status", "client", "json"); err != nil {
+			return err
+		}
 		return bridgeStatus(ctx, a, *asJSON)
 	case "probe":
+		if err := optionsFor(fs, "bridge probe", "out"); err != nil {
+			return err
+		}
 		return bridgeProbe(ctx, a, *out)
 	case "install":
+		if err := optionsFor(fs, "bridge install", "client", "dry-run"); err != nil {
+			return err
+		}
 		return bridgeInstall(a, *dryRun)
 	case "uninstall":
+		if err := optionsFor(fs, "bridge uninstall", "client", "dry-run"); err != nil {
+			return err
+		}
 		return bridgeUninstall(a, *dryRun)
 	}
 	return usagef("%q is not something `sully bridge` knows: use status, install, uninstall or probe", words[0])

@@ -92,17 +92,26 @@ func runSchedule(ctx context.Context, a *app, args []string) error {
 	}
 	switch words[0] {
 	case "install":
+		if err := optionsFor(fs, "schedule install", "no-brief", "no-watch"); err != nil {
+			return err
+		}
 		if *noBrief && *noWatch {
 			return usagef("--no-brief and --no-watch together leave nothing to set up. `sully schedule remove` takes the background jobs away")
 		}
 		return scheduleInstallNow(a, !*noWatch, !*noBrief)
 	case "remove":
+		if err := optionsFor(fs, "schedule remove"); err != nil {
+			return err
+		}
 		if err := scheduleRemove(); err != nil {
 			return fmt.Errorf("could not remove the background jobs: %w. `sully schedule show` says what is still there", err)
 		}
 		a.out("Removed sully's background jobs. Your mail, your settings, your briefs and sully's index are untouched.\n")
 		return nil
 	case "show":
+		if err := optionsFor(fs, "schedule show", "json"); err != nil {
+			return err
+		}
 		return scheduleShow(ctx, a, *asJSON)
 	}
 	return usagef("%q is not something `sully schedule` knows: use install, remove or show", words[0])
