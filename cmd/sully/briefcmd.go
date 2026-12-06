@@ -18,7 +18,7 @@ import (
 var briefCommand = command{
 	name: "brief",
 	usage: []usageLine{
-		{"brief [--now] [--since D] [--dry-run] [--json]", "write a brief of your mail since the last one"},
+		{"brief [--now] [--since D] [--dry-run] [--print] [--json]", "write a brief of your mail since the last one"},
 		{"brief sections [--json]", "the sections a brief can have, and their options"},
 		{"brief preview [--open] [--json]", "try your brief's settings on a made-up mailbox"},
 	},
