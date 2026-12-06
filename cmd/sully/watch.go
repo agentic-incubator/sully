@@ -28,6 +28,10 @@ var watchCommand = command{
 		"After filing, it prepares new mail for search by meaning, a hundred messages at a time, newest\n" +
 		"first (see `sully help embed`; a large backlog is `sully embed`'s job). When the model for that\n" +
 		"does not answer, it says so once, goes on recording and filing, and tries again later.\n\n" +
+		"Last, it reads new receipts for the review of the year (see `sully help extract`), a few per check,\n" +
+		"and only when your engine may be shown the text of mail: an engine on this computer, or another\n" +
+		"one with engine.tools on. Otherwise it reads none and says nothing. When the engine does not\n" +
+		"answer, it says so once and tries again later; `sully extract` catches up at any time.\n\n" +
 		"With two mail apps in use, one that is closed holds back only its own mail: the watcher says so\n" +
 		"once, goes on with the other, and says when the first is back. sully never opens Thunderbird.\n\n" +
 		"It writes one line per event to standard error: counts and folder names, never anything from a message.\n" +
@@ -118,8 +122,9 @@ type watcher struct {
 	filer    *filer.Filer
 	pace     refreshPace
 	settings fileStamp
-	waiting  string    // what the filer last said it is waiting for, so it is logged once
-	away     []awayApp // the mail apps that did not answer at the last check
+	waiting  string      // what the filer last said it is waiting for, so it is logged once
+	away     []awayApp   // the mail apps that did not answer at the last check
+	receipts receiptPace // how reading new receipts went
 }
 
 // logf writes one line to standard error. Lines hold counts and folder names only: never a subject, a
@@ -148,14 +153,21 @@ func (w *watcher) once(ctx context.Context) error {
 var watchEmbedRound = 100
 
 // afterFiling is the watcher's last step, the one that needs a model: it prepares a round of new mail
-// for search by meaning. The error it returns is made of sully's own words only, never of what a model
-// server wrote back, because it goes to the log.
+// for search by meaning, and then reads a few new receipts for the review of the year. The error it
+// returns is made of sully's own words only, never of what a model server wrote back, because it goes
+// to the log.
 //
 // The watch package calls it when mail arrived or the last try failed, and paces the tries after a
 // failure itself (five minutes, then twice as long each time, up to an hour), while recording and
-// filing go on as before.
+// filing go on as before. That error and that pace are about search by meaning. Reading receipts
+// uses another model, so it tells its own problems and keeps its own pace (see readReceipts); while
+// search by meaning is paused, receipts wait with it.
 func (w *watcher) afterFiling(ctx context.Context) error {
-	return w.prepare(ctx)
+	err := w.prepare(ctx)
+	if ctx.Err() == nil {
+		w.readReceipts(ctx) // tells its own problems, and paces itself
+	}
+	return err
 }
 
 // prepare makes one round of waiting mail searchable by meaning, the newest first.
