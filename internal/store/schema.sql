@@ -167,7 +167,8 @@ CREATE TABLE IF NOT EXISTS brief (
   engine       TEXT NOT NULL DEFAULT '',
   model        TEXT NOT NULL DEFAULT '',
   path         TEXT NOT NULL DEFAULT '',
-  created_at   INTEGER NOT NULL
+  created_at   INTEGER NOT NULL,
+  scheduled    INTEGER NOT NULL DEFAULT 0        -- 1 = written on the schedule, 0 = asked for by hand
 );
 
 -- Rebuilt nightly from message.

@@ -141,6 +141,9 @@ type BriefRecord struct {
 	Model       string
 	Path        string
 	CreatedAt   time.Time
+	// Scheduled is true for a brief that ran on the schedule, false for one a person asked for by hand.
+	// The day the next scheduled brief is due is worked out from the scheduled ones only.
+	Scheduled bool
 }
 
 // Writer is every write the rest of sully makes. *DB implements it; tests may use a fake.

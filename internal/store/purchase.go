@@ -117,7 +117,8 @@ func (d *DB) SetPurchaseDuplicate(ctx context.Context, purchaseID, dupOf int64) 
 	})
 }
 
-// RecordBrief notes that a brief was written. CreatedAt defaults to now.
+// RecordBrief notes that a brief was written. CreatedAt defaults to now. Scheduled says whether it ran on
+// the schedule; LastBrief and LastScheduledBrief read the rows back.
 func (d *DB) RecordBrief(ctx context.Context, b BriefRecord) (int64, error) {
 	rw, err := d.writer()
 	if err != nil {
@@ -128,8 +129,8 @@ func (d *DB) RecordBrief(ctx context.Context, b BriefRecord) (int64, error) {
 		created = d.clock()
 	}
 	res, err := rw.ExecContext(ctx, `
-		INSERT INTO brief (recipe, window_start, window_end, engine, model, path, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		b.Recipe, unix(b.WindowStart), unix(b.WindowEnd), b.Engine, b.Model, b.Path, unix(created))
+		INSERT INTO brief (recipe, window_start, window_end, engine, model, path, created_at, scheduled) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		b.Recipe, unix(b.WindowStart), unix(b.WindowEnd), b.Engine, b.Model, b.Path, unix(created), boolInt(b.Scheduled))
 	if err != nil {
 		return 0, err
 	}
