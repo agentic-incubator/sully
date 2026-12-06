@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/agentic-incubator/sully/internal/bridge/applemail/applemailtest"
 )
 
 // No test may open a real editor. This runs before any test does.
@@ -216,4 +218,20 @@ func TestAKeepRuleKeeps(t *testing.T) {
 	w.ok("config", "rule", "remove", "1")
 	w.ok("file")
 	w.places("after removing the rule", map[int64]string{kept: "2026/12", oldKept: "INBOX"})
+}
+
+// A setting that is a list reads back through the command line as the person wrote it.
+func TestConfigGetPrintsAListSetting(t *testing.T) {
+	w := newWorld(t)
+	w.ok("accounts", "use", applemailtest.OutlookAddress)
+	if got := strings.TrimSpace(w.ok("config", "get", "accounts.use").stdout); got != applemailtest.OutlookAddress {
+		t.Errorf("accounts.use = %q, want %q", got, applemailtest.OutlookAddress)
+	}
+	if v := w.object(exitOK, "config", "get", "accounts.use", "--json"); path(t, v, "value") != applemailtest.OutlookAddress {
+		t.Errorf("config get accounts.use --json = %v", v)
+	}
+	w.ok("accounts", "use", "--all")
+	if got := strings.TrimSpace(w.ok("config", "get", "accounts.use").stdout); got != "" {
+		t.Errorf("after --all, accounts.use = %q, want it empty", got)
+	}
 }
