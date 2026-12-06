@@ -142,7 +142,7 @@ func TestCollectFlagsInstructions(t *testing.T) {
 	}
 	facts := b.Facts()
 	for _, link := range []string{
-		"https://example.com/venue", "https://prizes.example.net/claim", // found in message text
+		"https://example.com/venue",                                              // found in message text
 		"message://%3Cm1@mail.example.org%3E", "https://mail.example.com/open/1", // built by sully
 		"https://streamco.example.com/unsubscribe?u=42", // the sender's own unsubscribe link
 		"https://www.goweekly.example.com/issue/212",    // written out in a subject
@@ -150,6 +150,10 @@ func TestCollectFlagsInstructions(t *testing.T) {
 		if !contains(facts.Links, link) {
 			t.Errorf("facts lack the link %s", link)
 		}
+	}
+	// A message that tries to give orders does not get its links into the brief.
+	if contains(facts.Links, "https://prizes.example.net/claim") {
+		t.Error("a link from a message that looks like instructions is among the links a brief may show")
 	}
 	if len(facts.Flagged) != 2 {
 		t.Errorf("facts.Flagged = %+v", facts.Flagged)
