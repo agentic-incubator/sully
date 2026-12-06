@@ -41,7 +41,7 @@ func (b *Bridge) checkMacOS(ctx context.Context) bridge.Check {
 	version, err := b.osVersion(ctx)
 	if err != nil {
 		c.Detail = "This computer does not look like a Mac."
-		c.Fix = "Apple Mail only runs on a Mac. On Linux, sully works through Thunderbird (coming in 0.3)."
+		c.Fix = "Apple Mail only runs on a Mac. On Linux, sully works through Thunderbird: `sully bridge install --client thunderbird`."
 		return c
 	}
 	major, _ := strconv.Atoi(strings.SplitN(version, ".", 2)[0])
@@ -54,7 +54,7 @@ func (b *Bridge) checkMacOS(ctx context.Context) bridge.Check {
 		c.Detail = "macOS " + version + " is newer than the versions sully was built for (15, 26 and 27). The index check below says whether it still fits."
 	default:
 		c.Detail = "macOS " + version
-		c.Fix = "sully's Apple Mail support is built for macOS 15, 26 and 27. Update macOS, or use Thunderbird (coming in 0.3)."
+		c.Fix = "sully's Apple Mail support is built for macOS 15, 26 and 27. Update macOS, or use Thunderbird: `sully bridge install --client thunderbird`."
 	}
 	return c
 }
@@ -127,7 +127,7 @@ func (b *Bridge) checkOsascript() bridge.Check {
 	}
 	if _, err := b.lookPath(b.osascript); err != nil {
 		c.Detail = "The osascript program was not found. It is part of macOS and is how sully asks Mail to create folders and move mail."
-		c.Fix = "Check that /usr/bin is on your PATH. On Linux, use Thunderbird (coming in 0.3)."
+		c.Fix = "Check that /usr/bin is on your PATH. On Linux, use Thunderbird: `sully bridge install --client thunderbird`."
 		return c
 	}
 	c.OK = true
