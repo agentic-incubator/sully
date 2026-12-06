@@ -66,11 +66,15 @@
     const few = small.matches;
     const css = getComputedStyle(stage);
     const counter = parseFloat(css.getPropertyValue('--counter-h')) || 23;
-    // Keep the pile low in front of Moxie, so her face can still be seen.
-    const box = pile.getBoundingClientRect();
-    const moxie = $('.moxie', stage).getBoundingClientRect();
-    const face = box.width > 0 ? ((moxie.left + moxie.width / 2 - box.left) / box.width) * 100 : 33;
-    const clear = box.width > 0 ? ((moxie.width * 0.42) / box.width) * 100 : 13;
+    // Keep the pile low in front of Moxie's face and Sully's eye, so both can still be seen. Each is
+    // measured where it stands (offsetLeft), even while Sully is still off stage waiting to walk in.
+    // [centre and half width in % of the pile, highest letter there in cqh]
+    const faces = pile.offsetWidth > 0
+      ? [['.moxie', 0.42, counter + 3], ['.sully', 0.3, counter + 1]].map(([sel, half, cap]) => {
+          const el = $(sel, stage);
+          return [((el.offsetLeft - pile.offsetLeft) / pile.offsetWidth) * 100, ((el.offsetWidth * half) / pile.offsetWidth) * 100, cap];
+        })
+      : [[33, 13, counter + 3]];
     // [wave, how many, lowest, highest], heights in cqh above the floor
     const waves = [
       [2, few ? 8 : 13, counter - 2, counter + 5],
@@ -81,11 +85,12 @@
     for (const [wave, count, lo, hi] of waves) {
       for (let i = 0; i < count; i++) {
         const x = ((i + 0.5) / count) * 100 + between(-3, 3);
-        const top = Math.abs(x - face) < clear ? Math.min(hi, counter + 3) : hi;
+        const near = faces.find(([at, half]) => Math.abs(x - at) < half);
+        const top = near ? Math.min(hi, near[2]) : hi;
         const el = document.createElement('span');
         el.className = `pe w${wave}`;
         el.style.cssText =
-          `left:${x.toFixed(1)}%;bottom:${between(lo, Math.max(lo, top)).toFixed(1)}cqh;` +
+          `left:${x.toFixed(1)}%;bottom:${between(Math.min(lo, top), top).toFixed(1)}cqh;` +
           `--r:${between(-30, 30).toFixed(0)}deg;--s:${between(0.85, 1.2).toFixed(2)};` +
           `--env:${PAPERS[Math.floor(rand() * PAPERS.length)]};--delay:${Math.round(rand() * 480)}ms`;
         el.innerHTML = '<svg viewBox="0 0 80 56"><use href="#env"/></svg>';
