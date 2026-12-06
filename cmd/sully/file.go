@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -31,7 +30,13 @@ var fileCommand = command{
 		"  --refile     also file mail you moved back with `sully unfile`\n" +
 		"  --account    work on one account only\n\n" +
 		"Filing follows the rules in your settings (`sully config rule list`). sully only ever asks your mail app\n" +
-		"to create a folder or move a message. `sully unfile` moves mail back.\n",
+		"to create a folder or move a message. `sully unfile` moves mail back.\n\n" +
+		"Some mail a mail app can't move, or copies instead of moving. sully asks once, notes why, and from\n" +
+		"then on holds that mail where it is: the plan counts it as held. One case is known: Gmail keeps\n" +
+		"sent mail in Sent whatever is asked, so with file.sent on, Gmail's sent mail filed through\n" +
+		"Thunderbird ends up in both folders and is held after one try.\n\n" +
+		"With two mail apps in use, each one's mail is filed through it. When one is closed, its mail waits\n" +
+		"and the other's is still filed.\n",
 	run: runFile,
 }
 
@@ -51,16 +56,19 @@ type fileView struct {
 
 // planView is a filer.Plan with stable names.
 type planView struct {
-	Due         int               `json:"due"`          // messages that would be filed now
-	FolderCount int               `json:"folder_count"` // folders they would go into
-	Kept        int               `json:"kept"`         // kept back by a rule
-	NotDue      int               `json:"not_due"`      // waiting for the delay to pass
-	Unread      int               `json:"unread"`       // waiting to be read (file.keep_unread)
-	MovedBack   int               `json:"moved_back"`   // moved back by you; left alone without --refile
-	Backlog     int               `json:"backlog"`      // already there before sully; filed only by --backfill
-	Undated     int               `json:"undated"`      // left alone: no usable date
-	Retrying    int               `json:"retrying"`     // a move failed a moment ago
-	Accounts    []accountPlanView `json:"accounts"`
+	Due         int `json:"due"`          // messages that would be filed now
+	FolderCount int `json:"folder_count"` // folders they would go into
+	Kept        int `json:"kept"`         // kept back by a rule
+	NotDue      int `json:"not_due"`      // waiting for the delay to pass
+	Unread      int `json:"unread"`       // waiting to be read (file.keep_unread)
+	MovedBack   int `json:"moved_back"`   // moved back by you; left alone without --refile
+	Backlog     int `json:"backlog"`      // already there before sully; filed only by --backfill
+	Undated     int `json:"undated"`      // left alone: no usable date
+	Retrying    int `json:"retrying"`     // a move failed a moment ago
+	// CantMove counts the mail that is held for good: the mail app said it can't move it, or copied it
+	// instead of moving it. sully asked once and does not ask again.
+	CantMove int               `json:"cant_move"`
+	Accounts []accountPlanView `json:"accounts"`
 }
 
 type accountPlanView struct {
@@ -76,6 +84,7 @@ type accountPlanView struct {
 	Backlog   int              `json:"backlog"`
 	Undated   int              `json:"undated"`
 	Retrying  int              `json:"retrying"`
+	CantMove  int              `json:"cant_move"`
 }
 
 type folderView struct {
@@ -213,7 +222,12 @@ func runFile(ctx context.Context, a *app, args []string) error {
 	f.Progress = func(e filer.Event) {
 		a.errf("moved %d of %d (now: %s)\n", e.Moved, e.Total, e.Folder)
 	}
-	report, runErr := f.Run(ctx, opts)
+	// Once per mail app, each for its own accounts: a mail app that is closed holds back only its own mail.
+	report, _, runErr := mail.perApp(ctx, opts.AccountIDs, func(accountIDs []int64) (filer.Report, error) {
+		o := opts
+		o.AccountIDs = accountIDs
+		return f.Run(ctx, o)
+	})
 	view.Ran = true
 	view.Plan = viewOfPlan(report.Plan)
 	view.Report = viewOfReport(report)
@@ -238,14 +252,17 @@ func (a *app) quickSync(ctx context.Context, db *store.DB, cfg config.Config) (i
 	if err != nil {
 		return 0, err
 	}
-	accounts, _, _, err := look(ctx, mail, db, cfg, a.now())
+	accounts, _, _, away, err := look(ctx, mail, db, cfg, a.now())
 	if err != nil {
 		return 0, err
 	}
 	if inUse(accounts) == 0 {
-		return 0, errors.New("no Gmail or Outlook account is in use. Run `sully accounts` to see what your mail app has")
+		return 0, errNoAccountInUse
 	}
-	res, err := syncer.Run(ctx, mail, db, syncer.Options{Refresh: refreshRoles, Now: a.now})
+	res, away, err := readNew(ctx, mail, away, db, syncer.Options{Refresh: refreshRoles, Now: a.now})
+	for _, w := range away {
+		a.errf("%s, so sully works from what it last knew of the mail there.\n", w.why())
+	}
 	if err != nil {
 		return res.New, err
 	}
@@ -304,13 +321,13 @@ func afterRun(ctx context.Context, a *app, report filer.Report, runErr error) er
 func viewOfPlan(p filer.Plan) planView {
 	v := planView{
 		Due: p.Due, Kept: p.KeptCount, NotDue: p.NotDue, Unread: p.Unread, MovedBack: p.MovedBack,
-		Backlog: p.Backlog, Undated: p.Undated, Retrying: p.Retrying, Accounts: []accountPlanView{},
+		Backlog: p.Backlog, Undated: p.Undated, Retrying: p.Retrying, CantMove: p.CantMove, Accounts: []accountPlanView{},
 	}
 	for _, ap := range p.Accounts {
 		av := accountPlanView{
 			Email: ap.Email, Provider: ap.Provider, Due: ap.Due, Folders: []folderView{}, KeptBy: []keptByRuleView{},
 			Kept: ap.KeptCount, NotDue: ap.NotDue, Unread: ap.Unread, MovedBack: ap.MovedBack,
-			Backlog: ap.Backlog, Undated: ap.Undated, Retrying: ap.Retrying,
+			Backlog: ap.Backlog, Undated: ap.Undated, Retrying: ap.Retrying, CantMove: ap.CantMove,
 		}
 		for _, fc := range ap.Folders {
 			av.Folders = append(av.Folders, folderView(fc))
@@ -387,6 +404,7 @@ func printPlan(a *app, p filer.Plan, o filer.Options) {
 		line(ap.Backlog, "Already there before sully started (the backlog)")
 		line(ap.Undated, "Left alone because they have no date")
 		line(ap.Retrying, "A move failed a moment ago; sully will try again")
+		line(ap.CantMove, "Held where they are, because the mail app can't move them")
 	}
 	folders := 0
 	for _, ap := range p.Accounts {
@@ -399,6 +417,32 @@ func printPlan(a *app, p filer.Plan, o filer.Options) {
 	if p.MovedBack > 0 && !o.Refile {
 		a.out("Mail you moved back is only filed again with --refile.\n")
 	}
+	if line := heldLine(p.CantMove); line != "" {
+		a.out("%s\n", line)
+	}
+}
+
+// heldLine says in one plain line how many messages are held for good, and why. "" when there are none.
+func heldLine(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return countAre(n, "message") + " held where " + theyAre(n) + ": your mail app said it can't move " + them(n) +
+		", or copied " + them(n) + " instead of moving. sully asked once and does not ask again."
+}
+
+func theyAre(n int) string {
+	if n == 1 {
+		return "it is"
+	}
+	return "they are"
+}
+
+func them(n int) string {
+	if n == 1 {
+		return "it"
+	}
+	return "them"
 }
 
 // printReport shows what a run did: how many moved from where to where, what failed and why, and
@@ -422,6 +466,9 @@ func printReport(a *app, r filer.Report, done, verb string) {
 	}
 	if r.Remaining > 0 {
 		a.out("Still to %s: %s.\n", verb, count(r.Remaining, "message"))
+	}
+	if line := heldLine(r.Plan.CantMove); line != "" {
+		a.out("%s\n", line)
 	}
 }
 

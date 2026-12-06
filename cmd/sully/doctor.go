@@ -4,14 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"strings"
 	"time"
 
-	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/config"
+	"github.com/agentic-incubator/sully/internal/filer"
 	"github.com/agentic-incubator/sully/internal/schedule"
 	"github.com/agentic-incubator/sully/internal/store"
 )
@@ -21,9 +20,10 @@ var doctorCommand = command{
 	usage: []usageLine{
 		{"doctor [--json]", "check every part of sully and say what to fix"},
 	},
-	notes: "It checks the settings file, the mail app and its permissions, sully's index, which accounts are in\n" +
-		"use, since when sully files new mail, the background service, the engine that answers questions, the\n" +
-		"model for search by meaning, and what an agent may read through `sully mcp`.\n\n" +
+	notes: "It checks the settings file, each mail app sully works with (Apple Mail, Thunderbird, or both) and\n" +
+		"what it needs there, sully's index, which accounts are in use, since when sully files new mail, mail\n" +
+		"that is held where it is, the background service, the engine that answers questions, the model for\n" +
+		"search by meaning, and what an agent may read through `sully mcp`.\n\n" +
 		"Every line is ok, a note or a PROBLEM, and every problem says what to do. A note is something worth\n" +
 		"knowing that stops nothing, like \"no engine is chosen yet\". doctor changes nothing, never opens your\n" +
 		"mail app, reads no mail, and exits with 1 when there is a problem.\n\n" +
@@ -178,29 +178,54 @@ func checkSettings(a *app) (config.Config, checkView) {
 	return cfg, c
 }
 
-// checkMailApp runs the checks of the bridge to the mail app.
+// checkMailApp says which mail apps sully works through and runs the checks of each.
 func checkMailApp(ctx context.Context, cfg config.Config) []checkView {
-	mail, err := openMailBridge(cfg.Accounts.Client)
-	if err != nil {
-		c := checkView{Name: "Mail app", Detail: err.Error()}
-		switch {
-		case cfg.Accounts.Client == config.ClientThunderbird:
-			c.Fix = "On a Mac, use Apple Mail meanwhile: `sully config set accounts.client auto`."
-		case errors.Is(err, bridge.ErrUnsupported):
-			c.Fix = "sully 0.1 needs a Mac with Apple Mail. Thunderbird, on Mac and Linux, arrives in 0.3."
-		default:
-			c.Fix = "Please report this, with the text above."
+	clients := clientsInUse(cfg, "")
+	which := checkView{Name: "Mail apps in use", OK: true, Detail: clientNames(clients)}
+	if cfg.Accounts.Client == config.ClientAuto || cfg.Accounts.Client == "" {
+		which.Detail += " (sully picked: accounts.client is auto. Apple Mail counts when its folder is on this computer, Thunderbird once `sully bridge install` has run)"
+	} else {
+		which.Detail += " (accounts.client says so)"
+	}
+	return append([]checkView{which}, checkMailApps(ctx, cfg, "")...)
+}
+
+// inTwoMailApps lists the addresses that are in use in more than one mail app. sully keeps them apart:
+// an account belongs to the mail app it was found in.
+func inTwoMailApps(all []store.Account) []string {
+	clients := map[string]map[string]bool{}
+	var twice []string
+	for _, acct := range all {
+		if !acct.Enabled || !supported(acct) {
+			continue
 		}
-		return []checkView{c}
+		email := strings.ToLower(acct.Email)
+		if clients[email] == nil {
+			clients[email] = map[string]bool{}
+		}
+		clients[email][acct.Client] = true
+		if len(clients[email]) == 2 {
+			twice = append(twice, acct.Email)
+		}
 	}
-	if closer, ok := mail.(io.Closer); ok {
-		defer closer.Close()
+	return twice
+}
+
+// checkHeld says how much mail is held where it is because the mail app can't move it. It is a note:
+// nothing is wrong, and nothing is to be done.
+func checkHeld(ctx context.Context, a *app, db *store.DB, cfg config.Config) []checkView {
+	f, err := a.newFiler(ctx, db, cfg.File)
+	if err != nil {
+		return nil
 	}
-	doctor, ok := mail.(bridge.Doctor)
-	if !ok {
-		return []checkView{{Name: "Mail app", OK: true, Detail: clientName(mail.Client()) + " (sully has no checks for it yet)"}}
+	plan, err := f.Plan(ctx, filer.Options{Backfill: true}) // held mail is held whether it is new or backlog
+	if err != nil || plan.CantMove == 0 {
+		return nil
 	}
-	return viewOf(doctor.Doctor(ctx))
+	return []checkView{{
+		Name: "Mail held where it is", OK: true, Warning: true, Detail: heldLine(plan.CantMove),
+		Fix: "Nothing: it stays where it is. `sully file --dry-run` shows how much is held in each account, and `sully help file` says more.",
+	}}
 }
 
 // checkIndex looks at sully's own index without ever creating or changing it: does it open, which
@@ -264,6 +289,13 @@ func checkIndex(ctx context.Context, a *app, cfg config.Config) []checkView {
 		}
 	}
 	checks = append(checks, accounts)
+	if twice := inTwoMailApps(all); len(twice) > 0 {
+		checks = append(checks, checkView{
+			Name: "Same account in two mail apps", OK: true, Warning: true,
+			Detail: fmt.Sprintf("%s: sully reads it in both mail apps and counts its mail twice. Each mail app's own copy is filed by that mail app, so nothing is moved twice.", strings.Join(twice, ", ")),
+			Fix:    "To count it once, name one mail app: `sully config set accounts.client applemail` (or thunderbird).",
+		})
+	}
 
 	since := checkView{Name: "Files new mail since"}
 	switch when, err := filingSince(ctx, db); {
@@ -276,6 +308,7 @@ func checkIndex(ctx context.Context, a *app, cfg config.Config) []checkView {
 		since.Detail = fmt.Sprintf("%s. Mail that arrived before then is the backlog: only `sully file --backfill` files it.", a.when(when))
 	}
 	checks = append(checks, since)
+	checks = append(checks, checkHeld(ctx, a, db, cfg)...)
 
 	last := checkView{Name: "Last look at your mail"}
 	switch value, err := db.Meta(ctx, metaLastSync); {

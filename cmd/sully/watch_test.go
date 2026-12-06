@@ -276,11 +276,16 @@ func TestTheWatcherNeverMovesTheLine(t *testing.T) {
 	}
 }
 
-func TestTheWatcherWithThunderbirdChosen(t *testing.T) {
+// Thunderbird is chosen and is not set up or not open: there is nothing the watcher can do, and it
+// says what to do in plain words.
+func TestTheWatcherWithThunderbirdChosenAndClosed(t *testing.T) {
 	w := newWorld(t)
 	w.settings("[accounts]\nclient = \"thunderbird\"\n")
 	res := w.sully("watch", "--once")
-	if res.code != exitFailure || !strings.Contains(res.stderr, "arrives in version 0.3") || !strings.Contains(res.stderr, "sully doctor") {
-		t.Errorf("sully watch --once with Thunderbird chosen: exit %d, stderr %q", res.code, res.stderr)
+	if res.code != exitFailure || !strings.Contains(res.stderr, "sully doctor") || strings.Contains(res.stderr, "0.3") {
+		t.Errorf("sully watch --once with Thunderbird chosen and closed: exit %d, stderr %q", res.code, res.stderr)
+	}
+	if n := len(w.mailApp().Calls); n != 0 {
+		t.Errorf("with Thunderbird chosen, sully ran %d Apple Mail scripts", n)
 	}
 }

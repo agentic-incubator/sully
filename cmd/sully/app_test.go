@@ -21,7 +21,7 @@ func TestFriendlyErrors(t *testing.T) {
 	}{
 		{fmt.Errorf("move: %w", bridge.ErrPermission), []string{"needs a permission", "What to do: run `sully doctor`"}},
 		{fmt.Errorf("move: %w", bridge.ErrClientNotRunning), []string{"your mail app is not open", "open your mail app and run the same command again", "`sully doctor`"}},
-		{fmt.Errorf("%w: no Apple Mail here", bridge.ErrUnsupported), []string{"can't do this on this computer yet", "run `sully doctor`"}},
+		{fmt.Errorf("%w: no Apple Mail here", bridge.ErrUnsupported), []string{"your mail app can't do what sully asked for", "run `sully doctor`", "`sully file --dry-run` shows what is held back"}},
 	} {
 		got := explain(tc.err)
 		for _, want := range tc.want {
@@ -200,14 +200,39 @@ func TestTheMailAppIsChosenByTheSettings(t *testing.T) {
 		t.Errorf("opening the door to the mail app ran %d scripts", n)
 	}
 
+	// Thunderbird chosen in the settings: that one and no other. Opening the door asks it nothing, so
+	// it works while Thunderbird is closed.
 	w.settings("[accounts]\nclient = \"thunderbird\"\n")
+	chosen, err := w.newApp().bridge()
+	if err != nil || fmt.Sprint(chosen.clients()) != "[thunderbird]" || chosen.names() != "Thunderbird" {
+		t.Errorf("with Thunderbird chosen: %v, %v", chosen, err)
+	}
+	// --client wins over the settings, for one run.
+	one := w.newApp()
+	if err := one.useClient(config.ClientAppleMail); err != nil {
+		t.Fatal(err)
+	}
+	if only, err := one.bridge(); err != nil || fmt.Sprint(only.clients()) != "[applemail]" {
+		t.Errorf("with --client applemail: %v, %v", only, err)
+	}
+	var usage usageError
+	if err := w.newApp().useClient("pigeon"); !errors.As(err, &usage) {
+		t.Errorf("--client pigeon: %v, want a usage error", err)
+	}
+	// A mail app that can't run here says so, and points at the setting that lets sully pick.
+	old := openMailBridge
+	openMailBridge = func(string) (bridge.Bridge, error) {
+		return nil, fmt.Errorf("%w: made-up reason", bridge.ErrUnsupported)
+	}
+	t.Cleanup(func() { openMailBridge = old })
 	_, err = w.newApp().bridge()
-	if !errors.Is(err, bridge.ErrUnsupported) || !strings.Contains(err.Error(), "arrives in version 0.3") {
-		t.Errorf("with Thunderbird chosen: %v", err)
+	if !errors.Is(err, bridge.ErrUnsupported) || !strings.Contains(err.Error(), "sully config set accounts.client auto") {
+		t.Errorf("with a mail app that can't run here: %v", err)
 	}
 	if got := explain(err); !strings.Contains(got, "sully doctor") {
 		t.Errorf("what the person reads does not point at doctor: %q", got)
 	}
+	openMailBridge = old
 
 	for client, want := range map[string]string{bridge.ClientThunderbird: "Thunderbird", "pigeon": "pigeon"} {
 		if got := clientName(client); got != want {

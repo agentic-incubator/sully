@@ -16,6 +16,8 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/agentic-incubator/sully/internal/bridge/thunderbird"
 )
 
 // version is set at release time with -ldflags "-X main.version=...".
@@ -33,6 +35,14 @@ var clock = time.Now
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// Thunderbird starts this same program as its add-on's helper. That is checked before anything else
+	// reads the command line, because in that mode standard output belongs to Thunderbird: nothing but
+	// the helper's own messages may be written there.
+	if thunderbird.IsHostInvocation(os.Args[1:]) {
+		code := hostMain(ctx, os.Stdin, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
 	code := run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
 	stop()
 	os.Exit(code)

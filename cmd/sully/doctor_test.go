@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/bridge/applemail/applemailtest"
+	"github.com/agentic-incubator/sully/internal/bridge/thunderbird"
 	"github.com/agentic-incubator/sully/internal/schedule"
 )
 
@@ -130,18 +132,28 @@ func TestDoctor(t *testing.T) {
 func TestDoctorWithThunderbirdChosen(t *testing.T) {
 	w := newWorld(t)
 	w.settings("[accounts]\nclient = \"thunderbird\"\n")
+	// Thunderbird is not set up on this made-up computer, so its checks fail, and each says what to do.
 	v := w.object(exitFailure, "doctor", "--json")
-	found := false
+	names := map[string]map[string]any{}
 	for _, c := range path(t, v, "checks").([]any) {
-		if path(t, c, "name") == "Mail app" {
-			found = true
-			if path(t, c, "ok") != false || !strings.Contains(path(t, c, "fix").(string), "sully config set accounts.client auto") {
-				t.Errorf("doctor on Thunderbird = %v", c)
-			}
+		names[path(t, c, "name").(string)] = c.(map[string]any)
+	}
+	if in := names["Mail apps in use"]; in == nil || in["ok"] != true || !strings.Contains(in["detail"].(string), "Thunderbird") || strings.Contains(in["detail"].(string), "Apple Mail") {
+		t.Errorf("doctor's line about the mail apps in use = %v", in)
+	}
+	for _, name := range []string{thunderbird.CheckHelper, thunderbird.CheckAddon} {
+		c := names[name]
+		if c == nil || c["ok"] != false || c["fix"] == "" {
+			t.Errorf("doctor's check %q = %v, want a problem that says what to do", name, c)
 		}
 	}
-	if !found {
-		t.Errorf("doctor has no line for the mail app: %v", v)
+	if helper := names[thunderbird.CheckHelper]; helper != nil && !strings.Contains(fmt.Sprint(helper["fix"]), "sully bridge install") {
+		t.Errorf("the missing helper file does not point at `sully bridge install`: %v", helper)
+	}
+	for name := range names {
+		if strings.Contains(name, "Mail's index") || strings.Contains(name, "control Mail") {
+			t.Errorf("with Thunderbird chosen, doctor ran an Apple Mail check: %q", name)
+		}
 	}
 }
 

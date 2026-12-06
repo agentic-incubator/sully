@@ -61,10 +61,14 @@ func testMain(m *testing.M) int {
 		"FAKE_MAIL_STATE":   filepath.Join(nowhere, "no-state-here.json"),
 		"SULLY_CONFIG":      filepath.Join(nowhere, "config.toml"),
 		"SULLY_DB":          filepath.Join(nowhere, "sully.db"),
-		"HOME":              home,
-		"XDG_CONFIG_HOME":   filepath.Join(home, ".config"),
-		"XDG_DATA_HOME":     filepath.Join(home, ".local", "share"),
-		"XDG_STATE_HOME":    filepath.Join(home, ".local", "state"),
+		// Thunderbird's helper is looked for here and nowhere else: never at a real one's socket.
+		// (A socket's path must be short, so this one sits at the top of the tests' folder.)
+		"SULLY_TB_SOCKET": filepath.Join(root, "no-tb.sock"),
+		"XDG_RUNTIME_DIR": filepath.Join(nowhere, "run"),
+		"HOME":            home,
+		"XDG_CONFIG_HOME": filepath.Join(home, ".config"),
+		"XDG_DATA_HOME":   filepath.Join(home, ".local", "share"),
+		"XDG_STATE_HOME":  filepath.Join(home, ".local", "state"),
 	} {
 		if err := os.Setenv(key, value); err != nil {
 			fmt.Fprintln(os.Stderr, err)

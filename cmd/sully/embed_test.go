@@ -178,7 +178,7 @@ func TestTheWatcherKeepsGoingWithoutTheSearchModel(t *testing.T) {
 	stderr, done := w.begin(ctx, "watch")
 	waitFor(t, "the watcher's first check", func() bool { return strings.Contains(stderr.String(), "checking for new mail every") })
 	w.places("after the watcher's first check", map[int64]string{fresh: "2026/12"})
-	waitFor(t, "the line about search by meaning", func() bool { return strings.Contains(stderr.String(), "search by meaning:") })
+	waitFor(t, "the line about search by meaning", func() bool { return strings.Contains(stderr.String(), "could not prepare new mail for search") })
 
 	stop()
 	var res result
@@ -190,9 +190,10 @@ func TestTheWatcherKeepsGoingWithoutTheSearchModel(t *testing.T) {
 	if res.code != exitOK {
 		t.Errorf("the watcher ended with exit %d:\n%s", res.code, res.stderr)
 	}
-	// One line of its own about the model, and none from the watch package about a step that failed:
-	// a failed step is what makes the watcher check less often.
-	if strings.Count(res.stderr, "search by meaning:") != 1 || !strings.Contains(res.stderr, "not answering at "+nowhereServer) ||
+	// One line about the model, from the watch loop, which keeps that step apart: recording and filing
+	// did not fail, and a failed one of those is what makes the watcher check less often.
+	if strings.Count(res.stderr, "could not prepare new mail for search") != 1 || !strings.Contains(res.stderr, "not answering at "+nowhereServer) ||
+		!strings.Contains(res.stderr, "Mail is still checked and filed as usual") ||
 		strings.Contains(res.stderr, "sully will keep trying") || !strings.Contains(res.stderr, "filed 1 message: INBOX -> 2026/12") {
 		t.Errorf("the watcher's log with the model down:\n%s", res.stderr)
 	}
@@ -276,98 +277,6 @@ func TestTheWatcherFilesThenPreparesForSearch(t *testing.T) {
 		!strings.Contains(res.stderr, "sully goes on recording and filing") || !strings.Contains(res.stderr, "filed 1 message") {
 		t.Errorf("the watcher with the model down said:\n%s", res.stderr)
 	}
-}
-
-func TestTheWatcherWaitsLongerEachTimeTheSearchModelIsDown(t *testing.T) {
-	w := newWorld(t)
-	w.settings(searchAt(nowhereServer))
-	w.threeMessages()
-	w.ok("sync")
-	a := w.newApp()
-	var log bytes.Buffer
-	a.stderr = &log
-	cfg, err := a.config()
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, err := a.index()
-	if err != nil {
-		t.Fatal(err)
-	}
-	mailApp, err := a.bridge()
-	if err != nil {
-		t.Fatal(err)
-	}
-	wt := &watcher{a: a, db: db, mail: mailApp, cfg: cfg}
-	ctx := context.Background()
-	guard.askedElsewhere()
-	tries := func() int { return len(guard.askedElsewhere()) }
-
-	// The first failure: one line, and no second try in the same minute.
-	wt.embed(ctx)
-	wt.embed(ctx)
-	if n := tries(); n != 1 {
-		t.Errorf("two checks at the same moment asked the model %d times, want 1", n)
-	}
-	if strings.Count(log.String(), "search by meaning:") != 1 {
-		t.Errorf("the first failure was logged as:\n%s", log.String())
-	}
-	// Five minutes later it tries again, says nothing new, and waits ten.
-	for _, step := range []struct {
-		after time.Duration
-		tries int
-	}{
-		{4 * time.Minute, 0}, {5 * time.Minute, 1}, {14 * time.Minute, 0}, {15 * time.Minute, 1}, {34 * time.Minute, 0}, {35 * time.Minute, 1},
-	} {
-		w.now = start.Add(step.after)
-		wt.embed(ctx)
-		if n := tries(); n != step.tries {
-			t.Errorf("%v after the first failure the watcher asked the model %d times, want %d", step.after, n, step.tries)
-		}
-	}
-	if wt.search.wait != 40*time.Minute {
-		t.Errorf("after four failures the wait is %v, want 40m", wt.search.wait)
-	}
-	for range 5 {
-		w.now = w.now.Add(2 * time.Hour)
-		wt.embed(ctx)
-	}
-	if wt.search.wait != searchRetryMost {
-		t.Errorf("the wait grew to %v, past %v", wt.search.wait, searchRetryMost)
-	}
-	if strings.Count(log.String(), "search by meaning:") != 1 {
-		t.Errorf("the same problem was logged more than once:\n%s", log.String())
-	}
-	if n := w.requests()[scripts.Body]; n != 0 {
-		t.Errorf("%d messages were read for a server that is not there", n)
-	}
-
-	// The model comes back: the watcher says so, the waiting is over, and the mail is prepared one
-	// bounded round at a time, so that filing is never kept waiting by a backlog.
-	old := watchEmbedRound
-	watchEmbedRound = 2
-	t.Cleanup(func() { watchEmbedRound = old })
-	m := newModels(t)
-	cfg.Embed.BaseURL = m.url
-	wt.cfg = cfg
-	w.now = w.now.Add(2 * time.Hour)
-	wt.embed(ctx)
-	if !strings.Contains(log.String(), "prepared 2 messages for search by meaning; 1 more message is waiting") || !strings.Contains(log.String(), "search by meaning works again") {
-		t.Errorf("when the model came back the watcher said:\n%s", log.String())
-	}
-	if wt.search != (searchPace{}) {
-		t.Errorf("after a good round the watcher still waits: %+v", wt.search)
-	}
-	wt.embed(ctx)
-	if embedded, _ := m.sent(); len(embedded) != 3 || !strings.HasSuffix(strings.TrimSpace(log.String()), "prepared 1 message for search by meaning") {
-		t.Errorf("after the second round the model has %d texts and the watcher said:\n%s", len(embedded), log.String())
-	}
-	before := log.Len()
-	wt.embed(ctx)
-	if log.Len() != before {
-		t.Errorf("with nothing waiting the watcher said:\n%s", log.String()[before:])
-	}
-	w.noMailText("watch", log.String())
 }
 
 func TestDoctorChecksTheModels(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
@@ -21,11 +22,14 @@ var watchCommand = command{
 	},
 	notes: "You rarely start this yourself: `sully schedule install` sets it up to run whenever you are signed in.\n" +
 		"It checks every 15 seconds while mail is arriving and every 5 minutes when it is quiet or the computer\n" +
-		"is on battery (see the watch settings). Only one watcher runs at a time; a second one stops at once.\n\n" +
+		"is on battery (see the watch settings). Thunderbird tells sully when mail arrives, so that mail is\n" +
+		"seen at once. Only one watcher runs at a time; a second one stops at once.\n\n" +
 		"  --once   do one check (read what is new, file what is due) and stop\n\n" +
-		"After filing, it prepares new mail for search by meaning, a hundred messages at a time (see `sully\n" +
-		"help embed`). When the model for that does not answer, it says so once, goes on recording and\n" +
-		"filing, and tries again later.\n\n" +
+		"After filing, it prepares new mail for search by meaning, a hundred messages at a time, newest\n" +
+		"first (see `sully help embed`; a large backlog is `sully embed`'s job). When the model for that\n" +
+		"does not answer, it says so once, goes on recording and filing, and tries again later.\n\n" +
+		"With two mail apps in use, one that is closed holds back only its own mail: the watcher says so\n" +
+		"once, goes on with the other, and says when the first is back. sully never opens Thunderbird.\n\n" +
 		"It writes one line per event to standard error: counts and folder names, never anything from a message.\n" +
 		"Stop it with Ctrl-C. The mail that was already in your Inbox before sully's first look is never filed\n" +
 		"by the watcher; that is what `sully file --backfill` is for.\n",
@@ -89,23 +93,17 @@ func runWatch(ctx context.Context, a *app, args []string) error {
 			n, err := w.sync(ctx)
 			return n, forTheLog(err)
 		},
-		// Filing comes first and preparing mail for search by meaning after it, in the same step: the
-		// watch package would run its own Embed step before File, and would slow the whole watcher
-		// down when a search model is not there. Here a missing model costs one line in the log.
-		File: func(ctx context.Context) error {
-			err := forTheLog(w.file(ctx))
-			w.embed(ctx)
-			return err
-		},
+		File: func(ctx context.Context) error { return forTheLog(w.file(ctx)) },
+		// What needs a model comes last, and the watch package keeps it apart: when it fails, recording
+		// and filing go on at their usual pace, and only this step is tried less often.
+		Embed: w.afterFiling,
 	}
 	opts := watch.Options{
 		Poll: cfg.Watch.Poll.Std(), IdlePoll: cfg.Watch.IdlePoll.Std(), IdleAfter: cfg.Watch.IdleAfter.Std(),
 		OnBattery: watch.OnBattery, Now: a.now, Log: w.logf,
+		Notify: mail.newMail(ctx), // nil when no mail app in use can say that mail arrived
 	}
-	if n, ok := mail.(bridge.Notifier); ok {
-		opts.Notify = n.NewMail(ctx)
-	}
-	w.logf("sully is watching your mail")
+	w.logf("sully is watching your mail in %s", mail.names())
 	err = watch.Run(ctx, steps, opts)
 	w.logf("sully stopped watching")
 	return err
@@ -115,13 +113,13 @@ func runWatch(ctx context.Context, a *app, args []string) error {
 type watcher struct {
 	a        *app
 	db       *store.DB
-	mail     bridge.Bridge
+	mail     *mailApps
 	cfg      config.Config
 	filer    *filer.Filer
 	pace     refreshPace
 	settings fileStamp
-	waiting  string // what the filer last said it is waiting for, so it is logged once
-	search   searchPace
+	waiting  string    // what the filer last said it is waiting for, so it is logged once
+	away     []awayApp // the mail apps that did not answer at the last check
 }
 
 // logf writes one line to standard error. Lines hold counts and folder names only: never a subject, a
@@ -130,8 +128,8 @@ func (w *watcher) logf(format string, args ...any) {
 	w.a.errf("%s %s\n", w.a.now().In(w.a.zone).Format("2006-01-02 15:04:05"), sprintf(format, args...))
 }
 
-// once is `sully watch --once`: record, file, then prepare mail for search by meaning, one time.
-// Recording or filing that fails stops it; a search model that does not answer does not.
+// once is `sully watch --once`: record, file, then do what needs a model, one time. Recording or
+// filing that fails stops it; a model that does not answer does not.
 func (w *watcher) once(ctx context.Context) error {
 	if _, err := w.sync(ctx); err != nil {
 		return err
@@ -139,7 +137,9 @@ func (w *watcher) once(ctx context.Context) error {
 	if err := w.file(ctx); err != nil {
 		return err
 	}
-	w.embed(ctx)
+	if err := w.afterFiling(ctx); err != nil && ctx.Err() == nil {
+		w.logf("search by meaning: %v. sully goes on recording and filing, and tries this again later", err)
+	}
 	return nil
 }
 
@@ -147,31 +147,21 @@ func (w *watcher) once(ctx context.Context) error {
 // filing is never kept waiting long by a large backlog.
 var watchEmbedRound = 100
 
-// searchPace is what the watcher remembers about preparing mail for search by meaning: what it last
-// said about a problem, so that it says it once, and when it may try again.
-type searchPace struct {
-	said string        // the problem last logged; "" = none
-	wait time.Duration // how long to wait after the latest failure
-	next time.Time     // no try before this moment
+// afterFiling is the watcher's last step, the one that needs a model: it prepares a round of new mail
+// for search by meaning. The error it returns is made of sully's own words only, never of what a model
+// server wrote back, because it goes to the log.
+//
+// The watch package calls it when mail arrived or the last try failed, and paces the tries after a
+// failure itself (five minutes, then twice as long each time, up to an hour), while recording and
+// filing go on as before.
+func (w *watcher) afterFiling(ctx context.Context) error {
+	return w.prepare(ctx)
 }
 
-// The watcher tries again five minutes after a failure, then waits twice as long each time, up to an
-// hour.
-const (
-	searchRetryFirst = 5 * time.Minute
-	searchRetryMost  = time.Hour
-)
-
-// embed prepares a round of waiting mail for search by meaning. It never fails the watcher: when the
-// model does not answer, or the mail can't be read right now, it writes one plain line, waits, and
-// tries again later, while recording and filing go on as before.
-func (w *watcher) embed(ctx context.Context) {
+// prepare makes one round of waiting mail searchable by meaning, the newest first.
+func (w *watcher) prepare(ctx context.Context) error {
 	if !w.cfg.Embed.Enabled {
-		return
-	}
-	now := w.a.now()
-	if now.Before(w.search.next) {
-		return
+		return nil
 	}
 	got, err := w.a.prepareForSearch(ctx, w.db, w.mail, w.cfg, watchEmbedRound, nil)
 	if got.Done > 0 {
@@ -181,21 +171,10 @@ func (w *watcher) embed(ctx context.Context) {
 			w.logf("prepared %s for search by meaning", count(got.Done, "message"))
 		}
 	}
-	switch {
-	case ctx.Err() != nil:
-	case err != nil:
-		w.search.wait = min(max(2*w.search.wait, searchRetryFirst), searchRetryMost)
-		w.search.next = now.Add(w.search.wait)
-		if line := prepareProblem(err, w.cfg); line != w.search.said {
-			w.logf("search by meaning: %s. sully goes on recording and filing, and tries this again later", line)
-			w.search.said = line
-		}
-	default:
-		if w.search.said != "" {
-			w.logf("search by meaning works again")
-		}
-		w.search = searchPace{}
+	if err != nil && ctx.Err() == nil {
+		return errors.New(prepareProblem(err, w.cfg))
 	}
+	return nil
 }
 
 // sync records the mail that arrived since the last check and returns how many messages were new.
@@ -203,25 +182,31 @@ func (w *watcher) embed(ctx context.Context) {
 // Every check reads what is new. At most once a minute, and never more often than it takes, the check
 // also lists the accounts and folders again and looks at the whole Inbox and Sent, which is how sully
 // learns that mail was read or moved by hand.
+//
+// A mail app that does not answer while another one does is not a failed check: the watcher says so
+// once and goes on with the one that is there.
 func (w *watcher) sync(ctx context.Context) (int, error) {
 	start := w.a.now()
 	opts := syncer.Options{Now: w.a.now}
 	whole := w.pace.due(start) || w.filer.Since.IsZero()
+	away := w.stillAway(ctx, whole)
 	if whole {
-		accounts, since, first, err := look(ctx, w.mail, w.db, w.cfg, start)
+		accounts, since, first, gone, err := look(ctx, w.mail, w.db, w.cfg, start)
 		if err != nil {
 			return 0, err
 		}
+		away = gone
 		w.filer.Since = since
 		if first {
 			w.logf("this is sully's first look at your mail: the mail already in the Inbox stays there, and mail that arrives from now on is filed")
 		}
 		if inUse(accounts) == 0 {
-			return 0, errors.New("no Gmail or Outlook account is in use. Run `sully accounts` to see what your mail app has")
+			return 0, errNoAccountInUse
 		}
 		opts.Refresh = refreshRoles
 	}
-	res, err := syncer.Run(ctx, w.mail, w.db, opts)
+	res, away, err := readNew(ctx, w.mail, away, w.db, opts)
+	w.sayAway(away)
 	if whole {
 		w.pace.ran(start, w.a.now())
 	}
@@ -239,32 +224,86 @@ func (w *watcher) sync(ctx context.Context) (int, error) {
 	return res.New, err
 }
 
+// stillAway asks the mail apps that did not answer last time whether they are back, on a check that
+// does not ask everybody anyway (whole). It returns the ones that are still away.
+func (w *watcher) stillAway(ctx context.Context, whole bool) []awayApp {
+	if whole || len(w.away) == 0 {
+		return nil
+	}
+	var still []awayApp
+	for _, b := range w.mail.open {
+		if !isAway(w.away, b.Client()) {
+			continue
+		}
+		if err := discover(ctx, b, w.db, w.cfg); err != nil {
+			still = append(still, awayApp{client: b.Client(), err: err})
+		}
+	}
+	return still
+}
+
+// sayAway logs, once, each mail app that stopped answering, and each one that answers again.
+func (w *watcher) sayAway(away []awayApp) {
+	for _, now := range away {
+		if !isAway(w.away, now.client) {
+			w.logf("%s, so its mail is not read or filed for now; sully goes on with the rest and looks again at every check", now.why())
+		}
+	}
+	for _, before := range w.away {
+		if !isAway(away, before.client) {
+			w.logf("%s answers again", clientName(before.client))
+		}
+	}
+	w.away = away
+}
+
 // file files what is due. It never touches the backlog, and it refuses to file anything until the
 // line between old mail and new has been drawn.
+//
+// Each mail app's mail is filed through it. When one is closed or lacks a permission, its mail waits
+// and the others' is filed; that is said once and is not a failed check. It is one only when no mail
+// app could do its share.
 func (w *watcher) file(ctx context.Context) error {
 	w.reloadSettings()
 	if w.filer.Since.IsZero() {
 		return errNeverSynced
 	}
-	report, err := w.filer.Run(ctx, filer.Options{})
+	report, parts, err := w.mail.perApp(ctx, nil, func(accountIDs []int64) (filer.Report, error) {
+		return w.filer.Run(ctx, filer.Options{AccountIDs: accountIDs})
+	})
 	for _, m := range mergeMoves(report.Moves) {
 		w.logf("filed %s: %s -> %s", count(m.Count, "message"), m.From, m.To)
 	}
 	if report.Failed > 0 {
 		w.logf("%s could not be moved; `sully file` says why", count(report.Failed, "message"))
 	}
-	waiting := ""
-	switch {
-	case report.ClientDown:
-		waiting = "your mail app is not open, so mail that is due waits to be filed until it is"
-	case report.NeedsPermission:
-		waiting = "a permission is missing, so mail that is due waits to be filed; `sully doctor` says which"
-	}
-	if waiting != w.waiting {
-		if waiting != "" {
-			w.logf("%s", waiting)
+	var waiting []string
+	worked, hard := false, false
+	for _, part := range parts {
+		who, missing, whose := "your mail app", "a permission is missing", "mail"
+		if len(w.mail.open) > 1 {
+			who, whose = clientName(part.client), "its mail"
+			missing += " for " + who
 		}
-		w.waiting = waiting
+		switch {
+		case part.report.ClientDown:
+			waiting = append(waiting, who+" is not open, so "+whose+" that is due waits to be filed until it is")
+		case part.report.NeedsPermission:
+			waiting = append(waiting, missing+", so "+whose+" that is due waits to be filed; `sully doctor` says which")
+		case part.err == nil:
+			worked = true
+		default:
+			hard = true
+		}
+	}
+	if line := strings.Join(waiting, "; "); line != w.waiting {
+		if line != "" {
+			w.logf("%s", line)
+		}
+		w.waiting = line
+	}
+	if worked && !hard && ctx.Err() == nil {
+		return nil
 	}
 	return err
 }

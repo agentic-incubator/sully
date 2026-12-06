@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,16 +10,19 @@ import (
 
 	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/bridge/applemail"
+	"github.com/agentic-incubator/sully/internal/config"
 )
 
 var bridgeCommand = command{
 	name: "bridge",
 	usage: []usageLine{
-		{"bridge status [--json]", "check that sully can read and move mail in your mail app"},
-		{"bridge probe [--out FILE]", "write a layout report of the mail app's index (no mail)"},
-		{"bridge install", "for Thunderbird, in 0.3; Apple Mail needs nothing installed"},
+		{"bridge status [--client C] [--json]", "check that sully can read and move mail in your mail app"},
+		{"bridge probe [--out FILE]", "write a layout report of Apple Mail's index (no mail)"},
+		{"bridge install", "for Thunderbird; Apple Mail needs nothing installed"},
 	},
-	notes: "`bridge status` changes nothing and never opens your mail app. It exits with 1 when a check fails.\n" +
+	notes: "`bridge status` changes nothing and never opens your mail app. It runs the checks of every mail app\n" +
+		"sully works through (--client applemail or --client thunderbird: of that one only), and exits with 1\n" +
+		"when a check fails.\n\n" +
 		"`bridge probe` helps sully support a new macOS version: the report lists table and column names only.\n" +
 		"Without --out it is written to sully-probe.txt in your home folder.\n",
 	run: runBridge,
@@ -28,8 +32,12 @@ func runBridge(ctx context.Context, a *app, args []string) error {
 	fs := a.flags()
 	asJSON := fs.Bool("json", false, "")
 	out := fs.String("out", "", "")
+	client := fs.String("client", "", "")
 	words, err := a.parse(fs, args)
 	if err != nil {
+		return err
+	}
+	if err := a.useClient(*client); err != nil {
 		return err
 	}
 	if len(words) != 1 {
@@ -41,38 +49,65 @@ func runBridge(ctx context.Context, a *app, args []string) error {
 	case "probe":
 		return bridgeProbe(ctx, a, *out)
 	case "install":
-		a.out("There is nothing to install for Apple Mail: it needs two permissions instead, and `sully bridge status` checks them.\n" +
-			"`sully bridge install` is for the Thunderbird add-on, which arrives in sully 0.3.\n")
+		a.out("There is nothing to install for Apple Mail: it needs two permissions instead, and `sully bridge status` checks them.\n")
 		return nil
 	}
 	return usagef("%q is not something `sully bridge` knows: use status, probe or install", words[0])
 }
 
 func bridgeStatus(ctx context.Context, a *app, asJSON bool) error {
-	mail, err := a.bridge()
+	cfg, err := a.config()
 	if err != nil {
 		return err
 	}
-	doctor, ok := mail.(bridge.Doctor)
-	if !ok {
-		return fmt.Errorf("sully has no checks for %s yet", clientName(mail.Client()))
-	}
-	return reportChecks(a, viewOf(doctor.Doctor(ctx)), asJSON)
+	return reportChecks(a, checkMailApps(ctx, cfg, a.onlyClient), asJSON)
 }
 
-// prober is a bridge that can describe the layout of the mail app's index.
+// checkMailApps runs the checks of every mail app in use (or of the one named). It opens its own doors
+// and closes them again. A mail app that can't be worked through on this computer is one failed check
+// that says what to do.
+func checkMailApps(ctx context.Context, cfg config.Config, only string) []checkView {
+	var checks []checkView
+	for _, client := range clientsInUse(cfg, only) {
+		mail, err := openMailBridge(client)
+		if err != nil {
+			c := checkView{Name: "Mail app", Detail: clientName(client) + ": " + err.Error(), Fix: "Please report this, with the text above."}
+			if errors.Is(err, bridge.ErrUnsupported) {
+				c.Fix = "On a Mac sully works through Apple Mail or Thunderbird, on Linux through Thunderbird. " +
+					"Let sully pick: `sully config set accounts.client auto`. For Thunderbird, then run `sully bridge install`."
+			}
+			checks = append(checks, c)
+			continue
+		}
+		if doctor, ok := mail.(bridge.Doctor); ok {
+			checks = append(checks, viewOf(doctor.Doctor(ctx))...)
+		} else {
+			checks = append(checks, checkView{Name: "Mail app", OK: true, Detail: clientName(mail.Client()) + " (sully has no checks for it yet)"})
+		}
+		closeBridge(mail)
+	}
+	return checks
+}
+
+// prober is a bridge that can describe the layout of the mail app's index. Only Apple Mail has one.
 type prober interface {
 	Probe(ctx context.Context) (applemail.ProbeReport, error)
 }
 
 func bridgeProbe(ctx context.Context, a *app, out string) error {
+	a.onlyClient = config.ClientAppleMail // the report is about Apple Mail's index; Thunderbird has no such file
 	mail, err := a.bridge()
 	if err != nil {
 		return err
 	}
-	p, ok := mail.(prober)
-	if !ok {
-		return fmt.Errorf("sully has no layout report for %s", clientName(mail.Client()))
+	var p prober
+	for _, b := range mail.open {
+		if found, ok := b.(prober); ok {
+			p = found
+		}
+	}
+	if p == nil {
+		return fmt.Errorf("sully has no layout report for %s", mail.names())
 	}
 	report, err := p.Probe(ctx)
 	if err != nil {

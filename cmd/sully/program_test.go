@@ -156,7 +156,7 @@ func TestTheTestsCannotReachRealMail(t *testing.T) {
 		t.Fatal(err)
 	}
 	places := map[string]string{"the home folder": home}
-	for _, key := range []string{"SULLY_MAIL_DIR", "SULLY_ACCOUNTS_DB", "SULLY_OSASCRIPT", "SULLY_CONFIG", "SULLY_DB", "FAKE_MAIL_STATE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"} {
+	for _, key := range []string{"SULLY_MAIL_DIR", "SULLY_ACCOUNTS_DB", "SULLY_OSASCRIPT", "SULLY_CONFIG", "SULLY_DB", "FAKE_MAIL_STATE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "SULLY_TB_SOCKET", "XDG_RUNTIME_DIR"} {
 		places[key] = os.Getenv(key)
 	}
 	for name, place := range places {

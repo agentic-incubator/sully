@@ -6,11 +6,9 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"runtime"
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
-	"github.com/agentic-incubator/sully/internal/bridge/applemail"
 	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/store"
 )
@@ -26,10 +24,11 @@ type app struct {
 	zone           *time.Location // the computer's time zone, for month folders and dates typed by the person
 	cmd            command
 
-	cfg      *config.Config
-	db       *store.DB
-	readOnly bool // db was opened for reading only
-	mail     bridge.Bridge
+	cfg        *config.Config
+	db         *store.DB
+	readOnly   bool      // db was opened for reading only
+	mail       *mailApps // the mail apps in use (clients.go)
+	onlyClient string    // --client: work through this one mail app only
 }
 
 // close lets go of the index and the mail app's files.
@@ -38,10 +37,10 @@ func (a *app) close() {
 		_ = a.db.Close()
 		a.db = nil
 	}
-	if c, ok := a.mail.(io.Closer); ok {
-		_ = c.Close()
+	if a.mail != nil {
+		a.mail.Close()
+		a.mail = nil
 	}
-	a.mail = nil
 }
 
 // configFile returns where the settings file is.
@@ -152,41 +151,6 @@ func (a *app) readIndex() (*store.DB, error) {
 	return db, nil
 }
 
-// openMailBridge picks the bridge to the mail app named in the settings. It is a variable so that the
-// Thunderbird bridge can be added in one place when it arrives.
-var openMailBridge = func(client string) (bridge.Bridge, error) {
-	if client == config.ClientThunderbird {
-		return nil, fmt.Errorf("%w: sully's Thunderbird support arrives in version 0.3. Until then sully works through Apple Mail on a Mac (`sully config set accounts.client auto`)", bridge.ErrUnsupported)
-	}
-	// "auto" means Apple Mail on a Mac. applemail.New honours SULLY_MAIL_DIR, SULLY_ACCOUNTS_DB and
-	// SULLY_OSASCRIPT, which is how the tests run it on Linux against a made-up Mail folder.
-	b, err := applemail.New(applemail.Options{})
-	if err != nil {
-		if errors.Is(err, bridge.ErrUnsupported) && runtime.GOOS != "darwin" {
-			return nil, fmt.Errorf("%w: on Linux sully works through Thunderbird, and that arrives in version 0.3. Today sully works through Apple Mail on a Mac", bridge.ErrUnsupported)
-		}
-		return nil, err
-	}
-	return b, nil
-}
-
-// bridge returns the door to the mail app, opened once.
-func (a *app) bridge() (bridge.Bridge, error) {
-	if a.mail != nil {
-		return a.mail, nil
-	}
-	cfg, err := a.config()
-	if err != nil {
-		return nil, err
-	}
-	b, err := openMailBridge(cfg.Accounts.Client)
-	if err != nil {
-		return nil, err
-	}
-	a.mail = b
-	return b, nil
-}
-
 // explain turns an error into what the person reads. The three things that go wrong most often with a
 // mail app get their own plain explanation, each pointing at `sully doctor`.
 func explain(err error) string {
@@ -200,9 +164,10 @@ func explain(err error) string {
 			"  What happened: " + err.Error() + "\n" +
 			"  What to do: open your mail app and run the same command again. `sully doctor` checks that it answers."
 	case errors.Is(err, bridge.ErrUnsupported):
-		return "sully can't do this on this computer yet.\n" +
+		return "your mail app can't do what sully asked for, so nothing was changed there.\n" +
 			"  What happened: " + err.Error() + "\n" +
-			"  What to do: run `sully doctor` to see what sully can work with here."
+			"  What to do: run `sully doctor` to see what sully can work with on this computer. When this was a\n" +
+			"  move, the mail stays where it is, and `sully file --dry-run` shows what is held back and why."
 	}
 	return err.Error()
 }

@@ -38,6 +38,18 @@ type syncView struct {
 	// ones still waiting (`sully embed` works through them). Both are 0 when search by meaning is off.
 	PreparedForSearch int `json:"prepared_for_search"`
 	WaitingForSearch  int `json:"waiting_for_search"`
+	// NotRead names the mail apps in use that did not answer (thunderbird, when it is closed). Their
+	// mail is read the next time.
+	NotRead []string `json:"not_read"`
+}
+
+// clientsOf names the mail apps in a list of the ones that did not answer.
+func clientsOf(away []awayApp) []string {
+	out := []string{}
+	for _, w := range away {
+		out = append(out, w.client)
+	}
+	return out
 }
 
 // syncEmbedRound is how many messages one `sully sync` prepares for search by meaning at most, so that
@@ -64,7 +76,7 @@ func runSync(ctx context.Context, a *app, args []string) error {
 	if err != nil {
 		return err
 	}
-	accounts, since, first, err := look(ctx, mail, db, cfg, start)
+	accounts, since, first, away, err := look(ctx, mail, db, cfg, start)
 	if err != nil {
 		return err
 	}
@@ -72,12 +84,16 @@ func runSync(ctx context.Context, a *app, args []string) error {
 		return errors.New("no Gmail or Outlook account is in use, so there is nothing to read. Run `sully accounts` to see what your mail app has")
 	}
 
-	res, runErr := syncer.Run(ctx, mail, db, syncer.Options{
+	res, away, runErr := readNew(ctx, mail, away, db, syncer.Options{
 		Full: *full, Refresh: refreshRoles, Now: a.now,
 		Progress: func(p syncer.Progress) {
 			a.errf("%s: %s read, %d new\n", p.Account, count(p.Seen, "message"), p.New)
 		},
 	})
+	// A mail app that did not answer is one plain line while another one did: its mail is read next time.
+	for _, w := range away {
+		a.errf("%s, so its mail was not read this time.\n", w.why())
+	}
 	if runErr == nil {
 		_ = db.SetMeta(ctx, metaLastSync, a.now().UTC().Format(time.RFC3339))
 		// Who writes how often, for `sully subs` and the model's tools. Worked out from the index alone.
@@ -102,7 +118,7 @@ func runSync(ctx context.Context, a *app, args []string) error {
 		if err := a.printJSON(syncView{
 			Accounts: res.Accounts, Folders: res.Folders, MessagesRead: res.Seen, New: res.New,
 			CheckedAgain: res.Refreshed, MovedByYou: res.Left, FirstSync: first, FilingSince: since.Format(time.RFC3339),
-			PreparedForSearch: search.Done, WaitingForSearch: search.Waiting,
+			PreparedForSearch: search.Done, WaitingForSearch: search.Waiting, NotRead: clientsOf(away),
 		}); err != nil {
 			return err
 		}

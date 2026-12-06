@@ -57,38 +57,73 @@ func ensureFilingSince(ctx context.Context, db *store.DB, start time.Time) (sinc
 	return since, true, nil
 }
 
-// discover asks the mail app which accounts it has, records them, and turns each on or off to match
-// the settings. It returns the accounts of this mail app.
-func discover(ctx context.Context, src bridge.Source, db *store.DB, cfg config.Config) ([]store.Account, error) {
+// discover asks one mail app which accounts it has, records them, and turns each on or off to match
+// the settings.
+func discover(ctx context.Context, src bridge.Source, db *store.DB, cfg config.Config) error {
 	if _, err := syncer.Discover(ctx, src, db); err != nil {
-		return nil, err
+		return err
 	}
-	if err := syncer.Apply(ctx, db, cfg.Accounts.Uses); err != nil {
-		return nil, err
-	}
+	return syncer.Apply(ctx, db, cfg.Accounts.Uses)
+}
+
+// accountsOf lists the accounts sully's index knows for these mail apps.
+func accountsOf(ctx context.Context, db *store.DB, clients []string) ([]store.Account, error) {
 	all, err := db.Accounts(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read the accounts from sully's index: %w", err)
 	}
 	var accounts []store.Account
 	for _, acct := range all {
-		if acct.Client == src.Client() {
-			accounts = append(accounts, acct)
+		for _, client := range clients {
+			if acct.Client == client {
+				accounts = append(accounts, acct)
+				break
+			}
 		}
 	}
 	return accounts, nil
 }
 
-// look is the start of every sync: discover, then draw the line between old mail and new if this is
-// the first time. start is when the sync began. The line is drawn there, but only once the mail app
-// has answered, so a first try that fails (a missing permission, say) leaves no line behind.
-func look(ctx context.Context, src bridge.Source, db *store.DB, cfg config.Config, start time.Time) (accounts []store.Account, since time.Time, first bool, err error) {
-	if accounts, err = discover(ctx, src, db, cfg); err != nil {
-		return nil, time.Time{}, false, err
+// look is the start of every sync: ask every mail app in use for its accounts, then draw the line
+// between old mail and new if this is the first time. start is when the sync began. The line is drawn
+// there, but only once a mail app has answered, so a first try that fails (a missing permission, say)
+// leaves no line behind.
+//
+// accounts are the accounts of the mail apps in use, as sully's index now knows them. away lists the
+// mail apps that did not answer: their accounts are the ones found the last time they did. When none
+// answered, that is the error.
+func look(ctx context.Context, apps *mailApps, db *store.DB, cfg config.Config, start time.Time) (accounts []store.Account, since time.Time, first bool, away []awayApp, err error) {
+	away, err = apps.each(nil, func(b bridge.Bridge) error { return discover(ctx, b, db, cfg) })
+	if err != nil {
+		return nil, time.Time{}, false, away, err
+	}
+	if accounts, err = accountsOf(ctx, db, apps.clients()); err != nil {
+		return nil, time.Time{}, false, away, err
 	}
 	since, first, err = ensureFilingSince(ctx, db, start)
-	return accounts, since, first, err
+	return accounts, since, first, away, err
 }
+
+// readNew copies what is new in every mail app in use into sully's index and adds the results up.
+// A mail app in away is not asked again; one that stops answering now joins the list, and the others
+// are still read. When none answered, that is the error.
+func readNew(ctx context.Context, apps *mailApps, away []awayApp, db *store.DB, opts syncer.Options) (syncer.Result, []awayApp, error) {
+	var total syncer.Result
+	away, err := apps.each(away, func(b bridge.Bridge) error {
+		res, err := syncer.Run(ctx, b, db, opts)
+		total.Accounts += res.Accounts
+		total.Folders += res.Folders
+		total.Seen += res.Seen
+		total.New += res.New
+		total.Refreshed += res.Refreshed
+		total.Left += res.Left
+		return err
+	})
+	return total, away, err
+}
+
+// errNoAccountInUse means no Gmail or Outlook account of a mail app in use is turned on.
+var errNoAccountInUse = errors.New("no Gmail or Outlook account is in use. Run `sully accounts` to see what your mail app has")
 
 // supported reports whether sully works with this account's provider.
 func supported(a store.Account) bool {

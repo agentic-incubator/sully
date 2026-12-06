@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/bridge/applemail/applemailtest"
+	"github.com/agentic-incubator/sully/internal/bridge/thunderbird"
 )
 
 func TestBridgeStatusAndProbe(t *testing.T) {
@@ -73,17 +74,30 @@ func TestBridgeStatusAndProbe(t *testing.T) {
 	w.onlyEnsureAndMove()
 }
 
-func TestThunderbirdArrivesLater(t *testing.T) {
+// Thunderbird is chosen but was never set up for sully: every command that needs it fails in plain
+// words that say what to do, and none of them falls back to Apple Mail.
+func TestThunderbirdChosenButNotSetUp(t *testing.T) {
 	w := newWorld(t)
 	w.settings("[accounts]\nclient = \"thunderbird\"\n")
-	for _, args := range [][]string{{"sync"}, {"accounts"}, {"bridge", "status"}} {
+	for _, args := range [][]string{{"sync"}, {"accounts"}} {
 		res := w.sully(args...)
-		if res.code != exitFailure || !strings.Contains(res.stderr, "arrives in version 0.3") || !strings.Contains(res.stderr, "sully doctor") {
+		if res.code != exitFailure || !strings.Contains(res.stderr, "sully bridge install") || !strings.Contains(res.stderr, "sully doctor") {
 			t.Errorf("sully %v with Thunderbird chosen: exit %d, stderr %q", args, res.code, res.stderr)
 		}
 	}
-	install := w.ok("bridge", "install")
-	if !strings.Contains(install.stdout, "Thunderbird") || !strings.Contains(install.stdout, "0.3") {
-		t.Errorf("bridge install printed %q", install.stdout)
+	status := w.sully("bridge", "status")
+	if status.code != exitFailure || !strings.Contains(status.stdout, thunderbird.CheckHelper) || !strings.Contains(status.stdout, "sully bridge install") {
+		t.Errorf("bridge status with Thunderbird chosen: exit %d\n%s", status.code, status.stdout)
+	}
+	// --client asks one mail app whatever the settings say.
+	apple := w.sully("bridge", "status", "--client", "applemail")
+	if strings.Contains(apple.stdout, thunderbird.CheckHelper) || !strings.Contains(apple.stdout, "Mail's index layout") {
+		t.Errorf("bridge status --client applemail:\n%s", apple.stdout)
+	}
+	if res := w.sully("accounts", "--client", "applemail"); res.code != exitOK || !strings.Contains(res.stdout, "Apple Mail") {
+		t.Errorf("accounts --client applemail: exit %d\n%s\n%s", res.code, res.stdout, res.stderr)
+	}
+	if res := w.sully("accounts", "--client", "pigeon"); res.code != exitUsage {
+		t.Errorf("accounts --client pigeon: exit %d", res.code)
 	}
 }

@@ -113,7 +113,23 @@ func runUnfile(ctx context.Context, a *app, args []string) error {
 	f.Progress = func(e filer.Event) {
 		a.errf("moved back %d of %d (now: %s)\n", e.Moved, e.Total, e.Folder)
 	}
-	report, runErr := f.Unfile(ctx, opts)
+	// Once per mail app, as filing does it, so a mail app that is closed holds back only its own mail.
+	report, _, runErr := mail.perApp(ctx, nil, func(accountIDs []int64) (filer.Report, error) {
+		if accountIDs == nil {
+			return f.Unfile(ctx, opts)
+		}
+		var total filer.Report
+		for _, id := range accountIDs {
+			o := opts
+			o.AccountID = id
+			report, err := f.Unfile(ctx, o)
+			total = addReports(total, report)
+			if err != nil {
+				return total, err
+			}
+		}
+		return total, nil
+	})
 	view.Ran = true
 	view.Report = viewOfReport(report)
 	if *asJSON {
