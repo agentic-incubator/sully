@@ -152,6 +152,20 @@ func IsLocalURL(raw string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// IsLoopbackAddress reports whether a numeric "host:port" address, as a dialer has it just before it
+// opens a connection (after any name was looked up), is on this computer: 127.0.0.0/8 or ::1. Anything
+// it cannot read as such an address is not. It is the last check behind local-only, for the chat engine
+// and for the embedding client: a "localhost" that a hosts file points elsewhere still goes nowhere.
+// IsLocalURL answers the same question for an address as a person writes it.
+func IsLoopbackAddress(address string) bool {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
 // IsPrivateURL reports whether a URL points at this computer or a private network address (another
 // computer at home). Plain http is accepted only for these.
 func IsPrivateURL(raw string) bool {

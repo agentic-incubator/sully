@@ -58,21 +58,13 @@ func localRedirectsOnly(req *http.Request, _ []*http.Request) error {
 
 // loopbackOnly runs just before a connection is opened, with the numeric address it would go to.
 func loopbackOnly(_, address string, _ syscall.RawConn) error {
-	if !IsLoopbackAddress(address) {
+	if !config.IsLoopbackAddress(address) {
 		return fmt.Errorf("%w (%s)", errNotLocal, address)
 	}
 	return nil
 }
 
 // IsLoopbackAddress reports whether a numeric "host:port" address, as a dialer has it just before it
-// opens a connection (after any name was looked up), is on this computer: 127.0.0.0/8 or ::1. Anything
-// it cannot read as such an address is not. It is the last check behind local-only, for the chat engine
-// here and for the embedding client: a "localhost" that a hosts file points elsewhere still goes nowhere.
-func IsLoopbackAddress(address string) bool {
-	host, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return false
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
-}
+// opens a connection, is on this computer. The rule is config.IsLoopbackAddress, beside
+// config.IsLocalURL; this name stays for the callers that already have it.
+func IsLoopbackAddress(address string) bool { return config.IsLoopbackAddress(address) }

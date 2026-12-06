@@ -22,7 +22,6 @@ import (
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/config"
-	"github.com/agentic-incubator/sully/internal/engine"
 )
 
 // Errors callers can test for with errors.Is.
@@ -123,7 +122,7 @@ var loopbackTransport = func() *http.Transport {
 	t.DialContext = (&net.Dialer{
 		Timeout: 10 * time.Second,
 		Control: func(_, address string, _ syscall.RawConn) error {
-			if !engine.IsLoopbackAddress(address) {
+			if !config.IsLoopbackAddress(address) {
 				return fmt.Errorf("%w: refused to connect to %s", ErrNotLocal, address)
 			}
 			return nil
