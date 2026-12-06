@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"io"
 	"math"
 	"math/rand/v2"
 	"net"
@@ -228,28 +229,14 @@ func TestEmbedErrorsSayWhatToDo(t *testing.T) {
 			t.Errorf("a wrong path is neither a missing model nor a stopped server: %v", err)
 		}
 	})
-	t.Run("server error never repeats the text", func(t *testing.T) {
-		srv := newFakeServer(t, 4)
-		const secret = "The heron lands on the frozen pond at midnight."
-		srv.fail = func(in []string) (int, any) {
-			return http.StatusBadRequest, map[string]any{"error": map[string]any{"message": "input too long: " + in[0]}}
-		}
-		_, err := (&Client{BaseURL: srv.URL + "/v1", Model: "m"}).Embed(ctx, []string{secret})
-		if err == nil || !strings.Contains(err.Error(), "HTTP 400") {
-			t.Fatalf("want an HTTP 400 error, got %v", err)
-		}
-		if strings.Contains(err.Error(), "heron") {
-			t.Errorf("the error repeats the text that was sent: %v", err)
-		}
-	})
-	t.Run("server error keeps a harmless reason", func(t *testing.T) {
+	t.Run("a server that does not offer embeddings", func(t *testing.T) {
 		srv := newFakeServer(t, 4)
 		srv.fail = func([]string) (int, any) {
-			return http.StatusNotImplemented, map[string]any{"error": map[string]any{"message": "This server does not support embeddings. Start it with `--embeddings`"}}
+			return http.StatusNotImplemented, map[string]any{"error": map[string]any{"message": "This server does not support embeddings."}}
 		}
 		_, err := (&Client{BaseURL: srv.URL + "/v1", Model: "m"}).Embed(ctx, []string{"x"})
-		if err == nil || !strings.Contains(err.Error(), "--embeddings") {
-			t.Fatalf("the server's own advice should be kept, got %v", err)
+		if err == nil || !strings.Contains(err.Error(), "--embeddings") || !strings.Contains(err.Error(), "HTTP 501") {
+			t.Fatalf("the error should say how to turn embeddings on, got %v", err)
 		}
 	})
 	t.Run("wrong count", func(t *testing.T) {
@@ -497,4 +484,70 @@ func TestPrefixes(t *testing.T) {
 	if got := DocumentText("bge-m3", "", "Hello"); got != "Hello" {
 		t.Errorf("no subject = %q", got)
 	}
+}
+
+// An error from the embedding server ends up in a log. It must hold the HTTP status and sully's own
+// fixed words, and never a word of what the server answered or of the text that was sent: a server may
+// repeat its input, in whole, in part, or changed, and the input is mail.
+func TestEmbedErrorsNeverCarryTheReplyOrTheText(t *testing.T) {
+	ctx := context.Background()
+	const sent = "The heron lands on the frozen pond at midnight."
+	const reply = "canary-7f3a"
+	echo := func(in []string) string { return reply + " " + strings.ToUpper(in[0]) + " " + in[0] }
+	shapes := map[string]func(in []string) any{
+		"an error object": func(in []string) any {
+			return map[string]any{"error": map[string]any{"message": "input too long: " + echo(in)}}
+		},
+		"an error string":   func(in []string) any { return map[string]any{"error": echo(in)} },
+		"some other object": func(in []string) any { return map[string]any{"detail": echo(in), "input": in} },
+		"a bare string":     func(in []string) any { return echo(in) },
+		"a short reply":     func([]string) any { return map[string]any{"error": reply} }, // too short to be told from the text by comparing
+	}
+	statuses := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusRequestEntityTooLarge,
+		http.StatusUnprocessableEntity, http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusNotImplemented, http.StatusServiceUnavailable}
+	check := func(t *testing.T, err error, wantStatus int) {
+		t.Helper()
+		if err == nil {
+			t.Fatal("want an error")
+		}
+		msg := err.Error()
+		for _, leak := range []string{reply, "heron", "HERON", "frozen pond", "midnight"} {
+			if strings.Contains(msg, leak) {
+				t.Errorf("the error carries %q: %v", leak, err)
+			}
+		}
+		if wantStatus != 0 && !strings.Contains(msg, fmt.Sprintf("HTTP %d", wantStatus)) {
+			t.Errorf("the error does not give the status %d: %v", wantStatus, err)
+		}
+	}
+	for name, shape := range shapes {
+		for _, status := range statuses {
+			t.Run(fmt.Sprintf("%s, %d", name, status), func(t *testing.T) {
+				srv := newFakeServer(t, 4)
+				srv.fail = func(in []string) (int, any) { return status, shape(in) }
+				c := &Client{BaseURL: srv.URL + "/v1", Model: "m"}
+				_, err := c.Embed(ctx, []string{sent})
+				check(t, err, status)
+				_, _, err = c.EmbedQuery(ctx, sent)
+				check(t, err, status)
+			})
+		}
+	}
+	t.Run("an answer that is not JSON", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, _ := io.ReadAll(r.Body)
+			_, _ = w.Write(append([]byte(reply+" "), body...))
+		}))
+		defer srv.Close()
+		_, err := (&Client{BaseURL: srv.URL + "/v1", Model: "m"}).Embed(ctx, []string{sent})
+		check(t, err, 0)
+	})
+	t.Run("an answer with the wrong shape", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{}, "note": reply + " " + sent})
+		}))
+		defer srv.Close()
+		_, err := (&Client{BaseURL: srv.URL + "/v1", Model: "m"}).Embed(ctx, []string{sent})
+		check(t, err, 0)
+	})
 }

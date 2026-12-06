@@ -205,7 +205,7 @@ func (c *Client) embedBatch(ctx context.Context, hc *http.Client, endpoint strin
 	var parsed embedResponse
 	parseErr := json.Unmarshal(raw, &parsed)
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, c.statusError(resp.StatusCode, serverMessage(parsed.Error, raw), texts)
+		return nil, c.statusError(resp.StatusCode, serverMessage(parsed.Error, raw))
 	}
 	if parseErr != nil {
 		return nil, fmt.Errorf("the embedding server at %s sent an answer sully could not read; check that the address ends in /v1 and that %q is an embedding model", c.BaseURL, c.Model)
@@ -213,29 +213,36 @@ func (c *Client) embedBatch(ctx context.Context, hc *http.Client, endpoint strin
 	return c.vectors(parsed, len(texts))
 }
 
-// statusError turns a refusal into words a person can act on.
-func (c *Client) statusError(status int, message string, texts []string) error {
+// statusError turns a refusal into words a person can act on: the HTTP status and a fixed sentence.
+//
+// The server's own words are read only to tell a missing model from every other failure. They are
+// never put in the error, not even shortened: a server may repeat what it was sent, the request held
+// mail text, and an error ends up in a log. The same goes for the text that was sent.
+func (c *Client) statusError(status int, message string) error {
 	lower := strings.ToLower(message)
 	// Ollama answers 404 with `model "x" not found, try pulling it first`.
 	// UNVERIFIED: the wording LM Studio and llama.cpp use for a missing model was not observed; these
 	// patterns are a best guess for them.
 	missing := strings.Contains(lower, "model") &&
 		(strings.Contains(lower, "not found") || strings.Contains(lower, "not loaded") || strings.Contains(lower, "no models loaded") || strings.Contains(lower, "does not exist"))
-	detail := safeDetail(message, texts)
 	switch {
 	case missing:
 		return fmt.Errorf("%w: %q. Run `ollama pull %s` (or download it in LM Studio), then try again", ErrModelMissing, c.Model, c.Model)
 	case status == http.StatusNotFound:
-		return fmt.Errorf("the server at %s has no embeddings page; check that the address ends in /v1%s", c.BaseURL, detail)
+		return fmt.Errorf("the server at %s has no embeddings page (HTTP %d); check that the address ends in /v1", c.BaseURL, status)
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
-		return fmt.Errorf("the embedding server at %s refused the request because it wants a key%s", c.BaseURL, detail)
+		return fmt.Errorf("the embedding server at %s refused the request because it wants a key (HTTP %d)", c.BaseURL, status)
+	case status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge || status == http.StatusUnprocessableEntity:
+		return fmt.Errorf("the embedding server at %s refused what it was sent (HTTP %d); the text may be longer than the model %q takes", c.BaseURL, status, c.Model)
+	case status == http.StatusNotImplemented:
+		return fmt.Errorf("the embedding server at %s does not offer embeddings (HTTP %d); if it is llama.cpp, start it with --embeddings", c.BaseURL, status)
 	default:
-		return fmt.Errorf("the embedding server at %s answered with an error (HTTP %d)%s", c.BaseURL, status, detail)
+		return fmt.Errorf("the embedding server at %s answered with an error (HTTP %d)", c.BaseURL, status)
 	}
 }
 
 // serverMessage pulls the error text out of an answer: OpenAI's {"error":{"message":...}}, Ollama's
-// {"error":"..."}, or the raw answer when it is neither.
+// {"error":"..."}, or the raw answer when it is neither. It is for statusError to read, never to print.
 func serverMessage(errField json.RawMessage, raw []byte) string {
 	if len(errField) > 0 {
 		var obj struct {
@@ -250,28 +257,6 @@ func serverMessage(errField json.RawMessage, raw []byte) string {
 		}
 	}
 	return string(raw)
-}
-
-// safeDetail returns the server's own words for an error message, shortened, or nothing at all when
-// they might repeat mail text back: an error must never carry a body into a log.
-func safeDetail(message string, texts []string) string {
-	message = strings.Join(strings.Fields(message), " ")
-	if message == "" {
-		return ""
-	}
-	for _, t := range texts {
-		probe := strings.Join(strings.Fields(t), " ")
-		if len(probe) > 24 {
-			probe = probe[:24]
-		}
-		if len(probe) >= 8 && strings.Contains(message, probe) {
-			return ""
-		}
-	}
-	if len(message) > 200 {
-		message = message[:200] + "..."
-	}
-	return ": " + message
 }
 
 // vectors checks the answer and puts the vectors in the order the texts were sent.
