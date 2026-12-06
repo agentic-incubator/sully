@@ -114,7 +114,7 @@ func absolute(path string) string {
 func sullyProgram() (string, error) {
 	self, err := executablePath()
 	if err != nil {
-		return "", fmt.Errorf("could not find where the sully program is (%w), so the background service can't be set up", err)
+		return "", fmt.Errorf("could not find where the sully program is: %w", err)
 	}
 	self = absolute(self)
 	if onPath, err := exec.LookPath("sully"); err == nil {
