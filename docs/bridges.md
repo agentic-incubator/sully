@@ -4,8 +4,9 @@ sully never signs in to Gmail or Outlook. It has no password and no token for th
 through the mail program that is already on your computer and already signed in. The piece of sully
 that does this is called a **bridge**.
 
-- On a Mac the bridge is for **Apple Mail**. This page is about that one.
-- On Linux the bridge will be for **Thunderbird**. See the short note at the end.
+- On a Mac the bridge is for **Apple Mail**. The first half of this page is about that one.
+- On Linux, and on a Mac that uses it, the bridge is for **Thunderbird**. The second half of this
+  page is about that one.
 
 ## Apple Mail in one picture
 
@@ -184,8 +185,220 @@ file layouts, the account lookup and the scripting patterns follow what they doc
 | [datalib](https://github.com/imbue-ai/datalib) | The meaning of the flag numbers. | MIT |
 | [macfly](https://github.com/casoon/macfly) | Looking a message up by its number before moving it. | Apache-2.0 |
 
-## Thunderbird: coming in 0.3
+## Thunderbird in one picture
 
-The Thunderbird bridge, for Linux and for Macs that use Thunderbird, is planned for sully 0.3. It
-will follow the same rules: read what the mail program already has, and ask it for the same two
-changes only.
+```
+  sully  <--- a private connection --->  sully's helper  <--->  the sully add-on
+  (find, brief, file)  on this computer  (started by            (inside Thunderbird)
+                       only              Thunderbird)                   |
+                                                                        v
+                                               Thunderbird  ------>  Gmail / Outlook
+                                               Thunderbird syncs the change,
+                                               as if you had done it by hand
+```
+
+Thunderbird does not let other programs ask it about mail from outside. So sully brings a small
+**add-on** that runs inside Thunderbird. The add-on answers sully's questions and carries out the two
+changes sully may ask for.
+
+There are three pieces:
+
+1. **The add-on**, called "sully companion". You add it to Thunderbird once.
+2. **The helper.** Thunderbird starts it when the add-on loads. It is the same `sully` program, in a
+   mode where it only passes notes back and forth. Thunderbird finds it through one small file that
+   `sully bridge install` writes (the "helper file").
+3. **A private connection** between the helper and the sully you run. It lives in a folder only you
+   can open, and it never leaves your computer. sully uses no network port for this.
+
+**Reading.** sully asks the add-on for your accounts, your folders, and the details of each message:
+who, when, subject, folder. When sully needs the words of one message, it asks for that one message.
+The words are held in memory only and are never written to disk. sully never opens Thunderbird's own
+files.
+
+**Changing.** sully can ask for two things, and only these two: create a month folder such as
+`2026/12`, and move a message into one. After every move the add-on looks again and tells sully, for
+each message, whether it really moved.
+
+**Thunderbird has to be open.** The add-on only runs while Thunderbird does. If Thunderbird is
+closed, sully says so and tries again later. It never opens Thunderbird by itself.
+
+## What the Thunderbird add-on may do
+
+Thunderbird shows a list of permissions when you add the add-on. There are five, and each has one
+job:
+
+| Permission (its name in the add-on) | What it allows | Why sully needs it |
+| --- | --- | --- |
+| `accountsRead` | See your mail accounts and their folders | To know which accounts and folders exist. |
+| `accountsFolders` | Create, rename or delete folders | To create the month folders. No smaller permission exists for creating a folder. The add-on has no code that renames or deletes one. |
+| `messagesRead` | Read your messages | To read message details and, when asked, the words of one message. |
+| `messagesMove` | Copy or move your messages | To move a message into its month folder. |
+| `nativeMessaging` | Exchange notes with a program on this computer | To talk to the `sully` program, and only that one. |
+
+The add-on does **not** ask for the permissions that would let it send mail, delete mail, change
+flags or tags, mark mail as read, see your address book, or reach the internet. Thunderbird refuses
+those actions for an add-on that lacks the permission.
+
+Two of the five permissions allow more than sully wants. So there are rules on top, checked in the
+add-on and again in sully:
+
+- Filing only goes into **month folders**: a folder path with a year in it, such as `2026/12`.
+- Mail is **never** moved into Trash, Junk, Drafts, Templates, the Outbox or the Archives, or into a
+  folder inside one of them.
+- The one other move is an **undo**: putting a message back into the Inbox, Sent or an ordinary
+  folder.
+- Only month folders are **created**. Nothing is renamed or deleted.
+- The add-on accepts **eight requests** and refuses everything else: say hello, list accounts, list
+  folders, list messages, get one message's details, get one message's words, create a month folder,
+  move messages.
+
+Tests read the add-on on every build. `TestAddonPermissions` fails if the list of permissions is
+anything but these five. `TestAddonNeverSends` reads every script and fails if one uses a Thunderbird
+function outside a short allowed list, or tries one of the tricks that could hide such a use.
+
+## Setting Thunderbird up
+
+You need Thunderbird 153 or newer, signed in to your mail account, and `sully` installed.
+
+1. Run `sully bridge install`. It writes the helper file and saves the add-on as a file whose name
+   ends in `.xpi`. It tells you where.
+2. Open Thunderbird.
+3. Open the menu (the three lines at the top right) and choose **Add-ons and Themes**.
+4. Click the gear at the top of that page and choose **Install Add-on From File...**.
+5. Pick the `.xpi` file from step 1.
+6. Thunderbird lists what the add-on may do. Click **Add**.
+7. Leave Thunderbird open and run `sully doctor`.
+
+Where the helper file goes:
+
+| System | File |
+| --- | --- |
+| Linux | `~/.mozilla/native-messaging-hosts/sully.json` |
+| macOS | `~/Library/Mozilla/NativeMessagingHosts/sully.json`, and a second copy in `~/Library/Application Support/Mozilla/NativeMessagingHosts/` in case Thunderbird looks there instead |
+
+The helper file holds four things: the name `sully`, where the `sully` program is, how to talk to it,
+and the one add-on that may start it. It holds no password and no account name.
+
+If `sully` later moves to another place on your computer, run `sully bridge install` again so the
+helper file points at the new place.
+
+### Checking Thunderbird
+
+`sully doctor` checks four things for Thunderbird and changes nothing:
+
+| Check | What it means when it fails |
+| --- | --- |
+| Thunderbird | Thunderbird was not found, or it was installed from Flatpak or Snap (see below). |
+| Thunderbird helper file | The helper file is missing, damaged, or points at a place where `sully` no longer is. |
+| Thunderbird add-on | Thunderbird is closed, or the add-on is not installed or is turned off. |
+| Thunderbird add-on version | The add-on in Thunderbird is not the one this sully ships. |
+
+Each failed check comes with the steps to fix it.
+
+## Good to know about Thunderbird
+
+- **One Thunderbird at a time.** If you run two Thunderbird profiles at once, sully talks to the one
+  that started last.
+- **A message is known by its Message-ID**, the id every mail carries. It stays the same when the
+  message moves, so sully can still find the message afterwards.
+- **Gmail shows one message in several folders**: the Inbox, each label, and All Mail. sully reports
+  it once, picked in the same order as on a Mac: Inbox, Sent, a month folder, any other folder, All
+  Mail. Thunderbird does not tell add-ons the full list of Gmail labels, so that list stays empty.
+- **"Copied, not moved."** Some servers will not let a message leave its folder. Thunderbird then
+  quietly makes a copy instead. The add-on notices, and sully reports that message as *copied, not
+  moved* instead of calling it filed.
+- **Moves are sent in batches** of up to 100 messages, with a result for each message.
+- **The first sync looks closely at the last 30 days.** For those messages sully also reads the mail
+  headers that tell newsletters and automatic mail apart. Older mail gets the basic details only.
+- **Late mail is still found.** Each sync looks again at the last 48 hours, and sully remembers what
+  it has already seen, so nothing is counted twice.
+- **Three things are not known through Thunderbird:** whether you answered a message, its Gmail
+  labels, and the time it arrived (sully uses the date written on the message).
+
+## Thunderbird: what has been checked, and what has not
+
+Plainly: **the Thunderbird bridge has not yet been run inside a real Thunderbird.** It was built from
+Thunderbird's published add-on pages and its source code, and tested against a made-up mailbox and a
+stand-in for Thunderbird. No test reads real mail, opens Thunderbird or uses the network.
+
+What the tests do cover: the add-on's own logic (its tests run in Node against a stand-in for
+Thunderbird), the helper, the connection, and the whole path from sully to the add-on and back. The
+stand-in on the Go side and the real add-on are held to the same recorded conversation, so they
+cannot drift apart unnoticed.
+
+What only a run with a real Thunderbird can confirm (each spot in the code is marked `UNVERIFIED:`),
+in the order a first trial should check them:
+
+1. **Installing the add-on from a file.** The add-on is not signed by Thunderbird's add-on site.
+   Thunderbird's source says it accepts such a file. A Linux package of Thunderbird could differ.
+2. **Where macOS looks for the helper file.** The folder was read from Thunderbird's source, not
+   tried. That is why sully writes a second copy.
+3. **macOS and an unsigned `sully`.** macOS may ask, or refuse, when Thunderbird starts a `sully`
+   that was not signed by Apple.
+4. **Thunderbird from Flatpak or Snap.** These keep add-ons from starting other programs, so the
+   add-on most likely cannot reach sully. `sully doctor` says so and suggests another way to install
+   Thunderbird. Not supported yet.
+5. **Reconnecting.** That the add-on finds the helper again by itself after Thunderbird restarts or
+   the add-on is updated.
+6. **Reading.** That accounts, folders, message details and message words come back the way
+   Thunderbird's pages describe, and what happens for a message Thunderbird has not downloaded.
+7. **What a move does in Gmail.** sully expects the Inbox label to go, the month label to appear, and
+   the message to stay in All Mail. Gmail keeps sent mail in Sent whatever is done, so filing sent
+   mail on Gmail is likely to be reported as *copied, not moved*.
+8. **How Gmail shows the new folders.** `2026/12` should appear as the label `2026/12`.
+9. **How soon a move is really done.** The add-on checks right after the move. A server that says no
+   later, or Thunderbird in offline mode, has not been tried.
+10. **Servers that only allow folders inside the Inbox.** Creating a month folder then fails with a
+    message that says so. sully does not yet create it inside the Inbox instead.
+11. **Exchange accounts** (set up in Thunderbird as "Exchange", not as IMAP). Creating folders and
+    moving mail there has not been tried.
+12. **Work or school Outlook read over IMAP** with the organisation's own address is listed as
+    "other", not as Outlook, because nothing in Thunderbird says which it is.
+13. **Opening a message in Thunderbird from sully.** The link is `mid:` followed by the Message-ID.
+    Thunderbird's source accepts it on Linux. On macOS the way to hand it over is not settled.
+14. **The words Thunderbird shows for each permission.** The table above gives the meaning, not the
+    exact words.
+
+Out of scope: a Linux server without a desktop. Thunderbird needs a screen and a signed-in person,
+and sully does not run it hidden.
+
+## For developers: testing without Thunderbird
+
+Nothing in the tests touches a real Thunderbird or a real mailbox. They use:
+
+- `bridges/thunderbird/test/`: the add-on's own tests. They run with `node --test` against
+  `mock.js`, a stand-in for Thunderbird's add-on functions. `go test` runs them too, and skips them
+  with a message when Node is not installed. CI fails if Node is missing.
+- `internal/bridge/thunderbird/thunderbirdtest`: `NewFakeAddon` starts the real helper on a
+  connection in a temporary folder, with a stand-in add-on behind it that plays the made-up mailbox
+  in `testdata/thunderbird/mailbox.json`.
+- `testdata/thunderbird/transcript.json`: a recorded conversation. The real add-on (in Node) and the
+  stand-in (in Go) must both give exactly these answers.
+- `testdata/thunderbird/guard_cases.json`: the move and folder rules as a table. The add-on's rules
+  and sully's copy of them are both tested against it.
+
+One setting points the bridge somewhere else. It is how the tests run it:
+
+| Setting | Replaces |
+| --- | --- |
+| `SULLY_TB_SOCKET` | the place of the private connection (normally `sully/tb.sock` under `$XDG_RUNTIME_DIR` on Linux and under `~/Library/Application Support` on macOS) |
+
+How the pieces talk: each note is a 4-byte length followed by JSON, at most 1 MB. A request looks
+like `{"id": 7, "op": "folders", "args": {"account": "account1"}}`. The answer is
+`{"id": 7, "ok": true, "result": ...}`, or
+`{"id": 7, "ok": false, "error": {"code": "not_found", "message": "..."}}` when it could not be done.
+The add-on also says two things without being asked: new mail arrived, and messages were moved.
+
+`go run ./tools/mkxpi -o sully-thunderbird.xpi` packs the add-on. Packing twice gives the same file,
+byte for byte.
+
+## Credits for the Thunderbird bridge
+
+No code was copied. The add-on and the helper follow what these pages and projects document.
+
+| Source | What sully learned from it |
+| --- | --- |
+| [Thunderbird's add-on pages](https://webextension-api.thunderbird.net/en/latest/) | Which add-on functions and permissions exist, and what each one allows. |
+| [thunderbird/webext-examples](https://github.com/thunderbird/webext-examples) | The shape of a current Thunderbird add-on. |
+| [MDN: Native messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging) | How an add-on and a program on the same computer exchange notes, and the size limits. |
+| Thunderbird's and Firefox's source code | Where the helper file goes, and that the helper keeps the add-on awake. |
