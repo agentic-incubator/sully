@@ -8,6 +8,10 @@ accept = ["200..=299", "403", "429"]
 exclude = [
   # release-please's CHANGELOG links compare/vA...vB before tag vB exists, so they 404 until the release.
   "^https://github\\.com/agentic-incubator/sully/compare/",
+  # release-please links every commit in CHANGELOG.md (157 at 0.1.0, more each release). They point to
+  # commits in this repository, so they can't break, and checking them all at once makes GitHub answer
+  # 503 now and then, which failed the 0.1.0 release PR.
+  "^https://github\\.com/agentic-incubator/sully/commit/[0-9a-f]{40}$",
   # Release pages and downloads named in docs before that release is out.
   "^https://github\\.com/agentic-incubator/sully/releases/",
   # Docs link to guides on main. A PR that adds a guide can't resolve that link until it merges; the
