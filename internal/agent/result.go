@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"strings"
 
+	"github.com/agentic-incubator/sully/internal/guard"
 	"github.com/agentic-incubator/sully/internal/textcut"
 )
 
@@ -87,9 +87,6 @@ func trimLists(v any, limit int) (any, int) {
 	return v, 0
 }
 
-// linkRE finds links in text: anything with a scheme (https://, message://), plus mailto: and mid:.
-var linkRE = regexp.MustCompile(`(?i)\b(?:[a-z][a-z0-9+.-]*://|mailto:|mid:)[^\s<>"()\[\]]+`)
-
 // collect walks a decoded result. A whole number under the key "id" or "message_id", or in a list
 // under "ids" or "message_ids", is taken as a message id; every link in any text is noted.
 func collect(v any, key string, out *shaped) {
@@ -113,6 +110,6 @@ func collect(v any, key string, out *shaped) {
 			}
 		}
 	case string:
-		out.links = append(out.links, linkRE.FindAllString(t, -1)...)
+		out.links = append(out.links, guard.LinksIn(t)...)
 	}
 }

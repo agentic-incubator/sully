@@ -97,6 +97,11 @@ func LinksMarked(md string, allowed []string, notice string) (string, []string) 
 	return links(md, allowed, notice, true)
 }
 
+// LinksIn lists every address written out in a text, as Links and LinksMarked find them: anything
+// with "://", and "mailto:", "mid:" and "message:" addresses. A caller that collects the allowed
+// links from text uses it, so that what is collected and what is checked are found the same way.
+func LinksIn(text string) []string { return bareRE.FindAllString(text, -1) }
+
 // links is the one link rule. notice takes the place of an address written out; with marked it also
 // follows the words of a Markdown link that lost its address.
 func links(md string, allowed []string, notice string, marked bool) (string, []string) {
@@ -113,10 +118,10 @@ func links(md string, allowed []string, notice string, marked bool) (string, []s
 			return hide(m)
 		}
 		removed = append(removed, p[2])
-		if marked {
+		if marked && !ok[norm(p[2])] {
 			return strings.TrimSpace(p[1] + " " + notice)
 		}
-		return p[1]
+		return p[1] // also a picture of a known address: it goes, and nothing untrue is said about it
 	})
 	md = bareRE.ReplaceAllStringFunc(md, func(u string) string {
 		if ok[norm(u)] {

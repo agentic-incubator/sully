@@ -28,7 +28,7 @@ func (s linkSet) add(links ...string) {
 }
 
 // addFrom notes every link written in a piece of text.
-func (s linkSet) addFrom(text string) { s.add(linkRE.FindAllString(text, -1)...) }
+func (s linkSet) addFrom(text string) { s.add(guard.LinksIn(text)...) }
 
 // keepKnownLinks removes every link from an answer that is not in the set. A Markdown link keeps its
 // words and loses its address. It returns the answer and the links it removed.

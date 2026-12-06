@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/engine"
+	"github.com/agentic-incubator/sully/internal/guard"
 )
 
 // scriptedModel is a made-up model that plays its turns in order and remembers what it was shown.
@@ -105,7 +106,7 @@ func bodies(m map[int64]string) ReadFunc {
 		if !ok {
 			return "", nil, errors.New("there is no such message")
 		}
-		return text, linkRE.FindAllString(text, -1), nil
+		return text, guard.LinksIn(text), nil
 	}
 }
 

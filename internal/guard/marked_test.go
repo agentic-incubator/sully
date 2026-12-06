@@ -23,8 +23,9 @@ func TestLinksMarked(t *testing.T) {
 		{"an invented address written out", "Pay at https://pay.example.net/now.", "Pay at " + notice + ".", []string{"https://pay.example.net/now"}},
 		{"no scheme", "See www.pay.example.net/now", "See " + notice, []string{"www.pay.example.net/now"}},
 		{"a lookalike", "[the venue](https://example.com.evil.example/venue)", "the venue " + notice, []string{"https://example.com.evil.example/venue"}},
-		{"a picture is never kept, known address or not",
-			"![the venue](https://example.com/venue)", "the venue " + notice, []string{"https://example.com/venue"}},
+		{"a picture of a known address goes, and the notice does not say it was not in the mail",
+			"![the venue](https://example.com/venue)", "the venue", []string{"https://example.com/venue"}},
+		{"a picture of an invented address", "![pay](https://pay.example.net/qr.png)", "pay " + notice, []string{"https://pay.example.net/qr.png"}},
 		{"a link that opens a message in the mail app", "open message:%3Cmade-up@example.com%3E now",
 			"open " + notice + " now", []string{"message:%3Cmade-up@example.com%3E"}},
 		{"a scheme of one letter, and a very long one",
@@ -47,5 +48,27 @@ func TestLinksMarked(t *testing.T) {
 				t.Errorf("Links removed %q, LinksMarked %q", plain, tc.removed)
 			}
 		})
+	}
+}
+
+// What LinksIn collects from a text, the rule lets stay in a text: every kind of address the checker
+// knows is one the collector finds.
+func TestLinksInFindsWhatLinksChecks(t *testing.T) {
+	mail := "See https://example.com/venue?a=1&b=2, write to mailto:dana@example.com, open mid:invoice-2291@acme.example " +
+		"or message:%3Cinvoice-2291@acme.example%3E or message://%3Cinvoice-2291@acme.example%3E, or x-made-up://thing/1."
+	found := LinksIn(mail)
+	if len(found) != 6 {
+		t.Fatalf("LinksIn found %q, want 6 addresses", found)
+	}
+	for _, check := range []func(string, []string) (string, []string){
+		Links,
+		func(md string, allowed []string) (string, []string) { return LinksMarked(md, allowed, "(gone)") },
+	} {
+		if got, removed := check(mail, found); got != mail || removed != nil {
+			t.Errorf("with every address collected, the rule still removed %q:\n%s", removed, got)
+		}
+		if _, removed := check(mail, nil); len(removed) != 6 {
+			t.Errorf("with nothing collected, the rule removed %q, want all 6", removed)
+		}
 	}
 }
