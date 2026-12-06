@@ -108,7 +108,7 @@ func TestApply(t *testing.T) {
 ## Heads-up (2)
 
 - **promo@example.net**: "Prize notice" looked like instructions to an AI and was summarized only.
-- 1 link was removed from this text because it was not in your mail.
+- 1 link was removed from this text: it was not in your mail, or it came from a message listed here.
 
 *Filed: 131 into 2026/12. Kept in Inbox by rules: 12.*
 `
@@ -177,7 +177,7 @@ func TestHeadsUpSection(t *testing.T) {
 	})
 	t.Run("several links removed", func(t *testing.T) {
 		got, _ := Apply("[a](https://evil.example/1) [b](https://evil.example/2)\n", Facts{})
-		if !strings.Contains(got, "- 2 links were removed from this text because they were not in your mail.") {
+		if !strings.Contains(got, "- 2 links were removed from this text: they were not in your mail, or they came from a message listed here.") {
 			t.Errorf("got:\n%s", got)
 		}
 	})

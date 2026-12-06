@@ -223,7 +223,9 @@ func splitFooter(md string) (body, footer string) {
 const maxListed = 10
 
 // headsUp writes the Heads-up section, or "" when there is nothing to report. One line per message:
-// who sent it and its subject. The mail's own words go no further than that.
+// who sent it and its subject. The mail's own words go no further than that. The line about links
+// covers both reasons a link is not among Facts.Links: the model made it up, or the caller left out
+// the links of a message that looked like instructions (package brief does).
 func headsUp(flags []Flag, linksRemoved int) string {
 	if len(flags) == 0 && linksRemoved == 0 {
 		return ""
@@ -245,9 +247,9 @@ func headsUp(flags []Flag, linksRemoved int) string {
 	}
 	switch {
 	case linksRemoved == 1:
-		lines = append(lines, "- 1 link was removed from this text because it was not in your mail.")
+		lines = append(lines, "- 1 link was removed from this text: it was not in your mail, or it came from a message listed here.")
 	case linksRemoved > 1:
-		lines = append(lines, fmt.Sprintf("- %d links were removed from this text because they were not in your mail.", linksRemoved))
+		lines = append(lines, fmt.Sprintf("- %d links were removed from this text: they were not in your mail, or they came from a message listed here.", linksRemoved))
 	}
 	count := len(flags)
 	if linksRemoved > 0 {
