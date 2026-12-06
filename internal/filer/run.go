@@ -8,6 +8,7 @@ import (
 
 	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/store"
+	"github.com/agentic-incubator/sully/internal/textcut"
 )
 
 // Failure is one message the mail client would not move.
@@ -348,8 +349,6 @@ func plainReason(err error) string {
 
 // cut keeps a mail client's words short enough for one line of the filing log.
 func cut(text string) string {
-	if len(text) > 200 {
-		text = text[:200]
-	}
+	text, _ = textcut.Bytes(text, 200)
 	return text
 }

@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/engine"
+	"github.com/agentic-incubator/sully/internal/textcut"
 )
 
 // ToolSpec describes one tool.
@@ -375,7 +376,7 @@ func orDefault(n, def int) int {
 
 // traceArgs is the argument text for the Trace hook, cut so a runaway model cannot flood a log.
 func traceArgs(args string) string {
-	s, cut := cutBytes(strings.ToValidUTF8(args, ""), traceArgsMax)
+	s, cut := textcut.Bytes(strings.ToValidUTF8(args, ""), traceArgsMax)
 	if cut {
 		s += "..."
 	}
@@ -385,13 +386,13 @@ func traceArgs(args string) string {
 // short keeps an error to one line of sensible length before a model sees it.
 func short(msg string) string {
 	msg = strings.Join(strings.Fields(msg), " ")
-	if s, cut := cutBytes(msg, toolErrorMax); cut {
+	if s, cut := textcut.Bytes(msg, toolErrorMax); cut {
 		return s + "..."
 	}
 	return msg
 }
 
 func cutName(name string) string {
-	s, _ := cutBytes(strings.ToValidUTF8(name, ""), 80)
+	s, _ := textcut.Bytes(strings.ToValidUTF8(name, ""), 80)
 	return s
 }

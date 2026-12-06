@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/agentic-incubator/sully/internal/textcut"
 )
 
 // encode writes v as JSON without turning &, < and > into \u escapes, so a link in a tool result
@@ -49,7 +51,7 @@ func shape(result any, maxItems, maxBytes int) (shaped, error) {
 			return shaped{}, err
 		}
 	}
-	text, cut := cutBytes(raw, maxBytes)
+	text, cut := textcut.Bytes(raw, maxBytes)
 	if dropped > 0 {
 		text += fmt.Sprintf("\n[cut: %d more results are not shown; narrow the search to see them]", dropped)
 	}

@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/store"
+	"github.com/agentic-incubator/sully/internal/textcut"
 )
 
 // Queue is the part of the index the Indexer needs: what is waiting, and where to put the result.
@@ -234,13 +234,8 @@ func documentText(model string, job store.EmbedJob, body string) string {
 
 // cut shortens s to at most maxBytes without splitting a character.
 func cut(s string, maxBytes int) string {
-	if len(s) <= maxBytes {
-		return s
-	}
-	for maxBytes > 0 && !utf8.RuneStart(s[maxBytes]) {
-		maxBytes--
-	}
-	return s[:maxBytes]
+	out, _ := textcut.Bytes(s, maxBytes)
+	return out
 }
 
 func (ix *Indexer) logf(format string, args ...any) {

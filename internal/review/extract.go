@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/agentic-incubator/sully/internal/agent"
 	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/query"
 	"github.com/agentic-incubator/sully/internal/store"
+	"github.com/agentic-incubator/sully/internal/textcut"
 )
 
 //go:embed extract.md
@@ -234,7 +234,8 @@ func (x *Extractor) extract(ctx context.Context, c Candidate) (MessageResult, er
 		return res, fmt.Errorf("read message %d from the mail program: %w", c.MessageID, err)
 	}
 	// From here on the mail's text is in memory. It goes to the model and to the checks, nowhere else.
-	text, planted := withoutInstructions(cutRunes(body.Text, limit))
+	capped, _ := textcut.Bytes(body.Text, limit)
+	text, planted := withoutInstructions(capped)
 	subject, plantedSubject := withoutInstructions(c.Subject)
 	res.Instructions = planted || plantedSubject
 	at := c.Received.In(x.now().Location())
@@ -274,15 +275,4 @@ func (x *Extractor) extract(ctx context.Context, c Candidate) (MessageResult, er
 	}
 	res.Purchases = len(rows)
 	return res, nil
-}
-
-// cutRunes cuts s to at most limit bytes without splitting a character.
-func cutRunes(s string, limit int) string {
-	if limit <= 0 || len(s) <= limit {
-		return s
-	}
-	for limit > 0 && !utf8.RuneStart(s[limit]) {
-		limit--
-	}
-	return s[:limit]
 }

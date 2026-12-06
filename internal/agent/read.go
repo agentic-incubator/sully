@@ -8,7 +8,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"unicode/utf8"
+
+	"github.com/agentic-incubator/sully/internal/textcut"
 )
 
 // ReadMessageName is the one tool that returns message text. It is served by Reader, never by a
@@ -62,7 +63,7 @@ func (r Reader) Call(ctx context.Context, args json.RawMessage) (wrapped string,
 	if err != nil {
 		return "", id, nil, fmt.Errorf("message %d could not be read: %w", id, err)
 	}
-	text, cut := cutRunes(strings.ToValidUTF8(text, ""), maxChars)
+	text, cut := textcut.Runes(strings.ToValidUTF8(text, ""), maxChars)
 	if cut {
 		text += fmt.Sprintf("\n[cut: the message is longer than %d characters]", maxChars)
 	}
@@ -112,28 +113,4 @@ func looseInt(raw json.RawMessage) (int64, bool) {
 		return int64(f), true
 	}
 	return 0, false
-}
-
-// cutRunes cuts s to at most n characters, never in the middle of one.
-func cutRunes(s string, n int) (string, bool) {
-	if n <= 0 || utf8.RuneCountInString(s) <= n {
-		return s, false
-	}
-	i := 0
-	for count := 0; count < n; count++ {
-		_, size := utf8.DecodeRuneInString(s[i:])
-		i += size
-	}
-	return s[:i], true
-}
-
-// cutBytes cuts s to at most n bytes, never in the middle of a character.
-func cutBytes(s string, n int) (string, bool) {
-	if n <= 0 || len(s) <= n {
-		return s, false
-	}
-	for n > 0 && !utf8.RuneStart(s[n]) {
-		n--
-	}
-	return s[:n], true
 }

@@ -461,30 +461,6 @@ func TestDecodeCharset(t *testing.T) {
 	}
 }
 
-func TestTruncateRunes(t *testing.T) {
-	cases := []struct {
-		in    string
-		limit int
-		want  string
-		cut   bool
-	}{
-		{"hello", 0, "hello", false},
-		{"hello", -1, "hello", false},
-		{"hello", 5, "hello", false},
-		{"hello", 4, "hell", true},
-		{"héllo", 2, "hé", true},
-		{"日本語のメール", 3, "日本語", true},
-		{"👋🏽 hi", 1, "👋", true},
-		{"", 3, "", false},
-	}
-	for _, c := range cases {
-		got, cut := truncateRunes(c.in, c.limit)
-		if got != c.want || cut != c.cut || !utf8.ValidString(got) {
-			t.Errorf("truncateRunes(%q, %d) = %q, %v", c.in, c.limit, got, cut)
-		}
-	}
-}
-
 func TestReadingABodyChangesNothing(t *testing.T) {
 	var id int64
 	f := newFixture(t, applemailtest.VariantMacOS26, func(md *applemailtest.MailDir) {

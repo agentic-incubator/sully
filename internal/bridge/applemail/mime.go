@@ -196,18 +196,3 @@ func tidyText(s string) string {
 	s = manyNewlines.ReplaceAllString(s, "\n\n")
 	return strings.TrimSpace(s)
 }
-
-// truncateRunes cuts text to at most max characters, never in the middle of one. max <= 0 means no limit.
-func truncateRunes(s string, limit int) (string, bool) {
-	if limit <= 0 {
-		return s, false
-	}
-	count := 0
-	for i := range s {
-		if count == limit {
-			return s[:i], true
-		}
-		count++
-	}
-	return s, false
-}

@@ -820,7 +820,7 @@ func FuzzHTMLToText(f *testing.F) {
 	})
 }
 
-func TestLinksAndCuts(t *testing.T) {
+func TestLinks(t *testing.T) {
 	got := linksInText("See https://acme.example/a?b=c. Or (http://northwind.example/x), or write to mailto:help@acme.example! Not a link: ftp.example.org")
 	want := []string{"https://acme.example/a?b=c", "http://northwind.example/x", "mailto:help@acme.example"}
 	if !reflect.DeepEqual(got, want) {
@@ -828,19 +828,5 @@ func TestLinksAndCuts(t *testing.T) {
 	}
 	if got := uniqueStrings([]string{"a", "", "b", "a"}); !reflect.DeepEqual(got, []string{"a", "b"}) {
 		t.Errorf("uniqueStrings = %v", got)
-	}
-	umlauts := strings.Repeat(string(rune(0xFC)), 5)
-	for _, tc := range []struct {
-		in    string
-		limit int
-		want  string
-		cut   bool
-	}{
-		{"hello", 0, "hello", false}, {"hello", 5, "hello", false}, {"hello", 4, "hell", true},
-		{umlauts, 3, umlauts[:6], true}, {"", 3, "", false},
-	} {
-		if got, cut := cutRunes(tc.in, tc.limit); got != tc.want || cut != tc.cut {
-			t.Errorf("cutRunes(%q, %d) = %q, %v", tc.in, tc.limit, got, cut)
-		}
 	}
 }

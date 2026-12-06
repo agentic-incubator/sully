@@ -15,6 +15,7 @@ import (
 	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/query"
 	"github.com/agentic-incubator/sully/internal/store"
+	"github.com/agentic-incubator/sully/internal/textcut"
 )
 
 // A preview is written from a made-up mailbox that ships inside the program, so that a person can see
@@ -351,9 +352,7 @@ func (s *sampleMail) Body(_ context.Context, ref bridge.MessageRef, maxChars int
 		return bridge.Body{}, fmt.Errorf("the sample mailbox has no message %q", ref.Ref)
 	}
 	b := bridge.Body{Text: m.Body, Links: append([]string(nil), m.Links...)}
-	if r := []rune(b.Text); maxChars > 0 && len(r) > maxChars {
-		b.Text, b.Truncated = string(r[:maxChars]), true
-	}
+	b.Text, b.Truncated = textcut.Runes(b.Text, maxChars)
 	return b, nil
 }
 

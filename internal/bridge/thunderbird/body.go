@@ -11,6 +11,7 @@ import (
 
 	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/bridge/thunderbird/wire"
+	"github.com/agentic-incubator/sully/internal/textcut"
 )
 
 // Body reads one message's text from Thunderbird, cut to maxChars (0 = no limit). The text is
@@ -39,23 +40,8 @@ func (b *Bridge) Body(ctx context.Context, ref bridge.MessageRef, maxChars int) 
 	}
 	text = strings.TrimRightFunc(text, unicode.IsSpace)
 	links = uniqueStrings(append(linksInText(res.Plain), links...))
-	text, cut := cutRunes(text, maxChars)
+	text, cut := textcut.Runes(text, maxChars)
 	return bridge.Body{Text: text, Links: links, Truncated: cut || res.Truncated}, nil
-}
-
-// cutRunes cuts s to at most limit characters (0 = no limit) and reports whether it had to.
-func cutRunes(s string, limit int) (string, bool) {
-	if limit <= 0 || utf8.RuneCountInString(s) <= limit {
-		return s, false
-	}
-	n := 0
-	for i := range s {
-		if n == limit {
-			return s[:i], true
-		}
-		n++
-	}
-	return s, false
 }
 
 func uniqueStrings(list []string) []string {
