@@ -45,6 +45,19 @@ type Writer struct {
 //
 // When nothing arrived the brief says so in one line, and the model is not called.
 func (w Writer) Write(ctx context.Context, b Bundle) (string, error) {
+	md, _, err := w.WriteStats(ctx, b)
+	return md, err
+}
+
+// WriteStats is Write, and says how much was sent to the model: Stats.Texts and the counts with it
+// come from the bundle, the calls from this writing.
+func (w Writer) WriteStats(ctx context.Context, b Bundle) (string, Stats, error) {
+	st := b.textStats()
+	md, err := w.write(ctx, b, &st)
+	return md, st, err
+}
+
+func (w Writer) write(ctx context.Context, b Bundle, st *Stats) (string, error) {
 	now := w.Now
 	if now.IsZero() {
 		now = b.End
@@ -74,6 +87,7 @@ func (w Writer) Write(ctx context.Context, b Bundle) (string, error) {
 			// The line on top is written once, from the first and most urgent part of the mail.
 			system, instruction = w.prompt(without(r, recipe.AtAGlance), fence)
 		}
+		st.call(system, instruction, input)
 		out, err := w.Model.Complete(ctx, system, instruction, input)
 		if err != nil {
 			if len(inputs) > 1 {
@@ -121,6 +135,10 @@ func (w Writer) Limits(r recipe.Recipe) Limits {
 	return Limits{TotalChars: total, BodyChars: min(max(total/15, defaultBodyChars), maxBodyChars)}
 }
 
+// bytesPerToken is how many bytes of text the writer counts for one token. Real text runs to about
+// four; three leaves room.
+const bytesPerToken = 3
+
 // limit is how many bytes of input fit in one call: the budget in tokens, at about three bytes a token,
 // six tenths of it for the input (the rest is for the instructions' overhead and the answer), less the
 // instructions themselves. Zero means no limit.
@@ -128,7 +146,7 @@ func (w Writer) limit(system, instruction string) int {
 	if w.Budget <= 0 {
 		return 0
 	}
-	return max(w.Budget*3*6/10-len(system)-len(instruction), 1000)
+	return max(w.Budget*bytesPerToken*6/10-len(system)-len(instruction), 1000)
 }
 
 func without(r recipe.Recipe, name string) recipe.Recipe {

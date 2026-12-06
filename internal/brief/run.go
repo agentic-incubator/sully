@@ -105,6 +105,8 @@ type Result struct {
 	// those had their text read, and Cut how many of those texts were cut at the limit. The rest of the
 	// window's mail (most bulk mail, the person's own sent mail) is in the counts only.
 	Total, Messages, Read, Cut int
+	// Stats says how much was sent to the model: the calls, their size, the message text. Counts only.
+	Stats Stats
 	// Guard says what was taken out of the model's text and how many messages are under Heads-up.
 	Guard guard.Report
 	// Deliveries says where the brief went, and for each place it did not reach, why.
@@ -208,7 +210,8 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 		return res, nil
 	}
 
-	md, err := writer.Write(ctx, bundle)
+	md, stats, err := writer.WriteStats(ctx, bundle)
+	res.Stats = stats
 	if err != nil {
 		return res, err
 	}
