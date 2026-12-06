@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -55,8 +56,21 @@ func newBridge(t *testing.T, o Options) *Bridge {
 		t.Fatal(err)
 	}
 	b.retry = 5 * time.Millisecond
+	// Tests never look at this computer: the home folder is an empty temporary one, nothing is
+	// "installed", and only temporary folders are looked into. Tests that need more replace these.
+	b.places = places{goos: runtime.GOOS, home: t.TempDir(), getenv: func(string) string { return "" }, uid: os.Getuid(), stat: statTemp}
+	b.lookPath = notFound
 	t.Cleanup(func() { _ = b.Close() })
 	return b
+}
+
+// statTemp answers for files in temporary folders only. Every other path "does not exist", so a
+// test cannot find out what is installed on the computer it runs on.
+func statTemp(path string) (os.FileInfo, error) {
+	if strings.HasPrefix(path, os.TempDir()) {
+		return os.Stat(path)
+	}
+	return nil, os.ErrNotExist
 }
 
 func testContext(t *testing.T) context.Context {
@@ -73,7 +87,7 @@ func socketIn(t *testing.T) string {
 
 // ---- Doctor ----
 
-// statWith reports the given paths as existing and asks the real file system about the rest.
+// statWith reports the given paths as existing; the rest is looked up in temporary folders only.
 func statWith(present ...string) func(string) (os.FileInfo, error) {
 	return func(path string) (os.FileInfo, error) {
 		for _, p := range present {
@@ -81,7 +95,7 @@ func statWith(present ...string) func(string) (os.FileInfo, error) {
 				return fakeDir{}, nil
 			}
 		}
-		return os.Stat(path)
+		return statTemp(path)
 	}
 }
 
@@ -223,7 +237,7 @@ func TestDoctorBroken(t *testing.T) {
 				}
 			}
 			b := newBridge(t, Options{Socket: socketIn(t)})
-			b.places = places{goos: "linux", home: home, getenv: quiet, stat: os.Stat}
+			b.places = places{goos: "linux", home: home, getenv: quiet, stat: statTemp}
 			b.lookPath = found("/usr/bin/thunderbird")
 			c := checkNamed(t, b.Doctor(ctx), CheckHelper)
 			if tc.want == "" {
@@ -301,7 +315,7 @@ func TestNotConnectedSaysWhatToDo(t *testing.T) {
 	home := t.TempDir()
 	socket := socketIn(t)
 	b := newBridge(t, Options{})
-	b.places = places{goos: "linux", home: home, uid: 1000, stat: os.Stat, getenv: func(key string) string {
+	b.places = places{goos: "linux", home: home, uid: 1000, stat: statTemp, getenv: func(key string) string {
 		if key == SocketEnv {
 			return socket
 		}
