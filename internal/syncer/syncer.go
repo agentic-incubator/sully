@@ -241,31 +241,41 @@ func readNew(ctx context.Context, src bridge.Source, db store.Writer, a store.Ac
 		if err != nil {
 			return known, fmt.Errorf("read messages from the mail client: %w", err)
 		}
-		folder := ""
+		// A folder made since the list was read: read the list once more. This happens before anything
+		// of the page is written, as the page is written in one transaction.
 		for _, m := range page.Messages {
 			if _, ok := known[m.FolderRef]; !ok && !asked[m.FolderRef] {
-				// A folder made since the list was read: read the list once more.
 				asked[m.FolderRef] = true
 				if known, err = recordFolders(ctx, src, db, a); err != nil {
 					return known, err
 				}
 			}
-			in, ok := known[m.FolderRef]
-			if !ok {
-				// The cursor is not saved, so the next run starts again from this page.
-				return known, fmt.Errorf("the mail client reported a message in a folder it does not list (%q); check the account with `sully doctor`, then run `sully sync` again", m.FolderRef)
+		}
+		// Mail in a folder the client does not list stops the page there: what comes before it is
+		// recorded, and the cursor is not saved, so the next run starts again from this page.
+		take := len(page.Messages)
+		for i, m := range page.Messages {
+			if _, ok := known[m.FolderRef]; !ok {
+				take = i
+				break
 			}
-			created, err := record(ctx, src, db, a, m, opts)
-			if err != nil {
-				return known, err
-			}
+		}
+		recorded, err := recordPage(ctx, src, db, a, page.Messages[:take], opts)
+		folder := ""
+		for i, r := range recorded {
 			seen++
 			res.Seen++
-			if created {
+			if r.Created {
 				fresh++
 				res.New++
 			}
-			folder = in.Path
+			folder = known[page.Messages[i].FolderRef].Path
+		}
+		if err != nil {
+			return known, err
+		}
+		if take < len(page.Messages) {
+			return known, fmt.Errorf("the mail client reported a message in a folder it does not list (%q); check the account with `sully doctor`, then run `sully sync` again", page.Messages[take].FolderRef)
 		}
 		if page.Next != cursor {
 			if err := db.SetSyncCursor(ctx, a.ID, page.Next); err != nil {
@@ -288,17 +298,24 @@ func readNew(ctx context.Context, src bridge.Source, db store.Writer, a store.Ac
 // errStuck is returned when the client claims there is more to read but hands back the same cursor.
 var errStuck = errors.New("the mail client says more mail is waiting but did not move forward; run `sully sync` again, and `sully doctor` if it keeps happening")
 
-// record writes one message's metadata into the index and reports whether it is new there.
-func record(ctx context.Context, src bridge.Source, db store.Writer, a store.Account, m bridge.Message, opts Options) (bool, error) {
-	link := ""
-	if m.MessageID != "" {
-		link = src.ClientLink(m.MessageID)
+// recordPage writes a page of messages' metadata into the index in one transaction and returns what
+// it recorded, in order. On an error the messages before the one that failed are still recorded and
+// returned (see store.UpsertMessages).
+func recordPage(ctx context.Context, src bridge.Source, db store.Writer, a store.Account, msgs []bridge.Message, opts Options) ([]store.Upserted, error) {
+	if len(msgs) == 0 {
+		return nil, nil
 	}
-	_, created, err := db.UpsertMessage(ctx, a.ID, m, link, opts.Now())
+	links := make([]string, len(msgs))
+	for i, m := range msgs {
+		if m.MessageID != "" {
+			links[i] = src.ClientLink(m.MessageID)
+		}
+	}
+	recorded, err := db.UpsertMessages(ctx, a.ID, msgs, links, opts.Now())
 	if err != nil {
-		return false, fmt.Errorf("record a message: %w", err)
+		return recorded, fmt.Errorf("record a message: %w", err)
 	}
-	return created, nil
+	return recorded, nil
 }
 
 // refresh lists the folders whose role is named in opts.Refresh again from the start, so the index
@@ -338,20 +355,23 @@ func refreshFolder(ctx context.Context, src bridge.Source, db store.Writer, a st
 		if err != nil {
 			return fmt.Errorf("read the folder %q again from the mail client: %w", f.Path, err)
 		}
+		var msgs []bridge.Message
 		for _, m := range page.Messages {
-			if m.FolderRef != f.Ref {
-				continue // not what was asked for; the next ordinary read records it
+			if m.FolderRef == f.Ref { // anything else was not asked for; the next ordinary read records it
+				msgs = append(msgs, m)
 			}
-			created, err := record(ctx, src, db, a, m, opts)
-			if err != nil {
-				return err
-			}
+		}
+		recorded, err := recordPage(ctx, src, db, a, msgs, opts)
+		for i, r := range recorded {
 			res.Refreshed++
-			if created { // it arrived while this run was under way
+			if r.Created { // it arrived while this run was under way
 				res.Seen++
 				res.New++
 			}
-			there = append(there, store.MessageKey(m))
+			there = append(there, store.MessageKey(msgs[i]))
+		}
+		if err != nil {
+			return err
 		}
 		if page.Done {
 			break

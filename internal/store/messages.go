@@ -41,6 +41,84 @@ func (d *DB) UpsertMessage(ctx context.Context, accountID int64, m bridge.Messag
 	return id, created, nil
 }
 
+// Upserted is what UpsertMessages reports for one message it recorded.
+type Upserted struct {
+	ID      int64
+	Created bool // new to the index
+}
+
+// UpsertMessages records a page of messages as UpsertMessage does, in one transaction instead of one
+// per message: a page of 500 goes to disk once rather than 500 times.
+//
+// clientLinks[i] is the client link of msgs[i]. The guarantees are those of calling UpsertMessage for
+// each message in turn and stopping at the first error:
+//
+//   - each message is recorded whole or not at all: one that fails leaves no row behind, not even an
+//     address only it named;
+//   - the messages before it stay recorded and come back in the result, in order;
+//   - the messages after it are not tried.
+//
+// The error is then that of the failing message, and len(result) is how many were recorded.
+//
+// How: the page is first tried as one transaction, all or nothing. If anything in it fails, that
+// transaction is undone and the page is recorded again one message per transaction, exactly as
+// UpsertMessage would, which is what gives the guarantees above. A cancelled ctx is noticed between
+// messages: the page is given up, and what was recorded of it is returned with ctx's error. That is
+// nothing, unless the page was already being recorded one message at a time.
+func (d *DB) UpsertMessages(ctx context.Context, accountID int64, msgs []bridge.Message, clientLinks []string, now time.Time) ([]Upserted, error) {
+	if len(clientLinks) != len(msgs) {
+		return nil, fmt.Errorf("UpsertMessages: %d messages but %d client links", len(msgs), len(clientLinks))
+	}
+	if len(msgs) == 0 {
+		return nil, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	out, err := d.upsertPage(ctx, accountID, msgs, clientLinks, now)
+	if err == nil || errors.Is(err, ErrReadOnly) {
+		return out, err
+	}
+	out = out[:0]
+	for i, m := range msgs {
+		if err := ctx.Err(); err != nil {
+			return out, err
+		}
+		id, created, err := d.UpsertMessage(ctx, accountID, m, clientLinks[i], now)
+		if err != nil {
+			return out, err
+		}
+		out = append(out, Upserted{ID: id, Created: created})
+	}
+	return out, nil
+}
+
+// upsertPage records every message of a page in one transaction, or none of them.
+//
+// The transaction runs on a context that can't be cancelled, and ctx is checked between messages
+// instead. With a context that can be cancelled, database/sql and the SQLite driver each start a
+// goroutine for every statement, and a page runs thousands of short statements: on a large mailbox
+// that was most of a sync's CPU time. The price is that Ctrl-C does not end a wait for the write lock
+// that another sully holds; that wait is at most writerWaitMS.
+func (d *DB) upsertPage(ctx context.Context, accountID int64, msgs []bridge.Message, clientLinks []string, now time.Time) ([]Upserted, error) {
+	out := make([]Upserted, 0, len(msgs))
+	quiet := context.WithoutCancel(ctx)
+	err := d.inTx(quiet, func(tx *sql.Tx) error {
+		for i, m := range msgs {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			id, created, err := upsertMessage(quiet, tx, accountID, m, clientLinks[i], now)
+			if err != nil {
+				return err
+			}
+			out = append(out, Upserted{ID: id, Created: created})
+		}
+		return ctx.Err()
+	})
+	return out, err
+}
+
 // MessageMoved records that the client moved a message: its folder and its new client ref.
 //
 // An empty newClientRef means the client did not say what the message is called in its new folder
