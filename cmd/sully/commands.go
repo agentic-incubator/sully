@@ -35,6 +35,7 @@ func registry() []command {
 		engineCommand,
 		scheduleCommand,
 		configCommand,
+		skillsCommand,
 		forgetCommand,
 		doctorCommand,
 		{
