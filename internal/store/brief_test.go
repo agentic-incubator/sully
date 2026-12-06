@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 func TestLastBriefAndLastScheduledBrief(t *testing.T) {
@@ -154,28 +156,32 @@ func TestPurchasesBetween(t *testing.T) {
 		t.Errorf("one row = %+v, want %+v", got, want)
 	}
 
-	// The mail of one receipt leaves its folder: its purchase is no longer listed.
+	// The mail of one receipt leaves its folder and is put aside: the money was still spent, so its
+	// purchase stays listed.
 	if n, err := f.MarkLeftFolder(ctx, f.gmail.ID, inbox.ID, []string{"first@northwind.example", "second@northwind.example",
 		"before@northwind.example", "after@northwind.example", "shipped@northwind.example"}); err != nil || n != 1 {
 		t.Fatalf("MarkLeftFolder = %d, %v; want 1", n, err)
 	}
-	if got := list(); !slicesEqual(got, all[:4]) {
-		t.Errorf("after a receipt's mail left its folder: %q, want %q", got, all[:4])
+	if aside := one[int64](t, f.DB, `SELECT count(*) FROM message m WHERE m.id = ? AND `+schema.PutAside("m"), left); aside != 1 {
+		t.Fatalf("the receipt's mail was not put aside (%d), so this test proves nothing", aside)
 	}
-	_ = left
-	// An account that is turned off: its purchases are not listed either.
+	if got := list(); !slicesEqual(got, all) {
+		t.Errorf("after a receipt's mail left its folder: %q, want every purchase still listed: %q", got, all)
+	}
+	// An account that is turned off: its purchases are not listed.
 	if err := f.SetAccountEnabled(ctx, f.outlook.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := list(); !slicesEqual(got, all[:3]) {
-		t.Errorf("with the work account turned off: %q, want %q", got, all[:3])
+	withoutWork := []string{all[0], all[1], all[2], all[4]}
+	if got := list(); !slicesEqual(got, withoutWork) {
+		t.Errorf("with the work account turned off: %q, want %q", got, withoutWork)
 	}
 	_ = work
 	// Clearing the repeat mark makes the row count again.
 	if err := f.SetPurchaseDuplicate(ctx, shippedRow, 0); err != nil {
 		t.Fatal(err)
 	}
-	if got := list(); len(got) != 4 || got[1] != "Northwind Market purchase 1250 USD 6 Dec" {
+	if got := list(); len(got) != 5 || got[1] != "Northwind Market purchase 1250 USD 6 Dec" {
 		t.Errorf("after the repeat mark was cleared: %q", got)
 	}
 	// An empty or backwards span lists nothing.

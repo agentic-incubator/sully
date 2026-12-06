@@ -42,21 +42,26 @@ func scanBrief(row *sql.Row) (BriefRecord, error) {
 	return b, nil
 }
 
-// purchasesBetweenSQL lists the purchases that count in a span of time.
+// purchasesBetweenSQL lists the purchases that count in a span of time. It does not ask where the
+// receipt's mail is now (no schema.Present): see PurchasesBetween.
 var purchasesBetweenSQL = schema.Lines(`
 	SELECT p.id, p.message_id, p.kind, p.occurred_at, p.merchant, p.amount_minor, p.currency, p.category,
 	       p.order_number, p.description, p.model
 	FROM purchase p
 	JOIN message m ON m.id = p.message_id
 	JOIN account a ON a.id = m.account_id
-	WHERE p.occurred_at >= ? AND p.occurred_at < ? AND p.dup_of IS NULL AND a.enabled = 1 AND`, schema.Present("m"), `
+	WHERE p.occurred_at >= ? AND p.occurred_at < ? AND p.dup_of IS NULL AND a.enabled = 1
 	ORDER BY p.occurred_at, p.id`)
 
 // PurchasesBetween lists the purchase rows dated from start up to (not including) end, oldest first:
 // purchases, refunds, subscription charges and bookings read from receipt-like mail. Rows marked as a
 // repeat of another row (the same order seen in a second mail) are left out, so every order counts
-// once. Only mail of accounts that are turned on counts, and not mail that left its folder and was put
-// aside (ElsewherePath). It returns nil when there are none.
+// once. Only mail of accounts that are turned on counts.
+//
+// A purchase stays listed when its mail left its folder and was put aside (ElsewherePath): the money
+// was spent whether or not the receipt was kept, and most mail that is put aside was deleted or moved
+// by hand after it was read. Leaving those rows out made a year's total shrink each time a receipt
+// was tidied away. It returns nil when there are none.
 func (d *DB) PurchasesBetween(ctx context.Context, start, end time.Time) ([]Purchase, error) {
 	rows, err := d.ro.QueryContext(ctx, purchasesBetweenSQL, unix(start), unix(end))
 	if err != nil {
