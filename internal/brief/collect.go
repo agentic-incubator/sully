@@ -624,6 +624,8 @@ func (c *collector) readBodies() {
 	if c.src.Mail == nil {
 		return
 	}
+	var unread unreadCounts
+	defer unread.report(c.logf)
 	left := c.limits.TotalChars
 	for _, m := range c.b.messages {
 		if left <= 0 {
@@ -634,12 +636,12 @@ func (c *collector) readBodies() {
 		}
 		ref, err := c.src.Index.Ref(c.ctx, m.sum.ID)
 		if err != nil {
-			c.logf("brief: message %d could not be found in the mail program: %v", m.sum.ID, err)
+			unread.add(err)
 			continue
 		}
 		body, err := c.src.Mail.Body(c.ctx, ref, min(c.limits.BodyChars, left))
 		if err != nil {
-			c.logf("brief: the text of message %d could not be read: %v", m.sum.ID, err)
+			unread.add(err)
 			continue
 		}
 		text := strings.TrimSpace(body.Text)
@@ -663,6 +665,52 @@ func (c *collector) readBodies() {
 		}
 		c.link(body.Links...)
 	}
+}
+
+// unreadCounts counts the messages whose text could not be read, so that a brief says so in a line or
+// two however many there are, and not in a line for each.
+type unreadCounts struct {
+	notLocal int   // the mail app has not downloaded the text yet
+	other    int   // anything else: the message moved, the mail app did not answer
+	first    error // the first of the others, as an example
+}
+
+func (u *unreadCounts) add(err error) {
+	if errors.Is(err, bridge.ErrBodyNotLocal) {
+		u.notLocal++
+		return
+	}
+	if u.other == 0 {
+		u.first = err
+	}
+	u.other++
+}
+
+// report writes the lines. They hold counts and an error, never message text.
+func (u *unreadCounts) report(logf func(format string, args ...any)) {
+	if u.notLocal > 0 {
+		logf("brief: %s by sender and subject only, because your mail app has not downloaded %s text yet.",
+			inBrief(u.notLocal, "message"), itsOrTheir(u.notLocal))
+	}
+	if u.other > 0 {
+		logf("brief: %s by sender and subject only, because %s text could not be read (%v).",
+			inBrief(u.other, "message"), itsOrTheir(u.other), u.first)
+	}
+}
+
+// inBrief is "1 message is in the brief" or "9 messages are in the brief".
+func inBrief(n int, thing string) string {
+	if n == 1 {
+		return "1 " + thing + " is in the brief"
+	}
+	return fmt.Sprintf("%d %ss are in the brief", n, thing)
+}
+
+func itsOrTheir(n int) string {
+	if n == 1 {
+		return "its"
+	}
+	return "their"
 }
 
 // copiedOnly reports whether the account a message came to is named in its Cc line and not in its To line.
