@@ -9,6 +9,7 @@ import (
 
 	scripts "github.com/agentic-incubator/sully/bridges/applemail"
 	"github.com/agentic-incubator/sully/internal/bridge"
+	"github.com/agentic-incubator/sully/internal/bridge/mailtext"
 	"github.com/agentic-incubator/sully/internal/textcut"
 )
 
@@ -97,7 +98,7 @@ func (b *Bridge) bodyFromMail(ctx context.Context, ref bridge.MessageRef, physic
 	if text == "" {
 		return bridge.Body{}, fmt.Errorf("%w: Mail has no text for this message yet", bridge.ErrBodyNotLocal)
 	}
-	links := uniqueStrings(linksInText(text))
+	links := mailtext.Unique(mailtext.Links(text))
 	text, cut := textcut.Runes(text, maxChars)
 	// The script counts UTF-16 units, so it may already have cut a text that is short in characters.
 	return bridge.Body{Text: text, Links: links, Truncated: cut || data.Truncated}, nil

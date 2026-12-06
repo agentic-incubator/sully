@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/agentic-incubator/sully/internal/bridge/mailtext"
 )
 
 // Limits while reading a message's text into memory.
@@ -37,7 +39,7 @@ func extractText(raw []byte) textPart {
 	}
 	p := walkPart(textproto.MIMEHeader(msg.Header), msg.Body, 0)
 	p.text = tidyText(p.text)
-	p.links = uniqueStrings(p.links)
+	p.links = mailtext.Unique(p.links)
 	if strings.TrimSpace(p.text) == "" {
 		p.found = false
 	}
@@ -81,10 +83,10 @@ func walkPart(h textproto.MIMEHeader, body io.Reader, depth int) textPart {
 	switch mediaType {
 	case "text/plain":
 		text := decodeCharset(decodeTransfer(body, h.Get("Content-Transfer-Encoding")), params["charset"])
-		return textPart{text: text, links: linksInText(text), found: true}
+		return textPart{text: text, links: mailtext.Links(text), found: true}
 	case "text/html":
 		source := decodeCharset(decodeTransfer(body, h.Get("Content-Transfer-Encoding")), params["charset"])
-		text, links := htmlToText(source)
+		text, links := mailtext.FromHTML(source)
 		return textPart{text: text, html: true, links: links, found: true}
 	}
 	return textPart{}
@@ -153,33 +155,6 @@ func decodeTransfer(body io.Reader, encoding string) []byte {
 	}
 	data, _ := io.ReadAll(io.LimitReader(r, maxPartBytes))
 	return data
-}
-
-var urlPattern = regexp.MustCompile(`https?://[^\s<>"'\x60\\^{}|]+`)
-
-// linksInText finds the web links in plain text.
-func linksInText(text string) []string {
-	var out []string
-	for _, u := range urlPattern.FindAllString(text, -1) {
-		u = strings.TrimRight(u, ".,;:!?)]*")
-		if len(u) > len("https://") {
-			out = append(out, u)
-		}
-	}
-	return out
-}
-
-func uniqueStrings(in []string) []string {
-	seen := map[string]bool{}
-	var out []string
-	for _, s := range in {
-		if s == "" || seen[s] {
-			continue
-		}
-		seen[s] = true
-		out = append(out, s)
-	}
-	return out
 }
 
 var (

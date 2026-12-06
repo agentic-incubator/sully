@@ -403,40 +403,6 @@ func TestBodyOfAnUnknownMessage(t *testing.T) {
 	}
 }
 
-func TestHTMLToText(t *testing.T) {
-	cases := []struct {
-		name, in, want string
-		links          []string
-	}{
-		{"plain words", "Hello   world", "Hello world", nil},
-		{"entities", "Tom &amp; Jerry &lt;3 &#233;", "Tom & Jerry <3 é", nil},
-		{"a less-than sign that is not a tag", "1 < 2 and 3 > 2", "1 < 2 and 3 > 2", nil},
-		{"line breaks", "a<br>b<br/>c", "a\nb\nc", nil},
-		{"paragraphs", "<p>one</p><p>two</p>", "one\n\ntwo", nil},
-		{"table cells", "<table><tr><td>Item</td><td>$5</td></tr><tr><td>Tax</td><td>$1</td></tr></table>", "Item $5\nTax $1", nil},
-		{"link", `See <a href="https://example.org/a">our site</a>.`, "See our site (https://example.org/a).", []string{"https://example.org/a"}},
-		{"link whose text is the address", `<a href="https://example.org/a">https://example.org/a</a>`, "https://example.org/a", []string{"https://example.org/a"}},
-		{"mail link", `<a href="mailto:help@example.org">write to us</a>`, "write to us (mailto:help@example.org)", []string{"mailto:help@example.org"}},
-		{"quoted > inside an attribute", `<a title="a > b" href="https://example.org/q">x</a>`, "x (https://example.org/q)", []string{"https://example.org/q"}},
-		{"unquoted attribute", `<a href=https://example.org/u>x</a>`, "x (https://example.org/u)", []string{"https://example.org/u"}},
-		{"script and style", "a<script>var x = '<p>no</p>';</script>b<style>.c{}</style>c", "abc", nil},
-		{"unclosed script hides the rest", "a<script>never closed", "a", nil},
-		{"comment", "a<!-- <b>no</b> -->b", "ab", nil},
-		{"doctype", "<!DOCTYPE html><html><body>x</body></html>", "x", nil},
-		{"address written out in the text", "Visit https://example.org/plain today", "Visit https://example.org/plain today", []string{"https://example.org/plain"}},
-		{"broken tag at the end", "text <a href=\"https://example.org", "text <a href=\"https://example.org", []string{"https://example.org"}},
-	}
-	for _, c := range cases {
-		text, links := htmlToText(c.in)
-		if text != c.want {
-			t.Errorf("%s: text %q, want %q", c.name, text, c.want)
-		}
-		if !reflect.DeepEqual(uniqueStrings(links), c.links) {
-			t.Errorf("%s: links %v, want %v", c.name, uniqueStrings(links), c.links)
-		}
-	}
-}
-
 func TestDecodeCharset(t *testing.T) {
 	cases := []struct {
 		charset string
