@@ -64,8 +64,11 @@ words appears, or if a script does anything outside a short allowed list.
 
 ## The two permissions
 
-macOS protects your mail. sully needs you to say yes twice. Both are given to **the app you run
-sully from** (for example Terminal), not to sully by name.
+macOS protects your mail. sully needs you to say yes twice. Both usually go to **the app that runs
+sully**, not to sully by name: Terminal when you type sully commands there, or the agent app (for
+example a desktop AI app) when an agent runs sully for you. Each app that runs sully needs its own
+yes. For the background jobs, Full Disk Access can go to the `sully` program alone: see
+[when sully runs in the background](#when-sully-runs-in-the-background) below.
 
 ### 1. Full Disk Access: lets sully read Mail's files
 
@@ -73,8 +76,8 @@ Without it, sully cannot see the index or any message.
 
 1. Open **System Settings**.
 2. Go to **Privacy & Security**, then **Full Disk Access**.
-3. Switch on the app you run sully from (for example Terminal). Use the **+** button if it is not in
-   the list.
+3. Switch on the app that runs sully (for example Terminal, or your agent app). Use the **+** button
+   if it is not in the list.
 4. Quit that app and open it again.
 
 Shortcut, typed in Terminal:
@@ -99,6 +102,26 @@ Shortcut:
 ```
 open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Automation"
 ```
+
+### When sully runs in the background
+
+`sully schedule install` sets up two background jobs for your Mac's own job runner, launchd: the
+watcher (`sully watch`) and the brief (`sully brief --scheduled`). They run as you, only while you
+are signed in. launchd starts the `sully` program itself, not Terminal or any other app. So for these
+jobs, macOS asks about **the `sully` program alone**, and you can give Full Disk Access to it instead
+of to a whole app:
+
+1. In Terminal, type `which sully`. It prints where the `sully` program is, for example
+   `/opt/homebrew/bin/sully`.
+2. In **System Settings**, **Privacy & Security**, **Full Disk Access**, press the **+** button.
+3. In the window that opens, press **Command-Shift-G**, paste the place from step 1, and press
+   Return. Choose **Open**.
+4. Make sure the switch next to `sully` is on.
+
+This lets the background jobs read Mail without giving Full Disk Access to Terminal or to an agent
+app. `sully schedule install` does not change any permission itself. Commands you type in Terminal
+still need Terminal's own access. After you upgrade sully, check that the switch next to `sully` is
+still on.
 
 ### Checking
 

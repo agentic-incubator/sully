@@ -245,7 +245,9 @@ Tests: `TestMailSullyMovedBackIsStillHeldBackAfterForget`,
 5. Delete `~/.local/share/sully` and `~/.config/sully`.
 6. Delete your briefs and reviews in `~/Documents/sully`, if you want them gone too.
 7. With Apple Mail: in System Settings, under Privacy & Security, switch off Full Disk Access and
-   Automation for the app you ran sully from, if nothing else needs them.
+   Automation for each app that ran sully (Terminal, an agent app), if nothing else needs them. If
+   you gave Full Disk Access to the `sully` program itself for the background jobs, remove it there
+   too: select it and press the **−** button.
 
 ## What sully can never do, and what checks it
 
