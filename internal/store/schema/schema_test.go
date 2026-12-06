@@ -65,6 +65,35 @@ func TestVectorBlobRoundTrip(t *testing.T) {
 	}
 }
 
+func TestHeaderBulk(t *testing.T) {
+	bare := HeaderBulk("")
+	if strings.Contains(bare, ".") || !strings.HasPrefix(bare, "(list_id <> ''") {
+		t.Errorf("HeaderBulk(\"\") = %s", bare)
+	}
+	for _, alias := range []string{"m", "wm", "msg_2"} {
+		got := HeaderBulk(alias)
+		// The same condition, with every column behind the alias.
+		if want := strings.NewReplacer("list_id", alias+".list_id", "list_unsubscribe", alias+".list_unsubscribe",
+			"precedence", alias+".precedence", "auto_submitted", alias+".auto_submitted").Replace(bare); got != want {
+			t.Errorf("HeaderBulk(%q) =\n%s\nwant\n%s", alias, got, want)
+		}
+	}
+	if !strings.HasPrefix(bare, "(") || !strings.HasSuffix(bare, ")") {
+		t.Error("the condition must be wrapped, so NOT and AND apply to all of it")
+	}
+	// An alias is a name from sully's own source. Anything else never reaches a database.
+	for _, bad := range []string{"m.x", "m ", "m;", "m--", "m'", "é", "m) OR 1=1"} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("HeaderBulk(%q) must refuse the alias", bad)
+				}
+			}()
+			_ = HeaderBulk(bad)
+		}()
+	}
+}
+
 // The package is safe for a reader of the index to import only as long as it can reach nothing: no
 // database, no file, no network, and nothing else of sully's.
 func TestPackageReachesNothing(t *testing.T) {

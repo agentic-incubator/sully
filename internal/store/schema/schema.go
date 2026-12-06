@@ -70,3 +70,32 @@ func StripReplyPrefixes(s string) string {
 func NormalizeSubject(s string) string {
 	return strings.ToLower(strings.Join(strings.Fields(StripReplyPrefixes(s)), " "))
 }
+
+// HeaderBulk returns the SQL condition that is true for list mail and automated mail, going by the
+// mail's own headers: it names a list, offers a way to unsubscribe, is marked bulk, list or junk, or
+// says it was sent automatically. alias is the name the query gives the message table ("m"), or "" where
+// the columns are written bare.
+//
+// It is the one definition of "bulk by its headers": the store fills sender_stats.bulk with it, and
+// searches, briefs and the annual review test mail with it. It says nothing of mail from an address
+// nobody writes from by hand (no-reply@), which no header reveals; the query package adds that in Go.
+func HeaderBulk(alias string) string {
+	m := columnPrefix(alias)
+	return `(` + m + `list_id <> '' OR ` + m + `list_unsubscribe <> '' OR lower(` + m + `precedence) IN ('bulk', 'list', 'junk')
+  OR (` + m + `auto_submitted <> '' AND lower(` + m + `auto_submitted) <> 'no'))`
+}
+
+// columnPrefix returns "alias." for a table alias, or "" for none. An alias is a name written in sully's
+// own source, never anything a person or a mail supplied; anything but letters, digits and "_" is a
+// programming mistake and stops the program rather than reach a database.
+func columnPrefix(alias string) string {
+	if alias == "" {
+		return ""
+	}
+	for _, r := range alias {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '_' {
+			panic("schema: a table alias may hold only letters, digits and _: " + alias)
+		}
+	}
+	return alias + "."
+}

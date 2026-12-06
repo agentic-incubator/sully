@@ -3,6 +3,8 @@ package query
 import (
 	"context"
 	"strings"
+
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 // Queries here are put together from fixed pieces of SQL and "?" marks. Everything a person or a model
@@ -16,11 +18,10 @@ JOIN folder f ON f.id = m.folder_id
 LEFT JOIN address fa ON fa.id = m.from_address_id`
 
 // bulkExpr is true for list mail and automated mail, going by the mail's headers. It is the same test
-// the store uses to fill sender_stats.bulk. MessageSummary.Bulk and the list_only and not_list filters
-// use it as it is. Senders, Subscriptions, the open loops and Window also count mail from an address
-// nobody writes from by hand (see looksAutomated), which no header reveals.
-const bulkExpr = `(m.list_id <> '' OR m.list_unsubscribe <> '' OR lower(m.precedence) IN ('bulk', 'list', 'junk')
-  OR (m.auto_submitted <> '' AND lower(m.auto_submitted) <> 'no'))`
+// the store uses to fill sender_stats.bulk (schema.HeaderBulk). MessageSummary.Bulk and the list_only
+// and not_list filters use it as it is. Senders, Subscriptions, the open loops and Window also count
+// mail from an address nobody writes from by hand (see IsBulk), which no header reveals.
+var bulkExpr = schema.HeaderBulk("m")
 
 // realAttachment is true for a message with at least one attachment that is not an inline image.
 const realAttachment = `EXISTS (SELECT 1 FROM attachment at WHERE at.message_id = m.id AND at.is_inline = 0)`

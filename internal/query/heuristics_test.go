@@ -64,6 +64,90 @@ func TestWords(t *testing.T) {
 		if got := words(in); got != want {
 			t.Errorf("words(%q) = %q, want %q", in, got, want)
 		}
+		if got := Words(in); got != want {
+			t.Errorf("Words(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for email, want := range map[string]string{
+		"no-reply.billing@acme.example": " no reply billing ",
+		"Sam.Okafor@acme.example":       " sam okafor ",
+		"orders":                        " orders ",
+		"":                              " ",
+	} {
+		if got := SenderWords(email); got != want {
+			t.Errorf("SenderWords(%q) = %q, want %q", email, got, want)
+		}
+	}
+}
+
+// The guesses other packages borrow give the same answers as the ones a brief's window is built from.
+func TestExportedGuesses(t *testing.T) {
+	for subject, want := range map[string]string{
+		"Your receipt from Northwind":     "receipt",
+		"Invoices for November":           "invoice",
+		"Order #1042 confirmed":           "order",
+		"Payment received, thank you":     "payment",
+		"Your subscription renews soon":   "subscription",
+		"Refund issued":                   "refund",
+		"Thanks for your purchase":        "purchase",
+		"Renewal notice":                  "renewal",
+		"Order now and save 20%":          "order", // a wide net, on purpose
+		"Border crossing times":           "",
+		"Reordering the bookshelf":        "",
+		"Lunch on Friday?":                "",
+		"":                                "",
+		"Your flight itinerary: SEA-LIS":  "",
+		"Out for delivery: your package":  "",
+		"Re: the invoice you asked about": "invoice",
+	} {
+		word, ok := LooksLikeReceiptSubject(subject)
+		if word != want || ok != (want != "") {
+			t.Errorf("LooksLikeReceiptSubject(%q) = %q, %v; want %q", subject, word, ok, want)
+		}
+		if ok != receiptSignal.matchSubject(subject) {
+			t.Errorf("LooksLikeReceiptSubject(%q) disagrees with what Window.Receipts goes by", subject)
+		}
+	}
+	for email, want := range map[string]string{
+		"billing@northwind-internet.example": "billing",
+		"no-reply.receipts@fabrikam.example": "receipts",
+		"orders@fabrikam.example":            "orders",
+		"payments@contoso.example":           "payments",
+		"invoice@litware.example":            "invoice",
+		"order@fabrikam.example":             "", // the review adds this one itself
+		"sam@billing.example":                "",
+		"reorders@fabrikam.example":          "",
+		"":                                   "",
+	} {
+		word, ok := IsReceiptSender(email)
+		if word != want || ok != (want != "") {
+			t.Errorf("IsReceiptSender(%q) = %q, %v; want %q", email, word, ok, want)
+		}
+		if ok != receiptSignal.matchSender(email) {
+			t.Errorf("IsReceiptSender(%q) disagrees with what Window.Receipts goes by", email)
+		}
+	}
+	for _, email := range []string{"noreply@fabrikam.example", "do.not.reply@tailspin.example", "mailer-daemon@example.com", "sam@acme.example", "info@litware.example", ""} {
+		if IsAutomatedSender(email) != looksAutomated(email) {
+			t.Errorf("IsAutomatedSender(%q) disagrees with looksAutomated", email)
+		}
+	}
+	for _, c := range []struct {
+		headers bool
+		from    string
+		want    bool
+	}{
+		{true, "news@climate.example", true},
+		{true, "sam@acme.example", true}, // a person's mail sent through a list
+		{false, "no-reply@streamco.example", true},
+		{false, "notifications@contoso.example", true},
+		{false, "sam@acme.example", false},
+		{false, "info@litware.example", false}, // a desk, not a machine
+		{false, "", false},
+	} {
+		if got := IsBulk(c.headers, c.from); got != c.want {
+			t.Errorf("IsBulk(%v, %q) = %v, want %v", c.headers, c.from, got, c.want)
+		}
 	}
 }
 

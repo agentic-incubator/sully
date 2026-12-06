@@ -8,7 +8,9 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"unicode"
+
+	"github.com/agentic-incubator/sully/internal/query"
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 // This file decides which mail is worth showing to the model: receipts, orders, invoices, bookings,
@@ -47,15 +49,18 @@ var (
 		"subscription confirmation", "renewal", "your purchase", "purchase confirmation", "you paid", "has been charged",
 		"billing statement", "your bill", "your trip", "your stay", "your donation", "thank you for your donation",
 	}
-	// weakSubjects need a second sign: a billing sender, or a machine as the sender.
-	weakSubjects = []string{
-		"order", "payment", "booking", "reservation", "purchase", "subscription", "ticket", "statement", "charge",
-		"charged", "paid", "billing", "shipped", "confirmation",
+	// Weak subjects need a second sign: a billing sender, or a machine as the sender. They are the words
+	// the query package looks for in a subject (query.LooksLikeReceiptSubject: receipt, invoice, order,
+	// payment, renewal, subscription, refund, purchase), which is what a brief calls receipt-like, and
+	// these further ones.
+	moreWeakSubjects = []string{
+		"booking", "reservation", "ticket", "statement", "charge", "charged", "paid", "billing", "shipped", "confirmation",
 	}
-	// receiptSenders are words in the part of an address before the "@".
-	receiptSenders = []string{
-		"billing", "receipt", "receipts", "invoice", "invoices", "order", "orders", "payment", "payments",
-		"booking", "bookings", "reservation", "reservations", "tickets", "checkout",
+	// Receipt senders are the addresses the query package knows bills to come from
+	// (query.IsReceiptSender: billing@, receipts@, invoices@, orders@, payments@), and these further
+	// words in the part of an address before the "@".
+	moreReceiptSenders = []string{
+		"order", "payment", "booking", "bookings", "reservation", "reservations", "tickets", "checkout",
 	}
 	// receiptFiles are words in the name of a PDF attachment.
 	receiptFiles = []string{
@@ -73,37 +78,18 @@ var (
 	}
 	// afterSales mention an order that was already counted: requests for a rating, reminders of a basket.
 	afterSales = []string{"how was", "rate your", "review your", "feedback", "survey", "your cart", "in your basket"}
-	// machineSenders are words in an address nobody writes from by hand. The query package has a list
-	// like it, unexported.
-	machineSenders = []string{
-		"noreply", "donotreply", "notification", "notifications", "notify", "alert", "alerts", "automated", "mailer",
-		"info", "service",
-	}
+	// deskSenders are words in an address that a shop's or a service's desk writes from. For telling a
+	// receipt from a letter they count like a machine's address (query.IsAutomatedSender), though a brief
+	// does not call their mail bulk.
+	deskSenders     = []string{"info", "service"}
 	orderWithNumber = regexp.MustCompile(` order \d`)
 )
 
 // plainWords lowercases s and returns its words separated and surrounded by single spaces, with
 // everything that is not a letter or a digit turned into a space: " your order 1042 receipt ". A phrase
-// then matches at the start of a word with strings.Contains(w, " "+phrase).
-func plainWords(s string) string {
-	var b strings.Builder
-	b.Grow(len(s) + 2)
-	b.WriteByte(' ')
-	space := true
-	for _, r := range strings.ToLower(s) {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			b.WriteRune(r)
-			space = false
-		} else if !space {
-			b.WriteByte(' ')
-			space = true
-		}
-	}
-	if !space {
-		b.WriteByte(' ')
-	}
-	return b.String()
-}
+// then matches at the start of a word with strings.Contains(w, " "+phrase). It is query.Words: the
+// review and the brief read subjects the same way.
+func plainWords(s string) string { return query.Words(s) }
 
 // startsWord reports whether one of the phrases begins at the start of a word of w (see plainWords).
 func startsWord(w string, phrases []string) (string, bool) {
@@ -125,13 +111,6 @@ func wholeWord(w string, words []string) (string, bool) {
 	return "", false
 }
 
-func localPart(email string) string {
-	if i := strings.LastIndex(email, "@"); i >= 0 {
-		return email[:i]
-	}
-	return email
-}
-
 // domainOf returns the part of an address after the "@", lowercase.
 func domainOf(email string) string {
 	if i := strings.LastIndex(email, "@"); i >= 0 {
@@ -140,14 +119,32 @@ func domainOf(email string) string {
 	return ""
 }
 
+// fromMachine reports whether an address is one nobody writes from by hand: what the query package
+// calls an automated sender (no-reply@, notifications@), or a desk (info@, service@).
 func fromMachine(email string) bool {
-	local := strings.ToLower(localPart(email))
-	joined := strings.NewReplacer("-", "", "_", "", ".", "", "+", "").Replace(local)
-	if strings.Contains(joined, "noreply") || strings.Contains(joined, "donotreply") {
+	if query.IsAutomatedSender(email) {
 		return true
 	}
-	_, ok := wholeWord(plainWords(local), machineSenders)
+	_, ok := wholeWord(query.SenderWords(email), deskSenders)
 	return ok
+}
+
+// weakSubject reports whether a subject (as plainWords gives it) has one of the words that mention
+// money or a booking without saying that any moved, and which word it was.
+func weakSubject(subject, w string) (string, bool) {
+	if word, ok := query.LooksLikeReceiptSubject(subject); ok {
+		return word, true
+	}
+	return startsWord(w, moreWeakSubjects)
+}
+
+// receiptSender reports whether an address is one that receipts, orders or bookings come from, and
+// which word in it said so.
+func receiptSender(email string) (string, bool) {
+	if word, ok := query.IsReceiptSender(email); ok {
+		return word, true
+	}
+	return wholeWord(query.SenderWords(email), moreReceiptSenders)
 }
 
 // LooksLikeReceipt reports whether a message is worth reading for purchases, and why.
@@ -172,8 +169,8 @@ func LooksLikeReceipt(m Mail) (why string, ok bool) {
 	if !isStrong && orderWithNumber.MatchString(subject) {
 		strong, isStrong = "order number", true
 	}
-	weak, isWeak := startsWord(subject, weakSubjects)
-	sender, isSender := wholeWord(plainWords(localPart(m.FromEmail)), receiptSenders)
+	weak, isWeak := weakSubject(m.Subject, subject)
+	sender, isSender := receiptSender(m.FromEmail)
 	switch {
 	case marketing && m.Bulk:
 		return "", false // a newsletter that says "order" is still a newsletter
@@ -189,14 +186,13 @@ func LooksLikeReceipt(m Mail) (why string, ok bool) {
 	return "", false
 }
 
-// bulkSQL is true for list mail and automated mail, going by the mail's headers. It is the test the
-// store uses to fill sender_stats.bulk, and the query package has the same one, unexported.
-const bulkSQL = `(m.list_id <> '' OR m.list_unsubscribe <> '' OR lower(m.precedence) IN ('bulk', 'list', 'junk')
-  OR (m.auto_submitted <> '' AND lower(m.auto_submitted) <> 'no'))`
+// bulkSQL is true for list mail and automated mail, going by the mail's headers: the one test the store,
+// the query package and this one share.
+var bulkSQL = schema.HeaderBulk("m")
 
 // candidateSQL lists received mail that has not been read for purchases yet. Mail the person wrote,
 // and mail in the trash, in junk and in drafts, is left out.
-const candidateSQL = `
+var candidateSQL = `
 SELECT m.id, m.received_at, m.subject, coalesce(fa.display_name, ''), coalesce(fa.email, ''), ` + bulkSQL + `,
   coalesce((SELECT group_concat(CASE WHEN at.filename = '' THEN 'attachment.pdf' ELSE at.filename END, char(10))
     FROM attachment at WHERE at.message_id = m.id AND at.is_inline = 0

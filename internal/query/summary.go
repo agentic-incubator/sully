@@ -41,7 +41,7 @@ type MessageSummary struct {
 	Score       float64          `json:"score,omitempty"`
 }
 
-const summaryColumns = `m.id, coalesce(m.thread_id, 0), ac.email, ac.provider, m.received_at,
+var summaryColumns = `m.id, coalesce(m.thread_id, 0), ac.email, ac.provider, m.received_at,
   coalesce(fa.display_name, ''), coalesce(fa.email, ''), m.subject, f.path, m.seen, m.flagged, ` + bulkExpr + `,
   m.client_link, m.web_link`
 

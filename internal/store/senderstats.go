@@ -4,6 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"slices"
+	"strings"
+
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 const secondsPerDay = 86400.0
@@ -16,6 +19,18 @@ const (
 	mineInEnabledAccount = `mine.` + inEnabledAccount
 )
 
+// countSenders fills sender_stats with one row per sender: first and last mail, how many, how many were
+// opened, and whether any of it is list or automated mail going by its headers (schema.HeaderBulk, the
+// test searches and briefs use too). The statement is put together once, from fixed text in sully's own
+// source only: nothing a person or a mail wrote is ever part of it.
+var countSenders = strings.Join([]string{
+	`INSERT INTO sender_stats (address_id, first_seen, last_seen, count, seen_count, bulk)`,
+	`SELECT from_address_id, min(received_at), max(received_at), count(*), sum(seen),`,
+	`  max(CASE WHEN`, schema.HeaderBulk(""), `THEN 1 ELSE 0 END)`,
+	`FROM message WHERE from_address_id IS NOT NULL AND`, inEnabledAccount,
+	`GROUP BY from_address_id`,
+}, "\n")
+
 // RebuildSenderStats recomputes sender_stats from the mail of the accounts that are turned on: for each
 // sender, when they first and last wrote, how often, the usual gap between their mails, how many were
 // opened, whether they send list or automated mail, and whether the person ever replied to them. Mail of
@@ -26,15 +41,7 @@ func (d *DB) RebuildSenderStats(ctx context.Context) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM sender_stats`); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO sender_stats (address_id, first_seen, last_seen, count, seen_count, bulk)
-			SELECT from_address_id, min(received_at), max(received_at), count(*), sum(seen),
-			  max(CASE WHEN list_id <> '' OR list_unsubscribe <> ''
-			            OR lower(precedence) IN ('bulk', 'list', 'junk')
-			            OR (auto_submitted <> '' AND lower(auto_submitted) <> 'no')
-			       THEN 1 ELSE 0 END)
-			FROM message WHERE from_address_id IS NOT NULL AND `+inEnabledAccount+`
-			GROUP BY from_address_id`); err != nil {
+		if _, err := tx.ExecContext(ctx, countSenders); err != nil {
 			return err
 		}
 		gaps, err := medianGaps(ctx, tx)

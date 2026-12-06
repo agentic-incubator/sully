@@ -298,8 +298,22 @@ func checkMail(t *testing.T, y *year, got Totals) {
 	if in.Busiest != time.March || in.Quietest != time.February && in.Quietest != time.January {
 		t.Errorf("busiest %s, quietest %s", in.Busiest, in.Quietest)
 	}
-	if in.BulkSenders != 2 || in.Bulk != 72 || len(in.NeverOpened) != 1 || in.NeverOpened[0].Name != "The Daily Fable" || in.NeverOpenedOf != 48 {
+	// Two newsletters (48 and 24 mails) and StreamCo's twelve charges, which carry no list header but
+	// come from no-reply@: a brief calls those bulk, so the review does too.
+	if in.BulkSenders != 3 || in.Bulk != 48+24+12 || len(in.NeverOpened) != 1 || in.NeverOpened[0].Name != "The Daily Fable" || in.NeverOpenedOf != 48 {
 		t.Errorf("inbox = %+v", in)
+	}
+	// "Bulk" is one number: what a brief's window over the same year counts.
+	win, err := y.engine().Window(context.Background(), got.Start, got.End)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bulk := 0
+	for _, a := range win.Accounts {
+		bulk += a.Bulk
+	}
+	if in.Bulk != bulk || in.Bulk != win.Bulk.Count {
+		t.Errorf("the review counts %d bulk mails, the year's window %d (%d in its list)", in.Bulk, bulk, win.Bulk.Count)
 	}
 	// Counted again from the fixture's own list of what was in the Inbox when.
 	small := 0

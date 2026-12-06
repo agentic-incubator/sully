@@ -145,7 +145,7 @@ func (e *Engine) NeedsYou(ctx context.Context, opts LoopOptions) ([]Loop, error)
 	var open []lastMessage
 	var ids []int64
 	for _, l := range last {
-		if l.fromMe || l.fromEmail == "" || l.answered || l.replied || l.bulk || looksAutomated(l.fromEmail) {
+		if l.fromMe || l.fromEmail == "" || l.answered || l.replied || IsBulk(l.bulk, l.fromEmail) {
 			continue
 		}
 		open = append(open, l)

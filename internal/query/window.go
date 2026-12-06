@@ -196,7 +196,7 @@ func (e *Engine) Window(ctx context.Context, start, end time.Time) (WindowData, 
 			position++
 			data.Total++
 			// A machine's address is bulk even when its mail carries no list header.
-			r.bulk = r.bulk || looksAutomated(r.fromEmail)
+			r.bulk = IsBulk(r.bulk, r.fromEmail)
 			account := accounts[r.accountID]
 			if account == nil {
 				account = &AccountCount{}
@@ -348,9 +348,7 @@ func (e *Engine) Window(ctx context.Context, start, end time.Time) (WindowData, 
 // the mail's headers alone.
 func markAutomated(messages []MessageSummary) {
 	for i := range messages {
-		if looksAutomated(messages[i].From.Email) {
-			messages[i].Bulk = true
-		}
+		messages[i].Bulk = IsBulk(messages[i].Bulk, messages[i].From.Email)
 	}
 }
 

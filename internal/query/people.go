@@ -124,7 +124,7 @@ func (e *Engine) Senders(ctx context.Context, f SenderFilters) ([]Sender, error)
 			return nil, err
 		}
 		// A machine's address is bulk even when its mail carries no list header.
-		s.Bulk = s.Bulk || looksAutomated(s.Email)
+		s.Bulk = IsBulk(s.Bulk, s.Email)
 		if wantBulk != nil && s.Bulk != *wantBulk {
 			continue
 		}
@@ -235,7 +235,7 @@ func (e *Engine) Subscriptions(ctx context.Context, f SubFilters) ([]Subscriptio
 				return err
 			}
 			r.LooksLikeReceipt = receipts[r.id]*2 >= r.Count
-			if !bulk && !looksAutomated(r.Email) && !r.LooksLikeReceipt {
+			if !IsBulk(bulk, r.Email) && !r.LooksLikeReceipt {
 				return nil // a person who writes often is not a subscription
 			}
 			if f.ReceiptsOnly && !r.LooksLikeReceipt {

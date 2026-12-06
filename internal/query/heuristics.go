@@ -60,8 +60,58 @@ var automatedSenders = []string{
 	"notify", "alert", "alerts", "automated", "mailer", "daemon",
 }
 
-// words lowercases s and returns it as words separated and surrounded by single spaces, with
-// everything that is not a letter or a digit turned into a space: " your order 1042 receipt ".
+// Words lowercases s and returns it as words separated and surrounded by single spaces, with
+// everything that is not a letter or a digit turned into a space: " your order 1042 receipt ". A phrase
+// then begins at the start of a word when the result contains " "+phrase, and is a whole word when it
+// contains " "+phrase+" ". Every guess in this file, and the annual review's, reads text this way.
+func Words(s string) string { return words(s) }
+
+// SenderWords returns the part of an address before the "@" as Words does: "no-reply.billing@acme.example"
+// gives " no reply billing ".
+func SenderWords(email string) string { return words(localPart(email)) }
+
+// LooksLikeReceiptSubject reports whether a subject mentions a receipt, an invoice, an order, a payment,
+// a renewal, a subscription, a refund or a purchase, and which of those words it was. It is a wide net:
+// a newsletter that says "order now" passes too. Window.Receipts and Subscription.LooksLikeReceipt go by
+// it, and the annual review starts from it before it looks closer.
+func LooksLikeReceiptSubject(subject string) (word string, ok bool) {
+	return firstMatch(words(subject), receiptSignal.subject, false)
+}
+
+// IsReceiptSender reports whether an address is one that bills are sent from (billing@, receipts@,
+// invoices@, orders@, payments@), and which word said so.
+func IsReceiptSender(email string) (word string, ok bool) {
+	return firstMatch(words(localPart(email)), receiptSignal.sender, true)
+}
+
+// IsAutomatedSender reports whether an address is one people do not write from: no-reply@,
+// notifications@, mailer-daemon@ and the like. No header says so; the address does.
+func IsAutomatedSender(email string) bool { return looksAutomated(email) }
+
+// IsBulk is the one answer to "is this mail from a list or a machine": its headers say so (headerBulk,
+// the test in schema.HeaderBulk, which MessageSummary.Bulk carries), or it comes from an address nobody
+// writes from by hand. A brief's window, Senders, Subscriptions, the open loops and the annual review
+// all count bulk mail this way.
+func IsBulk(headerBulk bool, fromEmail string) bool {
+	return headerBulk || looksAutomated(fromEmail)
+}
+
+// firstMatch returns the first of the phrases found in w (text as Words gives it): at the start of a
+// word, or as a whole word.
+func firstMatch(w string, phrases []string, whole bool) (string, bool) {
+	for _, phrase := range phrases {
+		needle := " " + phrase
+		if whole {
+			needle += " "
+		}
+		if strings.Contains(w, needle) {
+			return phrase, true
+		}
+	}
+	return "", false
+}
+
+// words is Words.
 func words(s string) string {
 	var b strings.Builder
 	b.Grow(len(s) + 2)
@@ -91,23 +141,13 @@ func localPart(email string) string {
 }
 
 func (s signal) matchSubject(subject string) bool {
-	w := words(subject)
-	for _, phrase := range s.subject {
-		if strings.Contains(w, " "+phrase) {
-			return true
-		}
-	}
-	return false
+	_, ok := firstMatch(words(subject), s.subject, false)
+	return ok
 }
 
 func (s signal) matchSender(email string) bool {
-	w := words(localPart(email))
-	for _, word := range s.sender {
-		if strings.Contains(w, " "+word+" ") {
-			return true
-		}
-	}
-	return false
+	_, ok := firstMatch(words(localPart(email)), s.sender, true)
+	return ok
 }
 
 func (s signal) match(subject, fromEmail string) bool {
@@ -133,13 +173,8 @@ func looksAutomated(email string) bool {
 	if strings.Contains(joined, "noreply") || strings.Contains(joined, "donotreply") {
 		return true
 	}
-	w := words(local)
-	for _, word := range automatedSenders {
-		if strings.Contains(w, " "+word+" ") {
-			return true
-		}
-	}
-	return false
+	_, ok := firstMatch(words(local), automatedSenders, true)
+	return ok
 }
 
 // File kinds, for "attachments by type".

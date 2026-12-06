@@ -74,12 +74,15 @@ type QuietSender struct {
 
 // Inbox is the inbox section.
 type Inbox struct {
-	Months        [12]int // messages per month
-	Busiest       time.Month
-	Quietest      time.Month
-	Received      int
-	Bulk          int // mail whose headers say it went to a list or was sent by a machine
-	BulkSenders   int
+	Months   [12]int // messages per month
+	Busiest  time.Month
+	Quietest time.Month
+	Received int
+	// Bulk is the mail from lists and machines, counted the way a brief counts it (query.IsBulk): the
+	// headers say so, or the address is one nobody writes from by hand. It is the year's window's own
+	// number, so the review and a brief of the same days cannot disagree.
+	Bulk          int
+	BulkSenders   int           // the addresses that sent it
 	NeverOpened   []QuietSender // newsletters never opened all year, the busiest first
 	NeverOpenedOf int           // how many mails they sent between them
 	// SmallDays is on how many of Days the Inbox ended the day under SmallLimit messages, going by
@@ -143,11 +146,10 @@ func fromPerson(email string) bool {
 	if fromMachine(email) {
 		return false
 	}
-	local := plainWords(localPart(email))
-	if _, desk := wholeWord(local, receiptSenders); desk {
+	if _, desk := receiptSender(email); desk {
 		return false
 	}
-	_, desk := wholeWord(local, roleSenders)
+	_, desk := wholeWord(query.SenderWords(email), roleSenders)
 	return !desk
 }
 
@@ -180,6 +182,9 @@ func (t *Totals) mail(ctx context.Context, ro *sql.DB, q MailReader, rows []Row,
 	}
 	t.Mail.Filed, t.Mail.MonthFolders = w.FiledTotal, len(w.Filed)
 	t.Inbox.Received = t.Mail.Received
+	for _, a := range w.Accounts {
+		t.Inbox.Bulk += a.Bulk
+	}
 	for _, k := range w.AttachmentsReceived {
 		t.Work.Attachments += k.Count
 		t.Work.ByKind = append(t.Work.ByKind, KindCount{Kind: k.Kind, Count: k.Count})
@@ -481,18 +486,26 @@ func signatureNotice(subject, fromEmail string) (state int, document string) {
 	return state, document
 }
 
-// newsletters counts who sends bulk mail, and which of them was never opened all year.
+// newsletters counts who sends bulk mail, and which of them was never opened all year. A sender's mail
+// is bulk by the same rule the year's window used for Inbox.Bulk (query.IsBulk): every mail of an
+// address nobody writes from by hand, and otherwise the mails whose headers say so.
 func (t *Totals) newsletters(ctx context.Context, ro *sql.DB) error {
-	err := each(ctx, ro, `SELECT fa.display_name, fa.email, count(*), sum(m.seen)`+receivedSQL+` AND `+bulkSQL+`
-		GROUP BY fa.id ORDER BY count(*) DESC, fa.email`,
+	err := each(ctx, ro, `SELECT fa.display_name, fa.email, count(*), sum(m.seen),
+		  sum(CASE WHEN `+bulkSQL+` THEN 1 ELSE 0 END), sum(CASE WHEN `+bulkSQL+` THEN m.seen ELSE 0 END)`+receivedSQL+`
+		GROUP BY fa.id ORDER BY fa.email`,
 		[]any{t.Start.Unix(), t.End.Unix()}, func(scan func(...any) error) error {
 			var name, email string
-			var sent, opened int
-			if err := scan(&name, &email, &sent, &opened); err != nil {
+			var all, allOpened, sent, opened int
+			if err := scan(&name, &email, &all, &allOpened, &sent, &opened); err != nil {
 				return err
 			}
+			if query.IsBulk(false, email) {
+				sent, opened = all, allOpened
+			}
+			if sent == 0 {
+				return nil
+			}
 			t.Inbox.BulkSenders++
-			t.Inbox.Bulk += sent
 			if opened == 0 && sent >= newsletterMails {
 				t.Inbox.NeverOpened = append(t.Inbox.NeverOpened, QuietSender{Name: nameOr(name, email), Email: email, Sent: sent})
 				t.Inbox.NeverOpenedOf += sent
@@ -502,6 +515,8 @@ func (t *Totals) newsletters(ctx context.Context, ro *sql.DB) error {
 	if err != nil {
 		return fmt.Errorf("count the newsletters: %w", err)
 	}
+	// The rows came by address; a stable sort puts the busiest first and keeps that order among equals.
+	sort.SliceStable(t.Inbox.NeverOpened, func(i, j int) bool { return t.Inbox.NeverOpened[i].Sent > t.Inbox.NeverOpened[j].Sent })
 	return nil
 }
 
