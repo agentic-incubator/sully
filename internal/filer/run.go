@@ -65,11 +65,12 @@ var errNoAnswer = errors.New("the mail app gave no answer for this message")
 //
 // A single message the client could not move is counted and listed the same way, and asked for again
 // after a wait that grows from a minute to an hour. One kind is never asked for again: when the client
-// says it cannot make the move at all (its error for that message wraps bridge.ErrUnsupported: a move
-// its rules refuse, or one that ended as a copy, so the message is now in both folders). That message
-// is not recorded as filed, it is counted and listed in this run only, its reason goes to the filing
-// log, and from then on it shows under Plan.CantMove, also after sully is restarted. A second try
-// could only repeat the refusal or make another copy.
+// says it will never make the move (its error for that message is a bridge.ErrRefused, a move its
+// rules refuse, or a bridge.ErrCopiedNotMoved, a move that ended as a copy, so the message is now in
+// both folders). That message is not recorded as filed, it is counted and listed in this run only, its
+// reason goes to the filing log, and from then on it shows under Plan.CantMove, also after sully is
+// restarted. A second try could only repeat the refusal or make another copy. A plain
+// bridge.ErrUnsupported is not of that kind: it is asked for again after the wait.
 func (f *Filer) Run(ctx context.Context, o Options) (Report, error) {
 	if err := ctx.Err(); err != nil {
 		return Report{Paused: true}, err
@@ -337,7 +338,7 @@ func plainReason(err error) string {
 		return "the mail app refused; run `sully doctor` to check sully's permissions"
 	case errors.Is(err, bridge.ErrNotFound):
 		return "the mail app could not find this message; it may have been moved or deleted"
-	case errors.Is(err, bridge.ErrUnsupported):
+	case errors.Is(err, bridge.ErrUnsupported), errors.Is(err, bridge.ErrRefused), errors.Is(err, bridge.ErrCopiedNotMoved):
 		// The mail app's own words say what it cannot do: nothing at all on this computer, a move its
 		// rules refuse, or a move that ended as a copy.
 		return "the mail app can't make this move: " + cut(err.Error())

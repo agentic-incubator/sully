@@ -52,10 +52,14 @@ func (f *Filer) noteMoved(messageID int64) {
 
 // ---- moves the mail app cannot make ----
 //
-// Some failures are not worth a second try. When the mail app says of one message that it cannot
-// make this move (an error wrapping bridge.ErrUnsupported), asking again gets the same answer, and
-// can do harm: Thunderbird reports "copied, not moved" this way, and every further try would leave
+// Some failures are not worth a second try. When the mail app says of one message that its rules
+// refuse this move (bridge.ErrRefused), asking again gets the same answer. When it says the move ended
+// as a copy (bridge.ErrCopiedNotMoved), asking again can do harm: every further try would leave
 // another copy in the month folder. Such a message is asked for once and then left alone, for good.
+//
+// Nothing else is given up on. A plain bridge.ErrUnsupported for one message says the mail app could
+// not do it here and now, not that it never can (a missing piece may be put right), so that message is
+// asked for again after the usual wait, like any other failure.
 //
 // UNVERIFIED: that a second try leaves a second copy has not been seen with a real Thunderbird. The
 // stand-in add-on keeps one copy however often it is asked, so no test here can show it. Asking once
@@ -69,9 +73,10 @@ func (f *Filer) noteMoved(messageID int64) {
 // rows by it, so change the words only together with a way to still recognize the old ones.
 const reasonNotAgain = "the mail app can't move this message, so sully will not ask again"
 
-// cantMove reports whether the mail app said of this one message that it cannot make the move.
+// cantMove reports whether the mail app said of this one message that it will never make the move:
+// its rules refuse it, or the move ended as a copy.
 func cantMove(err error) bool {
-	return errors.Is(err, bridge.ErrUnsupported) && !stopsRun(err)
+	return (errors.Is(err, bridge.ErrRefused) || errors.Is(err, bridge.ErrCopiedNotMoved)) && !stopsRun(err)
 }
 
 // notAgainReason words such a failure for the filing log and the person: the fixed opening, then

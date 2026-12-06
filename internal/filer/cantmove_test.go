@@ -13,17 +13,21 @@ import (
 	"github.com/agentic-incubator/sully/internal/store"
 )
 
-// cannot is what a mail client says when it cannot make a move at all. Like the Thunderbird bridge's
-// own two errors it wraps bridge.ErrUnsupported and keeps its own words.
-type cannot string
+// cannot is what a mail client says when it will never make a move. Like the Thunderbird bridge's own
+// two errors it is one of package bridge's two (kind), is also a bridge.ErrUnsupported, and keeps its
+// own words.
+type cannot struct {
+	text string
+	kind error
+}
 
-func (c cannot) Error() string { return string(c) }
+func (c cannot) Error() string { return c.text }
 
-func (c cannot) Unwrap() error { return bridge.ErrUnsupported }
+func (c cannot) Unwrap() []error { return []error{c.kind, bridge.ErrUnsupported} }
 
-const (
-	errCopied  = cannot("the message was copied instead of moved, so it is now in both folders")
-	errRefused = cannot("refused by the mail app's rules: nothing is ever moved into Trash")
+var (
+	errCopied  = cannot{"the message was copied instead of moved, so it is now in both folders", bridge.ErrCopiedNotMoved}
+	errRefused = cannot{"refused by the mail app's rules: nothing is ever moved into Trash", bridge.ErrRefused}
 )
 
 // stubborn is a mail client that will not move some messages. For those it answers with the error
@@ -51,7 +55,7 @@ func (s *stubborn) Move(ctx context.Context, refs []bridge.MessageRef, to bridge
 	for i, ref := range refs {
 		s.asked[ref.MessageID]++
 		if err := s.wont[ref.MessageID]; err != nil {
-			if errors.Is(err, errCopied) {
+			if errors.Is(err, bridge.ErrCopiedNotMoved) {
 				s.copies[ref.MessageID]++
 			}
 			results[i] = bridge.MoveResult{Ref: ref, Err: err}
@@ -83,6 +87,9 @@ func TestMoveTheMailAppCannotMakeIsAskedForOnce(t *testing.T) {
 	}{
 		{"copied instead of moved", fmt.Errorf("%w: the server kept the original", errCopied), "it is now in both folders"},
 		{"refused by the mail app's rules", errRefused, "refused by the mail app's rules"},
+		// Package bridge's own two errors, from a mail client that has no words of its own for them.
+		{"copied, in the bridge's words", fmt.Errorf("move: %w", bridge.ErrCopiedNotMoved), "copied instead of moved"},
+		{"refused, in the bridge's words", fmt.Errorf("%w: nothing is ever moved into Trash", bridge.ErrRefused), "nothing is ever moved into Trash"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -189,8 +196,79 @@ func TestMoveTheMailAppCannotMakeIsAskedForOnce(t *testing.T) {
 			w.now = w.now.Add(24 * time.Hour)
 			mustRun(t, f, Options{Backfill: true, Refile: true})
 			notFiled("after a backfill")
-			if tc.err != errRefused && client.copies["stuck@example.net"] != 1 {
+			if errors.Is(tc.err, bridge.ErrCopiedNotMoved) && client.copies["stuck@example.net"] != 1 {
 				t.Errorf("%d copies were made, want the one from the first try", client.copies["stuck@example.net"])
+			}
+		})
+	}
+}
+
+// A plain "not supported here" for one message is not a refusal for good: the mail app could not do
+// it here and now, and a missing piece may be put right. sully does not give up on that message. It
+// waits, as after any failure, and asks again; a restart forgets the wait and asks at once.
+func TestPlainUnsupportedForOneMessageIsTriedAgain(t *testing.T) {
+	for name, unsupported := range map[string]error{
+		"bare":    bridge.ErrUnsupported,
+		"wrapped": fmt.Errorf("%w: a made-up missing piece", bridge.ErrUnsupported),
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			stuck := w.add(gmailRef, "INBOX", mailSpec{id: "stuck@example.net", received: day(2026, 12, 1)})
+			fine := w.add(gmailRef, "INBOX", mailSpec{id: "fine@example.net", received: day(2026, 12, 2)})
+			client := newStubborn(w.client, map[string]error{"stuck@example.net": unsupported})
+			f := w.filer(nil)
+			f.Client = client
+
+			rep, err := f.Run(bg(), Options{})
+			if err != nil || rep.Moved != 1 || rep.Failed != 1 || rep.ClientDown || rep.NeedsPermission {
+				t.Fatalf("err = %v, report = %+v", err, rep)
+			}
+			if w.where(fine) != "2026/12" {
+				t.Errorf("the ordinary message is in %q", w.where(fine))
+			}
+			reason := rep.Failures[0].Reason
+			if strings.HasPrefix(reason, reasonNotAgain) || !strings.Contains(reason, "can't make this move") {
+				t.Errorf("reason = %q, want a failure sully tries again", reason)
+			}
+			if e := w.store.entriesFor(stuck); len(e) != 1 || e[0].Error != reason {
+				t.Errorf("log = %+v", e)
+			}
+			if plan := mustPlan(t, f, Options{}); plan.CantMove != 0 || plan.Retrying != 1 {
+				t.Errorf("plan = %+v, want the message waiting to be tried again", plan)
+			}
+
+			// Within the wait it is not asked for; after the wait it is, and the wait grows.
+			w.now = w.now.Add(15 * time.Second)
+			mustRun(t, f, Options{})
+			if got := client.asked["stuck@example.net"]; got != 1 {
+				t.Errorf("asked %d times within the first minute, want once", got)
+			}
+			w.now = w.now.Add(time.Minute)
+			if rep := mustRun(t, f, Options{}); rep.Failed != 1 || rep.Plan.CantMove != 0 {
+				t.Errorf("after the wait: %+v", rep)
+			}
+			if got := client.asked["stuck@example.net"]; got != 2 {
+				t.Errorf("asked %d times after the first wait, want twice", got)
+			}
+			w.now = w.now.Add(time.Minute)
+			mustRun(t, f, Options{})
+			if got := client.asked["stuck@example.net"]; got != 2 {
+				t.Errorf("asked %d times one minute after the second failure, want the wait to have grown", got)
+			}
+
+			// A restarted sully reads nothing back that holds the message: it asks at once.
+			restarted := w.filer(nil)
+			restarted.Client = client
+			if plan := mustPlan(t, restarted, Options{}); plan.CantMove != 0 || plan.Due != 1 {
+				t.Errorf("after a restart the plan = %+v, want the message due", plan)
+			}
+			// The missing piece is put right: the message is filed.
+			delete(client.wont, "stuck@example.net")
+			if rep := mustRun(t, restarted, Options{}); rep.Moved != 1 || rep.Failed != 0 {
+				t.Errorf("after it was put right: %+v", rep)
+			}
+			if w.where(stuck) != "2026/12" || !w.store.filed(stuck) {
+				t.Errorf("the message is in %q", w.where(stuck))
 			}
 		})
 	}
@@ -287,14 +365,18 @@ func TestCantMoveIsOnlyAboutOneMessage(t *testing.T) {
 	}{
 		{errCopied, true},
 		{fmt.Errorf("move: %w", errRefused), true},
-		{bridge.ErrUnsupported, true},
+		{bridge.ErrCopiedNotMoved, true},
+		{fmt.Errorf("%w: into Trash", bridge.ErrRefused), true},
+		// "Not supported here" alone does not say "never": the message is tried again later.
+		{bridge.ErrUnsupported, false},
+		{fmt.Errorf("%w: the osascript program was not found", bridge.ErrUnsupported), false},
 		{errBoom, false},
 		{bridge.ErrNotFound, false},
 		{bridge.ErrClientNotRunning, false},
 		{bridge.ErrPermission, false},
 		// A closed mail app or a missing permission ends the run, whatever else the error says.
-		{fmt.Errorf("%w: %w", bridge.ErrClientNotRunning, bridge.ErrUnsupported), false},
-		{fmt.Errorf("%w: %w", bridge.ErrPermission, bridge.ErrUnsupported), false},
+		{fmt.Errorf("%w: %w", bridge.ErrClientNotRunning, bridge.ErrRefused), false},
+		{fmt.Errorf("%w: %w", bridge.ErrPermission, bridge.ErrCopiedNotMoved), false},
 	}
 	for _, tc := range cases {
 		if got := cantMove(tc.err); got != tc.want {

@@ -140,8 +140,12 @@ func TestThunderbirdCopiedNotMovedEndToEnd(t *testing.T) {
 	if tries != 1 {
 		t.Errorf("the filing log has %d entries for the sent message, want 1", tries)
 	}
-	// The filer got there without knowing the Thunderbird bridge: only through bridge.ErrUnsupported.
-	if !errors.Is(thunderbird.ErrCopiedNotMoved, bridge.ErrUnsupported) {
-		t.Error("ErrCopiedNotMoved is no longer a bridge.ErrUnsupported; the filer would ask again and again")
+	// The filer got there without knowing the Thunderbird bridge: only through package bridge's
+	// errors of the same names.
+	if !errors.Is(thunderbird.ErrCopiedNotMoved, bridge.ErrCopiedNotMoved) {
+		t.Error("ErrCopiedNotMoved is no longer a bridge.ErrCopiedNotMoved; the filer would ask again and again")
+	}
+	if !errors.Is(thunderbird.ErrRefused, bridge.ErrRefused) {
+		t.Error("ErrRefused is no longer a bridge.ErrRefused; the filer would ask again and again")
 	}
 }

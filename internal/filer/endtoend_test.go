@@ -182,7 +182,7 @@ func TestCopiedNotMovedEndToEnd(t *testing.T) {
 		}, "Body text that never reaches the index.")
 	}
 	// The Thunderbird bridge's own error, worded as that bridge words it. The filer knows nothing of
-	// that package: it goes by the bridge.ErrUnsupported this error also is.
+	// that package: it goes by the bridge.ErrCopiedNotMoved this error also is.
 	client.FailMove[copied] = fmt.Errorf("%w: the server kept the original", thunderbird.ErrCopiedNotMoved)
 	sync := func() {
 		t.Helper()
