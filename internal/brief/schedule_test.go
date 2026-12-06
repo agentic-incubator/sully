@@ -87,6 +87,11 @@ func TestDue(t *testing.T) {
 		{"six days on", weekly, "2026-12-11 06:00:00", "2026-12-05 06:00:05", false, "Sat 12 Dec"},
 		{"a week on, although the last one ran five seconds late", weekly, "2026-12-12 06:00:00", "2026-12-05 06:00:05", true, "every 7 days at 06:00"},
 		{"a week across the clock change", weekly, "2026-03-14 06:00:00", "2026-03-07 06:00:05", true, ""},
+		// The week is counted from the last brief, also one written by hand: the day of the week moves.
+		{"the usual Saturday after a brief by hand on Wednesday", weekly, "2026-12-12 06:00:00", "2026-12-09 14:00:00", false, "Wed 16 Dec"},
+		{"a week after the brief by hand", weekly, "2026-12-16 06:00:00", "2026-12-09 14:00:00", true, ""},
+		{"a weekly brief that ran a day late", weekly, "2026-12-13 08:00:00", "2026-12-05 06:00:05", true, ""},
+		{"the Saturday after the late one", weekly, "2026-12-19 06:00:00", "2026-12-13 08:00:10", false, "Sun 20 Dec"},
 
 		// Only on some days.
 		{"Saturday is not a day", weekdays, "2026-12-05 06:00:00", "2026-12-04 06:00:05", false, "Saturday is not one of the brief's days (mon-fri)"},

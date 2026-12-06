@@ -20,6 +20,11 @@ import (
 //     counted from midnight by the clock on the wall.
 //   - Any other interval ("7h", "50m"): a brief when that much time has gone by.
 //
+// An interval of several days is counted from the last brief, whoever asked for it: sully does not
+// note whether a brief was written by the timer or by hand. A weekly brief written by hand on a
+// Wednesday, or written late on a Sunday because the computer was asleep, makes that weekday the day of
+// the next one. No mail is lost either way, because each brief starts where the last one ended.
+//
 // brief.days applies to all three. brief.quiet applies to intervals shorter than a day: a brief that
 // comes once a day at a set time is not held back by quiet hours. A brief that was missed (the computer
 // was asleep, or it was quiet time) is not written late many times over: the next one that is due
