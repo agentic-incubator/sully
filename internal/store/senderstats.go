@@ -8,10 +8,19 @@ import (
 
 const secondsPerDay = 86400.0
 
-// RebuildSenderStats recomputes sender_stats from message: for each sender, when they first and last
-// wrote, how often, the usual gap between their mails, how many were opened, whether they send list or
-// automated mail, and whether the person ever replied to them. Counting is done in SQL; the median gap
-// is worked out in Go.
+// inEnabledAccount is true for a message row (written without an alias, or as "mine") of an account the
+// person turned on. Mail of an account that is turned off is not counted anywhere in sender_stats: the
+// person chose not to use it, so it must not shape who "writes most" or who was "answered".
+const (
+	inEnabledAccount     = `account_id IN (SELECT id FROM account WHERE enabled = 1)`
+	mineInEnabledAccount = `mine.` + inEnabledAccount
+)
+
+// RebuildSenderStats recomputes sender_stats from the mail of the accounts that are turned on: for each
+// sender, when they first and last wrote, how often, the usual gap between their mails, how many were
+// opened, whether they send list or automated mail, and whether the person ever replied to them. Mail of
+// an account that is turned off counts for nothing here. Counting is done in SQL; the median gap is
+// worked out in Go.
 func (d *DB) RebuildSenderStats(ctx context.Context) error {
 	return d.inTx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM sender_stats`); err != nil {
@@ -24,7 +33,7 @@ func (d *DB) RebuildSenderStats(ctx context.Context) error {
 			            OR lower(precedence) IN ('bulk', 'list', 'junk')
 			            OR (auto_submitted <> '' AND lower(auto_submitted) <> 'no')
 			       THEN 1 ELSE 0 END)
-			FROM message WHERE from_address_id IS NOT NULL
+			FROM message WHERE from_address_id IS NOT NULL AND `+inEnabledAccount+`
 			GROUP BY from_address_id`); err != nil {
 			return err
 		}
@@ -54,7 +63,7 @@ func (d *DB) RebuildSenderStats(ctx context.Context) error {
 			  CROSS JOIN message mine ON mine.from_address_id = me.id
 			  CROSS JOIN message_reference r ON r.message_id = mine.id
 			  CROSS JOIN message theirs ON theirs.account_id = mine.account_id AND theirs.message_id_hdr = r.ref_message_id_hdr
-			  WHERE me.is_me = 1 AND theirs.from_address_id IS NOT NULL)`); err != nil {
+			  WHERE me.is_me = 1 AND `+mineInEnabledAccount+` AND theirs.from_address_id IS NOT NULL)`); err != nil {
 			return err
 		}
 		// ... or wrote to them in a conversation after they had written in it.
@@ -64,7 +73,7 @@ func (d *DB) RebuildSenderStats(ctx context.Context) error {
 			  FROM address me
 			  CROSS JOIN message mine ON mine.from_address_id = me.id
 			  CROSS JOIN message_recipient rc ON rc.message_id = mine.id AND rc.role IN ('to', 'cc', 'bcc')
-			  WHERE me.is_me = 1 AND mine.thread_id IS NOT NULL AND EXISTS (
+			  WHERE me.is_me = 1 AND `+mineInEnabledAccount+` AND mine.thread_id IS NOT NULL AND EXISTS (
 			    SELECT 1 FROM message theirs INDEXED BY message_thread
 			    WHERE theirs.thread_id = mine.thread_id AND theirs.received_at <= mine.received_at
 			      AND theirs.id <> mine.id AND theirs.from_address_id = rc.address_id))`)
@@ -77,7 +86,7 @@ func (d *DB) RebuildSenderStats(ctx context.Context) error {
 func medianGaps(ctx context.Context, tx *sql.Tx) (map[int64]float64, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT from_address_id, received_at FROM message
-		WHERE from_address_id IS NOT NULL
+		WHERE from_address_id IS NOT NULL AND `+inEnabledAccount+`
 		ORDER BY from_address_id, received_at`)
 	if err != nil {
 		return nil, err

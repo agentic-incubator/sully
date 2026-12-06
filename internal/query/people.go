@@ -177,8 +177,8 @@ type Subscription struct {
 
 // Subscriptions lists recurring senders, the ones with most mail first: senders of list or automated
 // mail, and senders whose subjects look like receipts, with at least two mails. Like Senders it reads
-// sender_stats, which is rebuilt every night. Counts and dates there cover every account the address
-// wrote to.
+// sender_stats, which is rebuilt every night. Counts and dates there cover every account that is turned
+// on which the address wrote to.
 func (e *Engine) Subscriptions(ctx context.Context, f SubFilters) ([]Subscription, error) {
 	cadence := strings.ToLower(strings.TrimSpace(f.Cadence))
 	switch cadence {

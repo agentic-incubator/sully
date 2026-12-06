@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
 	"math"
 	"slices"
@@ -182,6 +183,97 @@ func TestRebuildSenderStats(t *testing.T) {
 	}
 	if n := one[int](t, f.DB, `SELECT count(*) FROM sender_stats s JOIN address a ON a.id = s.address_id WHERE a.email = 'offers@acme.example'`); n != 0 {
 		t.Error("a sender with no mail left must have no stats row")
+	}
+}
+
+// Mail of an account the person turned off counts for nothing: not in how often a sender writes, not
+// in whether the person answered them.
+func TestSenderStatsCountOnlyEnabledAccounts(t *testing.T) {
+	f := newFixture(t)
+	day := 24 * time.Hour
+	work := func(id, from, subject string, after time.Duration) bridge.Message {
+		m := mail(id, from, subject, after)
+		m.AccountRef, m.FolderRef = "o", inboxO
+		m.To = []bridge.Address{{Email: meWork}}
+		return m
+	}
+	// Sam writes to both accounts; the person answers Sam only from the work account.
+	f.put(t, mail("sam1@northwind.example", "sam@northwind.example", "Venue deposit", 0))
+	f.putIn(t, f.outlook.ID, work("sam2@northwind.example", "sam@northwind.example", "Venue contract", 3*day))
+	f.putIn(t, f.outlook.ID, work("sam3@northwind.example", "sam@northwind.example", "Venue contract, signed", 9*day))
+	reply := work("re1@contoso.example", meWork, "Re: Venue contract", 4*day)
+	reply.FolderRef, reply.InReplyTo = "o:Sent", "sam2@northwind.example"
+	reply.To = []bridge.Address{{Email: "sam@northwind.example"}}
+	f.putIn(t, f.outlook.ID, reply)
+	// Lee writes to the work account only, and gets an answer in the same conversation.
+	lee := work("lee1@fabrikam.example", "lee@fabrikam.example", "Quote for the laptop", day)
+	lee.ProviderThreadID = "T-lee"
+	f.putIn(t, f.outlook.ID, lee)
+	back := work("re2@contoso.example", meWork, "Quote for the laptop", 2*day)
+	back.FolderRef, back.ProviderThreadID = "o:Sent", "T-lee"
+	back.To = []bridge.Address{{Email: "lee@fabrikam.example"}}
+	f.putIn(t, f.outlook.ID, back)
+	if err := f.MarkMe(ctx, []string{me, meWork}); err != nil {
+		t.Fatal(err)
+	}
+
+	type stats struct {
+		count   int
+		gap     float64
+		replied bool
+	}
+	get := func(email string) (stats, bool) {
+		t.Helper()
+		var s stats
+		err := f.Reader().QueryRow(`
+			SELECT s.count, s.median_gap_days, s.you_replied
+			FROM sender_stats s JOIN address a ON a.id = s.address_id WHERE a.email = ?`, email).Scan(&s.count, &s.gap, &s.replied)
+		if errors.Is(err, sql.ErrNoRows) {
+			return stats{}, false
+		}
+		if err != nil {
+			t.Fatalf("stats for %s: %v", email, err)
+		}
+		return s, true
+	}
+	rebuild := func() {
+		t.Helper()
+		if err := f.RebuildSenderStats(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Both accounts on: everything counts.
+	rebuild()
+	if got, _ := get("sam@northwind.example"); got != (stats{count: 3, gap: 4.5, replied: true}) {
+		t.Errorf("both accounts on, Sam: %+v", got)
+	}
+	if got, ok := get("lee@fabrikam.example"); !ok || got != (stats{count: 1, replied: true}) {
+		t.Errorf("both accounts on, Lee: %+v (found %v)", got, ok)
+	}
+
+	// The work account is turned off: only the Gmail mail is left to count.
+	if err := f.SetAccountEnabled(ctx, f.outlook.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	rebuild()
+	if got, _ := get("sam@northwind.example"); got != (stats{count: 1}) {
+		t.Errorf("work account off, Sam: %+v, want one mail, no usual gap and no reply", got)
+	}
+	if got, ok := get("lee@fabrikam.example"); ok {
+		t.Errorf("work account off: Lee only wrote to that account and must have no row, got %+v", got)
+	}
+	if got, ok := get(meWork); ok {
+		t.Errorf("work account off: the person's own mail from that account must not be counted, got %+v", got)
+	}
+
+	// Turned on again, the next rebuild counts it again.
+	if err := f.SetAccountEnabled(ctx, f.outlook.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	rebuild()
+	if got, _ := get("sam@northwind.example"); got != (stats{count: 3, gap: 4.5, replied: true}) {
+		t.Errorf("work account on again, Sam: %+v", got)
 	}
 }
 
