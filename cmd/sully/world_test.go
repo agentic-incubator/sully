@@ -28,6 +28,7 @@ type mail struct {
 	files    []string          // names of attached files
 	headers  map[string]string // extra header lines, such as List-Unsubscribe
 	absent   bool              // Mail has not downloaded the message: there is no file to read its text from
+	thread   int64             // the conversation it belongs to, as Mail numbers them
 }
 
 // deliver puts a message into the made-up Mail: into the folder's index, as Mail's own sync would,
@@ -41,7 +42,7 @@ func (w *world) deliver(m mail) int64 {
 		Account: m.account, From: m.from, FromName: m.fromName, To: m.to,
 		Subject: subjectSentinel + " " + m.subject, Date: m.received.Add(-30 * time.Second), Received: m.received,
 		Read: !m.unread, Flagged: m.flagged, Body: "Hello,\r\n" + bodySentinel + " made-up text.\r\n",
-		Attachments: m.files, Headers: m.headers, NoFile: m.absent,
+		Attachments: m.files, Headers: m.headers, NoFile: m.absent, Thread: m.thread,
 	}
 	if m.body != "" {
 		msg.Body += m.body + "\r\n"

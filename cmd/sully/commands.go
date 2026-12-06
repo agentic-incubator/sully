@@ -28,6 +28,9 @@ func registry() []command {
 		watchCommand,
 		fileCommand,
 		unfileCommand,
+		findCmd,
+		subsCommand,
+		openCommand,
 		scheduleCommand,
 		configCommand,
 		forgetCommand,
@@ -40,7 +43,8 @@ func registry() []command {
 	}
 }
 
-func findCommand(name string) (command, bool) {
+// commandNamed looks a command up by its name.
+func commandNamed(name string) (command, bool) {
 	for _, c := range registry() {
 		if c.name == name {
 			return c, true

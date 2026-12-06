@@ -68,6 +68,10 @@ func runSync(ctx context.Context, a *app, args []string) error {
 	})
 	if runErr == nil {
 		_ = db.SetMeta(ctx, metaLastSync, a.now().UTC().Format(time.RFC3339))
+		// Who writes how often, for `sully subs` and the model's tools. Worked out from the index alone.
+		if err := refreshSenderStats(ctx, db, a.now(), true); err != nil {
+			a.errf("sully could not work out who writes how often (%v); `sully subs` may show an older list.\n", err)
+		}
 	}
 
 	if *asJSON {

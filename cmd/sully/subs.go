@@ -1,0 +1,171 @@
+package main
+
+import (
+	"context"
+	"math"
+	"time"
+
+	"github.com/agentic-incubator/sully/internal/query"
+	"github.com/agentic-incubator/sully/internal/store"
+)
+
+var subsCommand = command{
+	name: "subs",
+	usage: []usageLine{
+		{"subs [--renewals] [--limit N] [--json]", "newsletters, shops and services that keep writing to you"},
+	},
+	notes: "For each sender that keeps writing, sully shows how often they write, when they last did, how much\n" +
+		"of their mail you never opened, and the unsubscribe link the sender gave. sully only shows that link.\n" +
+		"It never opens it and never unsubscribes for you: that stays your choice.\n\n" +
+		"  --renewals   only the ones that look about to charge again in the next 30 days. The dates are\n" +
+		"               guesses from the rhythm of past receipts, not from what any mail says.\n" +
+		"  --limit N    how many senders to show (50 unless you say otherwise)\n\n" +
+		"sully works this list out from its index after each `sully sync`. Nothing is changed.\n",
+	run: runSubs,
+}
+
+// renewalWindow is how far ahead `sully subs` looks for a subscription that is about to charge again.
+const renewalWindow = 30 * 24 * time.Hour
+
+// subsLimit is how many senders `sully subs` shows unless asked otherwise.
+const subsLimit = 50
+
+// subsView is `sully subs --json`. Both lists are always there.
+type subsView struct {
+	Subscriptions []subView     `json:"subscriptions"`
+	Renewals      []renewalView `json:"renewals"`
+}
+
+// subView is one sender that keeps writing.
+type subView struct {
+	query.Subscription
+	NeverOpened float64 `json:"never_opened"` // share of their mails that were never opened, 0 to 1
+}
+
+// renewalView is one subscription that looks about to charge again.
+type renewalView struct {
+	subView
+	DueAt     time.Time `json:"due_at"`
+	DaysUntil int       `json:"days_until"`
+}
+
+func viewOfSub(s query.Subscription) subView {
+	return subView{Subscription: s, NeverOpened: math.Round((1-s.ReadRate)*100) / 100}
+}
+
+func runSubs(ctx context.Context, a *app, args []string) error {
+	fs := a.flags()
+	renewals := fs.Bool("renewals", false, "")
+	limit := fs.Int("limit", subsLimit, "")
+	asJSON := fs.Bool("json", false, "")
+	if err := noWords(a.parse(fs, args)); err != nil {
+		return err
+	}
+	if *limit <= 0 {
+		return usagef("--limit takes a number of senders, like 50")
+	}
+	l, err := a.lookup()
+	if err != nil {
+		return err
+	}
+	subs, err := l.q.Subscriptions(ctx, query.SubFilters{Limit: *limit})
+	if err != nil {
+		return err
+	}
+	due, err := l.q.Renewals(ctx, renewalWindow)
+	if err != nil {
+		return err
+	}
+	view := subsView{Subscriptions: []subView{}, Renewals: []renewalView{}}
+	for _, s := range subs {
+		view.Subscriptions = append(view.Subscriptions, viewOfSub(s))
+	}
+	for _, r := range due {
+		view.Renewals = append(view.Renewals, renewalView{subView: viewOfSub(r.Subscription), DueAt: r.DueAt, DaysUntil: r.DaysUntil})
+	}
+	if *asJSON {
+		return a.printJSON(view)
+	}
+
+	if *renewals {
+		if len(view.Renewals) == 0 {
+			a.out("Nothing looks about to charge again in the next 30 days.\n")
+			return nil
+		}
+		for _, r := range view.Renewals {
+			printSub(a, r.subView)
+			a.out("    looks due again around %s (%s)\n", r.DueAt.In(a.zone).Format("2006-01-02"), inDays(r.DaysUntil))
+		}
+		a.out("\nThese dates are guesses from the rhythm of past receipts.\n")
+		return nil
+	}
+	if len(view.Subscriptions) == 0 {
+		a.out("sully sees no sender that keeps writing to you yet.\n")
+		if at, _ := l.db.Meta(ctx, metaSenderStats); at == "" {
+			a.out("It works the list out after a sync: run `sully sync`, then ask again.\n")
+		}
+		return nil
+	}
+	for _, s := range view.Subscriptions {
+		printSub(a, s)
+	}
+	a.out("\n%s. sully shows the unsubscribe links and never opens them.\n", count(len(view.Subscriptions), "sender"))
+	if n := len(view.Renewals); n > 0 {
+		a.out("%s about to charge again: sully subs --renewals\n", looks(n))
+	}
+	return nil
+}
+
+// printSub shows one sender in three lines: who, how they write, and their unsubscribe link.
+func printSub(a *app, s subView) {
+	who := plain(s.Email)
+	if name := plain(s.Name); name != "" {
+		who = name + " <" + who + ">"
+	}
+	a.out("%s\n", who)
+	a.out("    %s, %s, last on %s, %d%% never opened\n", s.Cadence, count(s.Count, "mail"),
+		s.LastSeen.In(a.zone).Format("2006-01-02"), int(math.Round(s.NeverOpened*100)))
+	if link := plain(s.UnsubscribeLink); link != "" {
+		a.out("    unsubscribe: %s\n", link)
+	} else {
+		a.out("    unsubscribe: the sender gave no link\n")
+	}
+}
+
+func inDays(n int) string {
+	switch n {
+	case 0:
+		return "today"
+	case 1:
+		return "tomorrow"
+	}
+	return sprintf("in %d days", n)
+}
+
+func looks(n int) string {
+	if n == 1 {
+		return "1 looks"
+	}
+	return sprintf("%d look", n)
+}
+
+// metaSenderStats is where sully's index remembers when the list of senders was last worked out.
+const metaSenderStats = "sender_stats_at"
+
+// senderStatsEvery is how often the list of senders is worked out again when nothing forces it.
+const senderStatsEvery = 24 * time.Hour
+
+// refreshSenderStats works out again who writes how often, which `sully subs` and the model's tools
+// read. It does so once a day, or at once when force is set. It reads and writes sully's index only.
+func refreshSenderStats(ctx context.Context, db *store.DB, now time.Time, force bool) error {
+	if !force {
+		last, _ := db.Meta(ctx, metaSenderStats)
+		if at, err := time.Parse(time.RFC3339, last); err == nil && now.Sub(at) < senderStatsEvery && !now.Before(at) {
+			return nil
+		}
+	}
+	if err := db.RebuildSenderStats(ctx); err != nil {
+		return err
+	}
+	return db.SetMeta(ctx, metaSenderStats, now.UTC().Format(time.RFC3339))
+}

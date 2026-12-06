@@ -75,7 +75,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		}
 		name, rest = rest[0], []string{"--help"}
 	}
-	cmd, ok := findCommand(name)
+	cmd, ok := commandNamed(name)
 	if !ok {
 		a.errf("sully: there is no command %q.\n\n%s", name, usageText())
 		return exitUsage

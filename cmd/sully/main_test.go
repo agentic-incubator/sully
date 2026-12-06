@@ -201,6 +201,25 @@ func (w *world) noMailText(what, output string) {
 	}
 }
 
+// showing runs sully for a command whose job is to show mail: its output may name subjects and senders,
+// and still never the text of a message.
+func (w *world) showing(wantCode int, args ...string) result {
+	w.t.Helper()
+	w.showsMail = true
+	defer func() { w.showsMail = false }()
+	res := w.sully(args...)
+	if res.code != wantCode {
+		w.t.Fatalf("sully %s: exit %d, want %d\nstdout:\n%s\nstderr:\n%s", strings.Join(args, " "), res.code, wantCode, res.stdout, res.stderr)
+	}
+	return res
+}
+
+// showingObject is showing for a --json command: its output must be one JSON object and nothing else.
+func (w *world) showingObject(wantCode int, args ...string) map[string]any {
+	w.t.Helper()
+	return w.parse(strings.Join(args, " "), w.showing(wantCode, args...).stdout)
+}
+
 // mailFolder lists every file of the made-up Mail folder and accounts file with its size and time, so
 // a test can tell that sully only ever reads them.
 func (w *world) mailFolder() string {
