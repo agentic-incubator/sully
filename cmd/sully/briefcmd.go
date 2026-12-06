@@ -181,7 +181,7 @@ func briefNow(ctx context.Context, a *app, f briefFlags) error {
 	}
 	// The settings are checked before anything is opened or sent: an engine that would break
 	// local-only is never built.
-	eng, err := a.model(cfg)
+	eng, err := a.writingModel(cfg)
 	if err != nil {
 		return err
 	}
@@ -255,17 +255,9 @@ func briefNow(ctx context.Context, a *app, f briefFlags) error {
 	res, err := brief.Run(ctx, deps, opts)
 	fill(&view, res, f, a.zone)
 	if err != nil {
-		return briefFailed(err, cfg)
+		return err
 	}
 	return a.briefDone(view, f)
-}
-
-// briefFailed adds what to do to the errors a person can act on.
-func briefFailed(err error, cfg config.Config) error {
-	if isDialError(err) && cfg.Engine.IsLocal() {
-		return fmt.Errorf("%w\n  What to do: %s Then run it again. `sully engine test` checks the engine", err, startHint(cfg.Engine.Preset))
-	}
-	return err
 }
 
 // briefPreview writes a brief from the made-up sample mailbox. It opens neither sully's index nor the
@@ -282,7 +274,7 @@ func briefPreview(ctx context.Context, a *app, f briefFlags) error {
 	if err := checkRecipe(cfg); err != nil {
 		return err
 	}
-	eng, err := a.model(cfg)
+	eng, err := a.writingModel(cfg)
 	if err != nil {
 		return err
 	}
@@ -296,7 +288,7 @@ func briefPreview(ctx context.Context, a *app, f briefFlags) error {
 	}, brief.Options{Now: a.now().In(a.zone)})
 	fill(&view, res, f, a.zone)
 	if err != nil {
-		return briefFailed(err, cfg)
+		return err
 	}
 	if f.open {
 		page := view.Path

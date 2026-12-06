@@ -185,6 +185,68 @@ func (a *app) model(cfg config.Config) (engine.Engine, error) {
 	return eng, nil
 }
 
+// writer is the engine as the brief, the review and the reading of receipts use it: plain writing, with
+// no way to offer the model a tool. Those three are shown mail, so what the engine says when it fails
+// is never passed on: a model server may quote what it was sent, and that is mail. A failure is told
+// in sully's own words instead (`sully engine test` tries the engine with made-up mail and says more).
+type writer struct {
+	eng engine.Engine
+	cfg config.Config
+}
+
+func (w writer) Complete(ctx context.Context, system, instruction, input string) (string, error) {
+	text, err := w.eng.Complete(ctx, system, instruction, input)
+	if err != nil {
+		return "", &engineFailure{said: engineProblem(err, w.cfg), cause: err}
+	}
+	return text, nil
+}
+
+// engineFailure is a failure of the engine, told in sully's own words. The engine's own error stays
+// reachable for errors.Is and errors.As, and is never printed.
+type engineFailure struct {
+	said  string
+	cause error
+}
+
+func (e *engineFailure) Error() string { return e.said }
+func (e *engineFailure) Unwrap() error { return e.cause }
+
+// engineProblem says in one plain line why the engine could not be used. It never repeats what the
+// engine answered.
+func engineProblem(err error, cfg config.Config) string {
+	e := cfg.Engine
+	switch {
+	case errors.Is(err, context.Canceled):
+		return "stopped before the engine had answered"
+	case isDialError(err) && e.IsLocal():
+		return fmt.Sprintf("the engine is not answering at %s. %s `sully engine test` checks it", e.BaseURL, startHint(e.Preset))
+	case isDialError(err):
+		return "sully could not reach the engine you chose. Check that this computer is online; `sully engine test` checks the engine"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "the engine took too long to answer. `sully engine test` checks it"
+	}
+	return "the engine did not give an answer sully could use. `sully engine test` tries it with made-up mail and says what is wrong"
+}
+
+// writingModel returns the engine for plain writing. Everything that can be checked without sending
+// anything is checked first, and said in full: the settings (an engine that would break local-only is
+// never built), whether an engine was chosen at all, and whether its API key is there.
+func (a *app) writingModel(cfg config.Config) (writer, error) {
+	eng, err := a.model(cfg)
+	if err != nil {
+		return writer{}, err
+	}
+	e := cfg.Engine
+	switch {
+	case !engineChosen(e):
+		return writer{}, errors.New("no engine is chosen yet, and this needs one to write. `sully engine list` shows the choices, and `sully engine use ollama <model>` picks a model on this computer")
+	case !e.IsClaudeCode() && !e.IsLocal() && e.APIKeyEnv != "" && e.APIKey() == "":
+		return writer{}, fmt.Errorf("the API key for your engine is missing: put it in the environment variable %s and try again (sully never saves keys)", e.APIKeyEnv)
+	}
+	return writer{eng: eng, cfg: cfg}, nil
+}
+
 // modelsWait is how long sully waits for a model server to say which models it has.
 const modelsWait = 5 * time.Second
 

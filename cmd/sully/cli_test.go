@@ -24,11 +24,6 @@ func TestUsageHelpAndVersion(t *testing.T) {
 			t.Errorf("the usage text does not list %q:\n%s", c.name, help.stdout)
 		}
 	}
-	for _, later := range []string{"sully review", "sully extract"} {
-		if strings.Contains(help.stdout, later) {
-			t.Errorf("the usage text lists %q, which this version does not have", later)
-		}
-	}
 	for _, line := range strings.Split(help.stdout, "\n") {
 		if len(line) > 100 {
 			t.Errorf("a line of the usage text is %d characters wide: %q", len(line), line)

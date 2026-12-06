@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -114,6 +115,12 @@ func readingCommands(t *testing.T, w *world, m *models) int {
 	shown("brief", "--since", "400d", "--print", "--json")
 	w.ok("brief", "--since", "400d", "--no-sync")
 	object("brief", "--scheduled", "--json")
+	// Receipts and the review of a year: the same writer, still without tools. The review reads no mail.
+	object("extract", "--year", "2026", "--json")
+	w.ok("extract", "--year", "2026", "--limit", "5")
+	object("review", "--year", "2026", "--dry-run", "--json")
+	object("review", "--year", "2026", "--json")
+	w.ok("review", "--year", "2026", "--no-model", "--out", filepath.Join(t.TempDir(), "review"), "--csv", filepath.Join(t.TempDir(), "rows.csv"))
 	m.mu.Lock()
 	m.script = nil
 	m.mu.Unlock()
