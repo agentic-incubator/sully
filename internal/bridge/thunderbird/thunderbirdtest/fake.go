@@ -126,21 +126,51 @@ type running struct {
 	write  sync.Mutex
 }
 
-// Root returns the top folder of the repository, found from this file's own location.
+// mailboxFile is where the made-up mailbox is, from the top folder of the repository.
+var mailboxFile = filepath.Join("testdata", "thunderbird", "mailbox.json")
+
+// Root returns the top folder of the repository: the nearest folder at or above the one the test
+// runs in that holds go.mod and the made-up mailbox. `go test` runs a test in its package's
+// folder, so this finds the repository wherever it is, also when the test program was built
+// somewhere else. Failing that, it is worked out from where this file was when it was compiled.
 func Root(tb testing.TB) string {
 	tb.Helper()
+	if dir, err := os.Getwd(); err == nil {
+		if root, ok := rootAbove(dir); ok {
+			return root
+		}
+	}
 	_, file, _, ok := runtime.Caller(0)
 	if !ok {
-		tb.Fatal("thunderbirdtest: cannot find its own source file")
+		tb.Fatal("thunderbirdtest: cannot find the repository: no go.mod above the folder the test runs in, and no source file")
 	}
 	return filepath.Join(filepath.Dir(file), "..", "..", "..", "..")
+}
+
+// rootAbove walks up from dir to the first folder that holds both go.mod and the made-up mailbox.
+func rootAbove(dir string) (string, bool) {
+	for {
+		if isFile(filepath.Join(dir, "go.mod")) && isFile(filepath.Join(dir, mailboxFile)) {
+			return dir, true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", false
+		}
+		dir = parent
+	}
+}
+
+func isFile(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.Mode().IsRegular()
 }
 
 // NewFakeAddon loads the made-up mailbox, starts the host and connects the stand-in to it.
 // Everything is stopped and removed when the test ends.
 func NewFakeAddon(tb testing.TB) *FakeAddon {
 	tb.Helper()
-	raw, err := os.ReadFile(filepath.Join(Root(tb), "testdata", "thunderbird", "mailbox.json"))
+	raw, err := os.ReadFile(filepath.Join(Root(tb), mailboxFile))
 	if err != nil {
 		tb.Fatalf("thunderbirdtest: %v", err)
 	}

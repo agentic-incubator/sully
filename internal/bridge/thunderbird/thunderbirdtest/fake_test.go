@@ -207,3 +207,45 @@ func TestStandInKnobs(t *testing.T) {
 	}
 	_ = conn.Close()
 }
+
+// The made-up mailbox is found from the folder the test runs in, so a test program built in one
+// place still works when the repository is somewhere else.
+func TestRootIsFoundFromWhereTheTestRuns(t *testing.T) {
+	repo := t.TempDir()
+	deep := filepath.Join(repo, "internal", "bridge", "thunderbird", "thunderbirdtest")
+	nested := filepath.Join(repo, "tools")
+	for _, dir := range []string{deep, nested, filepath.Join(repo, "testdata", "thunderbird")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil { // #nosec G301 -- test folder
+			t.Fatal(err)
+		}
+	}
+	for _, file := range []string{filepath.Join(repo, "go.mod"), filepath.Join(nested, "go.mod"), filepath.Join(repo, mailboxFile)} {
+		if err := os.WriteFile(file, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, from := range map[string]string{"the top folder": repo, "a package folder": deep, "a folder with a go.mod of its own": nested} {
+		if got, ok := rootAbove(from); !ok || got != repo {
+			t.Errorf("from %s: %q, %v; want %q", name, got, ok, repo)
+		}
+	}
+	if got, ok := rootAbove(t.TempDir()); ok {
+		t.Errorf("a folder outside any repository gave %q", got)
+	}
+
+	// Here and now: this package's own folder leads to the real repository.
+	here, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, ok := rootAbove(here)
+	if !ok {
+		t.Fatalf("no repository above %s", here)
+	}
+	if got := Root(t); got != want {
+		t.Errorf("Root = %q, want %q", got, want)
+	}
+	if _, err := os.Stat(filepath.Join(Root(t), mailboxFile)); err != nil {
+		t.Errorf("the made-up mailbox is not where Root says: %v", err)
+	}
+}
