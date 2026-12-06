@@ -314,6 +314,61 @@ func TestBriefWithAnEngineElsewhere(t *testing.T) {
 	}
 }
 
+// The brief's settings are read the way a brief reads them wherever settings are saved or checked: a
+// section or an option that does not exist is found then, not on the morning the brief is due.
+func TestTheBriefsSettingsAreCheckedWhenTheyAreSaved(t *testing.T) {
+	w := newWorld(t)
+	before, err := os.ReadFile(w.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unchanged := func(when string) {
+		t.Helper()
+		if now, _ := os.ReadFile(w.config); string(now) != string(before) {
+			t.Errorf("%s the settings file changed:\n%s", when, now)
+		}
+	}
+	res := w.sully("config", "set", "brief.skip", "no-such-section")
+	if res.code != exitFailure || !strings.Contains(res.stderr, "not a section of the brief") || !strings.Contains(res.stderr, "sully brief sections") {
+		t.Errorf("config set brief.skip no-such-section: exit %d, %q", res.code, res.stderr)
+	}
+	unchanged("after a refused config set")
+
+	t.Setenv("EDITOR", "made-up-editor")
+	old := runEditor
+	runEditor = func(_ context.Context, _ *app, _ []string, file string) error {
+		return os.WriteFile(file, append(append([]byte{}, before...), []byte("\n[brief.needs-you]\nno_such_option = true\n")...), 0o600)
+	}
+	t.Cleanup(func() { runEditor = old })
+	if edit := w.sully("config", "edit"); edit.code != exitFailure || !strings.Contains(edit.stderr, "nothing was saved") || !strings.Contains(edit.stderr, "no_such_option") {
+		t.Errorf("config edit with an option that does not exist: exit %d, %q", edit.code, edit.stderr)
+	}
+	unchanged("after a refused config edit")
+
+	// A file someone broke by hand does not stand in the way of changing something else, and every
+	// place that checks says what is wrong.
+	w.settings("[brief]\nskip = [\"no-such-section\"]\n")
+	if set := w.ok("config", "set", "file.delay", "3d"); !strings.Contains(set.stderr, "The brief's settings still need a fix") || w.setting("file.delay") != "3d" {
+		t.Errorf("config set with the brief's settings already wrong: %q, file.delay = %s", set.stderr, w.setting("file.delay"))
+	}
+	w.ok("config", "rule", "add", "--from", "*@northwind.example", "--keep")
+	if doctor := w.sully("doctor"); !strings.Contains(doctor.stdout, "PROBLEM  Brief settings") || !strings.Contains(doctor.stdout, "no-such-section") || !strings.Contains(doctor.stdout, "`sully brief sections`") {
+		t.Errorf("doctor with the brief's settings wrong:\n%s", doctor.stdout)
+	}
+	for _, args := range [][]string{{"brief", "preview"}, {"brief"}} {
+		if res := w.sully(args...); res.code != exitFailure || !strings.Contains(res.stderr, "need a fix before a brief can be written") {
+			t.Errorf("sully %v with the brief's settings wrong: exit %d, %q", args, res.code, res.stderr)
+		}
+	}
+	if v := w.object(exitOK, "brief", "sections", "--json"); !strings.Contains(path(t, v, "problem").(string), "no-such-section") {
+		t.Errorf("brief sections --json does not say what is wrong: %v", path(t, v, "problem"))
+	}
+	w.ok("config", "set", "brief.skip", "newsletters")
+	if doctor := w.sully("doctor"); !strings.Contains(doctor.stdout, "ok       Brief settings") {
+		t.Errorf("doctor after the fix:\n%s", doctor.stdout)
+	}
+}
+
 func TestBriefSectionsAndPreview(t *testing.T) {
 	w, m, out := briefing(t, "skip = [\"newsletters\"]\n")
 	opened := []string{}

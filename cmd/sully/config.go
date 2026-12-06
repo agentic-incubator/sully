@@ -14,6 +14,7 @@ import (
 
 	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/filer"
+	"github.com/agentic-incubator/sully/internal/recipe"
 )
 
 var configCommand = command{
@@ -237,6 +238,11 @@ func configEdit(ctx context.Context, a *app) error {
 	cfg, err := config.Parse(after)
 	if err != nil {
 		return fmt.Errorf("the edited settings have a mistake, so nothing was saved and your settings are as they were.\n  The mistake: %w\n  Run `sully config edit` to try again", err)
+	}
+	// The brief's settings are also read the way a brief reads them: a section or an option that does
+	// not exist is a mistake the file's own check does not see.
+	if _, err := recipe.FromConfig(cfg.Brief); err != nil {
+		return fmt.Errorf("the edited settings have a mistake in the brief's part, so nothing was saved and your settings are as they were.\n  The mistake: %w\n  Run `sully config edit` to try again", err)
 	}
 	if err := os.Rename(draft.Name(), path); err != nil {
 		return fmt.Errorf("could not save the settings (%w); your settings are as they were", err)

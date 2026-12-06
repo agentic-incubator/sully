@@ -11,6 +11,7 @@ import (
 
 	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/filer"
+	"github.com/agentic-incubator/sully/internal/recipe"
 	"github.com/agentic-incubator/sully/internal/schedule"
 	"github.com/agentic-incubator/sully/internal/store"
 )
@@ -23,7 +24,7 @@ var doctorCommand = command{
 	notes: "It checks the settings file, each mail app sully works with (Apple Mail, Thunderbird, or both) and\n" +
 		"what it needs there, sully's index, which accounts are in use, since when sully files new mail, mail\n" +
 		"that is held where it is, the background service, the engine that answers questions, the model for\n" +
-		"search by meaning, and what an agent may read through `sully mcp`.\n\n" +
+		"search by meaning, what an agent may read through `sully mcp`, and the brief's settings.\n\n" +
 		"Every line is ok, a note or a PROBLEM, and every problem says what to do. A note is something worth\n" +
 		"knowing that stops nothing, like \"no engine is chosen yet\". doctor changes nothing, never opens your\n" +
 		"mail app, reads no mail, and exits with 1 when there is a problem.\n\n" +
@@ -45,6 +46,7 @@ func runDoctor(ctx context.Context, a *app, args []string) error {
 	checks = append(checks, checkIndex(ctx, a, cfg)...)
 	checks = append(checks, checkBackground(ctx, a)...)
 	checks = append(checks, checkModels(ctx, cfg)...)
+	checks = append(checks, checkBriefSettings(cfg))
 	return reportChecks(a, checks, *asJSON)
 }
 
@@ -176,6 +178,22 @@ func checkSettings(a *app) (config.Config, checkView) {
 		c.Detail = path
 	}
 	return cfg, c
+}
+
+// checkBriefSettings reads the brief's settings the way a brief does, so that a section or an option
+// that does not exist is found here and not on the morning the brief is due.
+func checkBriefSettings(cfg config.Config) checkView {
+	c := checkView{Name: "Brief settings"}
+	r, err := recipe.FromConfig(cfg.Brief)
+	if err != nil {
+		c.Detail = "sully can't write a brief with these settings: " + err.Error()
+		c.Fix = "Run `sully brief sections` to see every section and its options, then `sully config edit` to correct the settings."
+		return c
+	}
+	c.OK = true
+	c.Detail = fmt.Sprintf("%s, %s, delivered as %s. `sully brief preview` tries them on a made-up mailbox.",
+		count(len(r.Sections), "section"), cfg.Brief.Length, strings.Join(cfg.Brief.Deliver, ", "))
+	return c
 }
 
 // checkMailApp says which mail apps sully works through and runs the checks of each.

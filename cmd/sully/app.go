@@ -10,6 +10,7 @@ import (
 
 	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/config"
+	"github.com/agentic-incubator/sully/internal/recipe"
 	"github.com/agentic-incubator/sully/internal/store"
 )
 
@@ -69,7 +70,23 @@ func (a *app) config() (config.Config, error) {
 }
 
 // saveConfig writes the settings and keeps them for the rest of this run.
+//
+// The brief's settings are read the way a brief reads them (recipe.FromConfig) before anything is
+// written: a change that would leave sully unable to write a brief is refused, and nothing is saved.
+// Settings that were already wrong before this change (the file was edited by hand) do not stand in
+// the way of changing something else; one line says that they still need a fix.
 func (a *app) saveConfig(cfg config.Config) error {
+	if _, err := recipe.FromConfig(cfg.Brief); err != nil {
+		wasFine := true
+		if a.cfg != nil {
+			_, before := recipe.FromConfig(a.cfg.Brief)
+			wasFine = before == nil
+		}
+		if wasFine {
+			return fmt.Errorf("with this change sully could not write a brief: %w", err)
+		}
+		a.errf("The brief's settings still need a fix: %v\n", err)
+	}
 	path, err := a.configFile()
 	if err != nil {
 		return err
