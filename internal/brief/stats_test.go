@@ -77,6 +77,10 @@ func TestStatsCountWhatWasSent(t *testing.T) {
 		if st.Calls != len(seen) || len(st.CallBytes) != len(seen) || len(st.CallTokens) != len(seen) {
 			t.Fatalf("budget %d: Stats counts %d calls, the server saw %d", budget, st.Calls, len(seen))
 		}
+		// The sample day goes in one call whenever the budget allows, and in two for 8192 tokens.
+		if want := map[int]int{8192: 2}[budget]; st.Calls != max(want, 1) {
+			t.Errorf("budget %d: %d calls, want %d", budget, st.Calls, max(want, 1))
+		}
 		for i, n := range seen {
 			// The engine joins the instruction and the input with a blank line.
 			if st.CallBytes[i]+2 != n {

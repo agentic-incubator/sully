@@ -31,7 +31,7 @@ func longMail() (*fakeIndex, *fakeMail) {
 type budgetRun struct {
 	res   Result
 	calls []call
-	limit int // the most bytes of input one call may hold
+	limit int // the most bytes one call may hold, its instructions and input together
 }
 
 func runWithBudget(t *testing.T, budget int) budgetRun {
@@ -48,9 +48,8 @@ func runWithBudget(t *testing.T, budget int) budgetRun {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := Writer{Budget: budget, Recipe: testRecipe(t, nil)}
-	system, instruction := w.prompt(w.Recipe, testFence)
-	return budgetRun{res: res, calls: model.calls, limit: w.limit(system, instruction)}
+	// A call's instructions and input together fit in six tenths of the budget, at three bytes a token.
+	return budgetRun{res: res, calls: model.calls, limit: budget * bytesPerToken * 6 / 10}
 }
 
 // How much text a brief reads grows with what the model can take in (engine.context_tokens): a large
@@ -67,12 +66,14 @@ func TestReadingGrowsWithTheBudget(t *testing.T) {
 	if whole(small.res) != 1 || small.res.Cut < 30 {
 		t.Errorf("8192 tokens: %d texts read, %d cut; want every long one cut", small.res.Read, small.res.Cut)
 	}
-	if len(small.calls) < 2 {
-		t.Errorf("8192 tokens: %d calls, want the window split into several", len(small.calls))
+	// Several calls, but no more than it takes: each call carries the instructions for its own sections
+	// only (16 calls when every call carried all of them).
+	if len(small.calls) < 2 || len(small.calls) > 9 {
+		t.Errorf("8192 tokens: %d calls, want the window split into 2 to 9", len(small.calls))
 	}
 	for i, c := range small.calls {
-		if len(c.input) > small.limit {
-			t.Errorf("8192 tokens: call %d holds %d bytes of input, over the %d that fit", i+1, len(c.input), small.limit)
+		if len(c.system)+len(c.instruction)+len(c.input) > small.limit {
+			t.Errorf("8192 tokens: call %d holds %d bytes with its instructions, over the %d that fit", i+1, len(c.system)+len(c.instruction)+len(c.input), small.limit)
 		}
 	}
 
@@ -84,7 +85,7 @@ func TestReadingGrowsWithTheBudget(t *testing.T) {
 	if whole(large.res) < 35 {
 		t.Errorf("131072 tokens: %d texts read whole, want at least 35", whole(large.res))
 	}
-	if len(large.calls) != 1 || len(large.calls[0].input) > large.limit {
+	if len(large.calls) != 1 || len(large.calls[0].system)+len(large.calls[0].instruction)+len(large.calls[0].input) > large.limit {
 		t.Errorf("131072 tokens: %d calls, want one that fits", len(large.calls))
 	}
 }

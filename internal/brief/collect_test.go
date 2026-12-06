@@ -488,7 +488,10 @@ func TestCollectStaysInsideTheWindow(t *testing.T) {
 			t.Errorf("message %d is outside the window and is in the brief's input", id)
 		}
 	}
-	input := strings.Join(b.inputs(testFence, 0, testEnd), "")
+	var input string
+	for _, in := range b.inputs(testFence, 0, testEnd, nil) {
+		input += in.text
+	}
 	for _, bad := range []string{"October", "sign-in link", "Just before", "At the end of the window", "after the window"} {
 		if strings.Contains(input, bad) {
 			t.Errorf("the model's input holds %q, from outside the window", bad)
