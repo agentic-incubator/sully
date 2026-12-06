@@ -62,7 +62,8 @@ type writeRequest struct {
 const temperature = 0.3
 
 // serverError reads the "error" field of an answer, which is an object on OpenAI-style servers and
-// plain text on some others.
+// plain text on some others. Message is read to tell one kind of failure from another (see refusal) and
+// is never printed: a server may repeat what it was sent, and what it was sent is mail.
 type serverError struct{ Message string }
 
 func (e *serverError) UnmarshalJSON(b []byte) error {
@@ -120,7 +121,7 @@ func (a API) Complete(ctx context.Context, system, instruction, input string) (s
 		return "", err
 	}
 	if r.Error != nil {
-		return "", fmt.Errorf("%s: %s", a.host(), r.Error.Message)
+		return "", a.refusal(http.StatusOK, r.Error.Message)
 	}
 	if len(r.Choices) == 0 {
 		return "", fmt.Errorf("%s returned no answer", a.host())
@@ -281,21 +282,59 @@ func (a API) do(ctx context.Context, method, target string, body []byte, out any
 	if err != nil {
 		return fmt.Errorf("%s stopped answering part-way: %w", a.host(), err)
 	}
+	// The status as a number: the words after it on the status line are the server's to choose.
+	status := fmt.Sprintf("HTTP %d", resp.StatusCode)
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		if a.KeyEnv != "" {
-			return fmt.Errorf("%s refused the API key (%s): check the key in the environment variable %s", a.host(), resp.Status, a.KeyEnv)
+			return fmt.Errorf("%s refused the API key (%s): check the key in the environment variable %s", a.host(), status, a.KeyEnv)
 		}
-		return fmt.Errorf("%s wants an API key (%s): set engine.api_key_env to the NAME of the environment variable that holds it", a.host(), resp.Status)
+		return fmt.Errorf("%s wants an API key (%s): set engine.api_key_env to the NAME of the environment variable that holds it", a.host(), status)
 	case resp.StatusCode == http.StatusNotFound && strings.HasSuffix(target, chatPath):
-		return a.noModel(resp.Status)
+		return a.noModel(status)
+	case resp.StatusCode >= 300 && body == nil:
+		// Nothing was sent but the question "which models do you have?", so the server's own words
+		// cannot repeat anything of the person's, and they help.
+		return fmt.Errorf("%s answered %s: %s", a.host(), status, snippet(data))
 	case resp.StatusCode >= 300:
-		return fmt.Errorf("%s answered %s: %s", a.host(), resp.Status, snippet(data))
+		return a.refusal(resp.StatusCode, string(data))
 	}
 	if err := json.Unmarshal(data, out); err != nil {
-		return fmt.Errorf("%s sent something that isn't a model server's answer (is %s the right address?): %w", a.host(), a.BaseURL, err)
+		if body == nil {
+			return fmt.Errorf("%s sent something that isn't a model server's answer (is %s the right address?): %w", a.host(), a.BaseURL, err)
+		}
+		return fmt.Errorf("%s sent something that isn't a model server's answer (is %s the right address?)", a.host(), a.BaseURL)
 	}
 	return nil
+}
+
+// refusal words a failed request that carried mail text: the HTTP status and one of a few fixed
+// sentences. The server's reply is read to choose the sentence and for nothing else. It is never put
+// in the error, not even shortened, because a server may repeat what it was sent and an error ends up
+// in a log.
+func (a API) refusal(status int, reply string) error {
+	lower := strings.ToLower(reply)
+	said := func(words ...string) bool {
+		for _, w := range words {
+			if strings.Contains(lower, w) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case status == http.StatusRequestEntityTooLarge, said("context length", "context window", "context size", "maximum context", "too many tokens", "too long"):
+		return fmt.Errorf("%s refused the request (HTTP %d): it was longer than the model takes. Give the model a bigger context window (docs/engines.md says how), or lower engine.context_tokens so sully sends less at a time", a.host(), status)
+	case status == http.StatusTooManyRequests, status == http.StatusServiceUnavailable, said("overloaded", "rate limit", "too many requests", "busy"):
+		return fmt.Errorf("%s is busy or over its limit (HTTP %d): wait a little and try again", a.host(), status)
+	case said("loading"):
+		return fmt.Errorf("%s is still loading the model (HTTP %d): try again in a moment", a.host(), status)
+	case status >= 500:
+		return fmt.Errorf("%s had a problem of its own (HTTP %d): try again, and restart it if this keeps happening", a.host(), status)
+	case status >= 300:
+		return fmt.Errorf("%s refused the request (HTTP %d)", a.host(), status)
+	}
+	return fmt.Errorf("%s answered with an error instead of text (HTTP %d)", a.host(), status)
 }
 
 // program names what should be running at the address, for the "is it running?" message.
@@ -330,6 +369,8 @@ func isDial(err error) bool {
 	return errors.As(err, &op) && op.Op == "dial"
 }
 
+// snippet shortens a server's reply for an error. Only a request that carried no mail text (the list
+// of models) may quote its reply: see do and refusal.
 func snippet(b []byte) string {
 	s := strings.TrimSpace(string(b))
 	if len(s) > 300 {

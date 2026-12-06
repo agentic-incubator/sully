@@ -136,7 +136,7 @@ func (a API) Chat(ctx context.Context, msgs []Message, tools []ToolDef) (Message
 		return Message{}, err
 	}
 	if r.Error != nil {
-		return Message{}, fmt.Errorf("%s: %s", a.host(), r.Error.Message)
+		return Message{}, a.refusal(http.StatusOK, r.Error.Message)
 	}
 	if len(r.Choices) == 0 {
 		return Message{}, fmt.Errorf("%s returned no answer", a.host())

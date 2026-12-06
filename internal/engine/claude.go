@@ -96,11 +96,13 @@ func runClaude(ctx context.Context, stdin []byte, name string, args ...string) (
 		if errors.Is(err, exec.ErrNotFound) {
 			return nil, fmt.Errorf("the Claude Code program isn't installed, or sully can't find it (%q): install Claude Code and sign in, or pick another engine with `sully engine use ollama`", name)
 		}
-		msg := strings.TrimSpace(stderr.String())
-		if strings.Contains(strings.ToLower(msg+string(out)), "login") || strings.Contains(msg, "401") {
-			msg += " (Claude Code isn't signed in for background runs: run `claude` once and sign in, or see `sully doctor`)"
+		// What Claude Code printed is read to tell a missing sign-in from every other failure, and is
+		// never put in the error: the program was handed mail text and may print it back.
+		said := strings.ToLower(stderr.String() + string(out))
+		if strings.Contains(said, "login") || strings.Contains(said, "401") {
+			return nil, fmt.Errorf("the Claude Code program isn't signed in for background runs (%w): run `claude` once and sign in, or see `sully doctor`", err)
 		}
-		return nil, fmt.Errorf("claude: %w: %s", err, msg)
+		return nil, fmt.Errorf("the Claude Code program stopped without an answer (%w): run `sully doctor` to check it, or try again", err)
 	}
 	return out, nil
 }

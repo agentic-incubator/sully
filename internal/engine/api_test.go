@@ -174,9 +174,10 @@ func TestAPIErrorsSayWhatToDo(t *testing.T) {
 		{"no such model", 404, `{"error":{"message":"model not found"}}`, "ollama pull m"},
 		{"out of room", 200, answer("# half a bri", "length"), "ran out of room"},
 		{"no choices", 200, `{"choices":[]}`, "no answer"},
-		{"server error", 500, `boom`, "boom"},
-		{"error object", 200, `{"error":{"message":"overloaded"}}`, "overloaded"},
-		{"error text", 200, `{"error":"model is loading"}`, "model is loading"},
+		{"server error", 500, `boom`, "HTTP 500"},
+		{"too long", 400, `{"error":{"message":"this model's maximum context length is 4096 tokens"}}`, "longer than the model takes"},
+		{"error object", 200, `{"error":{"message":"overloaded"}}`, "busy"},
+		{"error text", 200, `{"error":"model is loading"}`, "still loading the model"},
 		{"not json", 200, `<html>hello</html>`, "right address"},
 	}
 	t.Setenv("SULLY_TEST_KEY", "made-up-secret-value")
