@@ -34,15 +34,15 @@ Drafts, when they come, stay drafts: saved in the client for the person to revie
 
 | Path | What |
 |---|---|
-| `cmd/sully` | The CLI: accounts, sync, watch, file, unfile, find, ask, subs, open, brief, review, schedule, engine, config, skills, mcp, forget, doctor |
-| `internal/bridge` | The one door to a mail client: `Source` (read) and `Organizer` (ensure folder, move). `fake/` is an in-memory client for tests |
+| `cmd/sully` | The CLI: accounts, bridge, sync, watch, file, unfile, find, ask, subs, open, embed, brief, review, extract, schedule, engine, config, skills, mcp, forget, doctor. `wiring.go` is the one place commands get the index, the bridge, the model and the tools |
+| `internal/bridge` | The one door to a mail client: `Source` (read) and `Organizer` (ensure folder, move). `fake/` is an in-memory client for tests; `mailtext/` turns HTML mail into plain text and links for both bridges |
 | `internal/bridge/applemail` | Envelope Index reader, `.emlx` reader, JXA scripts (in `bridges/applemail/`) run by `osascript` |
-| `internal/bridge/thunderbird` | Native-messaging host for the companion add-on in `bridges/thunderbird/` |
+| `internal/bridge/thunderbird` | The bridge to the companion add-on in `bridges/thunderbird/`: native-messaging host, the `wire/` protocol and its rules, a stand-in add-on for tests |
 | `internal/store` | sully's SQLite index: schema, migrations, FTS5, the write API, a read-only handle for tools |
 | `internal/syncer` | Copies metadata from a bridge into the index |
 | `internal/config` | The TOML settings file. No secrets |
 | `internal/filer` | Filing rules, folder naming, the delay, the filing log, undo, backfill |
-| `internal/watch` | The background service: notice, record, embed, file, with back-off |
+| `internal/watch` | The background service: notice, record, file, then embed, with back-off. A failing embedding server never delays filing |
 | `internal/embed` | Embedding calls to an OpenAI-compatible endpoint, int8 vectors, similarity search |
 | `internal/query` | search, thread, subscriptions, senders, attachments, stats, open loops: the one read API for the CLI, MCP and the model |
 | `internal/engine` | Chat and embedding clients for the engine presets (Ollama, LM Studio, llama.cpp, Claude Code, OpenAI, xAI, custom) |
@@ -53,6 +53,8 @@ Drafts, when they come, stay drafts: saved in the client for the person to revie
 | `internal/review` | Purchase extraction and the annual review; totals are added up in Go |
 | `internal/schedule` | launchd and systemd user units for `watch` and `brief` |
 | `internal/skills` | Installs the skills for each agent |
+| `internal/textcut`, `internal/atomicfile` | Two small shared helpers: cut text to a length without splitting a character; write a file in one step with its mode |
+| `tools/` | Build and test helpers: `mkxpi` packs the Thunderbird add-on, `fakeosascript` stands in for `osascript` in tests |
 | `skills/` | Agent Skills: sully-setup, -brief, -find, -subs, -file, -config, -doctor |
 | `scripts/detect.sh` | Read-only "what's installed" check used by setup |
 | `testdata/` | Made-up mailboxes |
