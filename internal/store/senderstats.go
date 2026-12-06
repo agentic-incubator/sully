@@ -21,13 +21,13 @@ const (
 // counted is true for a message row (written without an alias) that sender_stats counts: its account is
 // turned on, and it was not put aside for having left its folder (schema.Present), since the lists that
 // read sender_stats show no such mail either.
-var counted = stmt(inEnabledAccount, `AND`, schema.Present(""))
+var counted = schema.Lines(inEnabledAccount, `AND`, schema.Present(""))
 
 // countSenders fills sender_stats with one row per sender: first and last mail, how many, how many were
 // opened, and whether any of it is list or automated mail going by its headers (schema.HeaderBulk, the
 // test searches and briefs use too). The statement is put together once, from fixed text in sully's own
 // source only: nothing a person or a mail wrote is ever part of it.
-var countSenders = stmt(
+var countSenders = schema.Lines(
 	`INSERT INTO sender_stats (address_id, first_seen, last_seen, count, seen_count, bulk)`,
 	`SELECT from_address_id, min(received_at), max(received_at), count(*), sum(seen),`,
 	`  max(CASE WHEN`, schema.HeaderBulk(""), `THEN 1 ELSE 0 END)`,
@@ -35,7 +35,7 @@ var countSenders = stmt(
 	`GROUP BY from_address_id`)
 
 // senderMailSQL lists every counted mail of every sender in the order medianGaps reads them.
-var senderMailSQL = stmt(
+var senderMailSQL = schema.Lines(
 	`SELECT from_address_id, received_at FROM message`,
 	`WHERE from_address_id IS NOT NULL AND`, counted,
 	`ORDER BY from_address_id, received_at`)

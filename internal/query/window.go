@@ -5,6 +5,8 @@ import (
 	"errors"
 	"sort"
 	"time"
+
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 // WindowData is everything a brief needs to know about a span of time, from one call. It is metadata
@@ -179,7 +181,7 @@ func (e *Engine) Window(ctx context.Context, start, end time.Time) (WindowData, 
 	var senderOrder []int64
 	position := 0
 
-	err = e.each(ctx, lines(`
+	err = e.each(ctx, schema.Lines(`
 		SELECT m.id, coalesce(m.thread_id, 0), m.account_id, coalesce(m.from_address_id, 0), m.received_at, m.subject,
 		  coalesce(fa.email, ''), coalesce(fa.display_name, ''), coalesce(fa.domain, ''), coalesce(fa.is_me, 0), m.seen,`, bulkExpr, `,
 		  f.role, coalesce(t.message_count, 1)`,
@@ -359,9 +361,9 @@ func (e *Engine) wroteBefore(ctx context.Context, addressIDs []int64, before tim
 	out := map[int64]bool{}
 	for start := 0; start < len(addressIDs); start += chunk {
 		part := addressIDs[start:min(start+chunk, len(addressIDs))]
-		found, err := e.ids(ctx, lines(`
+		found, err := e.ids(ctx, schema.Lines(`
 			SELECT DISTINCT m.from_address_id FROM message m JOIN account ac ON ac.id = m.account_id
-			WHERE ac.enabled = 1 AND m.received_at < ? AND m.from_address_id IN (`, marks(len(part)), `)`),
+			WHERE ac.enabled = 1 AND m.received_at < ? AND m.from_address_id IN (`, schema.Marks(len(part)), `)`),
 			append([]any{before.Unix()}, anyIDs(part)...)...)
 		if err != nil {
 			return nil, err
@@ -376,7 +378,7 @@ func (e *Engine) wroteBefore(ctx context.Context, addressIDs []int64, before tim
 // attachmentsReceived counts the files on mail received in a window, by kind.
 func (e *Engine) attachmentsReceived(ctx context.Context, start, end time.Time) ([]KindCount, error) {
 	byKind := map[string]*KindCount{}
-	err := e.each(ctx, lines(`
+	err := e.each(ctx, schema.Lines(`
 		SELECT at.filename, at.mime_type, at.size_bytes
 		FROM attachment at JOIN message m ON m.id = at.message_id
 		JOIN account ac ON ac.id = m.account_id

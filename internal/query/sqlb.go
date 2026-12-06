@@ -2,6 +2,7 @@ package query
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 
 	"github.com/agentic-incubator/sully/internal/store/schema"
@@ -28,7 +29,7 @@ var bulkExpr = schema.HeaderBulk("m")
 // was put aside under "(elsewhere)" is not shown (schema.Present, the rule the embedding queue and
 // sender_stats follow too) until a sync finds it in a real folder again. Message and Ref, which answer
 // for one id the caller already holds, are the only readers that do not use it.
-var visible = lines(`ac.enabled = 1`, `AND`, schema.Present("m"))
+var visible = schema.Lines(`ac.enabled = 1`, `AND`, schema.Present("m"))
 
 // realAttachment is true for a message with at least one attachment that is not an inline image.
 const realAttachment = `EXISTS (SELECT 1 FROM attachment at WHERE at.message_id = m.id AND at.is_inline = 0)`
@@ -59,24 +60,6 @@ func (w *where) bind(extra ...any) []any {
 	return append(out, extra...)
 }
 
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
-// lines joins pieces of a statement.
-func lines(parts ...string) string { return strings.Join(parts, "\n") }
-
-// marks returns "?,?,?" with n question marks.
-func marks(n int) string {
-	if n <= 0 {
-		return ""
-	}
-	return strings.Repeat("?,", n-1) + "?"
-}
-
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
 // likeContains returns a LIKE pattern (for use with ESCAPE '\') matching text that contains s.
@@ -103,10 +86,11 @@ func addressMatch(alias, v string) (string, []any) {
 	}
 }
 
-// each runs a query on the read-only handle and calls row once per result row; row reads the columns
-// with scan.
-func (e *Engine) each(ctx context.Context, query string, args []any, row func(scan func(dest ...any) error) error) error {
-	rows, err := e.ro.QueryContext(ctx, query, args...)
+// Each runs a query on a read-only handle of the index and calls row once per result row; row reads the
+// columns with scan. It is the one row loop of sully's readers: the Engine's own queries and the annual
+// review's go through it. It only ever reads.
+func Each(ctx context.Context, ro *sql.DB, query string, args []any, row func(scan func(dest ...any) error) error) error {
+	rows, err := ro.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
@@ -117,6 +101,11 @@ func (e *Engine) each(ctx context.Context, query string, args []any, row func(sc
 		}
 	}
 	return rows.Err()
+}
+
+// each is Each on the Engine's own handle.
+func (e *Engine) each(ctx context.Context, query string, args []any, row func(scan func(dest ...any) error) error) error {
+	return Each(ctx, e.ro, query, args, row)
 }
 
 // ids runs a query that returns one integer column.

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 const accountColumns = `id, provider, email, name, client, client_account_ref, enabled, sync_cursor`
@@ -40,7 +41,7 @@ func (d *DB) UpsertAccount(ctx context.Context, a bridge.Account) (Account, erro
 			  provider = excluded.provider,
 			  email    = excluded.email,
 			  name     = CASE WHEN excluded.name <> '' THEN excluded.name ELSE account.name END`,
-			provider, email, a.Name, a.Client, a.Ref, boolInt(enabled)); err != nil {
+			provider, email, a.Name, a.Client, a.Ref, schema.BoolInt(enabled)); err != nil {
 			return err
 		}
 		if err := markMe(ctx, tx, []string{email}); err != nil {
@@ -74,7 +75,7 @@ func (d *DB) Accounts(ctx context.Context) ([]Account, error) {
 
 // SetAccountEnabled turns an account on or off. sully syncs and files only accounts that are on.
 func (d *DB) SetAccountEnabled(ctx context.Context, id int64, enabled bool) error {
-	return d.changed(ctx, `UPDATE account SET enabled = ? WHERE id = ?`, boolInt(enabled), id)
+	return d.changed(ctx, `UPDATE account SET enabled = ? WHERE id = ?`, schema.BoolInt(enabled), id)
 }
 
 // SetSyncCursor saves how far sync has read an account. "" means "start again from the beginning".

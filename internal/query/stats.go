@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 // Range is a span of time: at or after Since, before Until. A zero end is open.
@@ -51,14 +53,14 @@ func (e *Engine) Stats(ctx context.Context, groupBy string, window Range) ([]Sta
 		key = `f.path`
 	case "label":
 		key = `l.name`
-		from = lines(messageFrom, `JOIN message_label ml ON ml.message_id = m.id`, `JOIN label l ON l.id = ml.label_id`)
+		from = schema.Lines(messageFrom, `JOIN message_label ml ON ml.message_id = m.id`, `JOIN label l ON l.id = ml.label_id`)
 	case "month":
 		return e.statsByMonth(ctx, w)
 	default:
 		return nil, fmt.Errorf("group_by must be sender, domain, label, folder or month, not %q", groupBy)
 	}
 	out := []StatRow{}
-	err := e.each(ctx, lines(`SELECT`, key, `, count(*), sum(1 - m.seen), sum(m.size_bytes)`, from,
+	err := e.each(ctx, schema.Lines(`SELECT`, key, `, count(*), sum(1 - m.seen), sum(m.size_bytes)`, from,
 		`WHERE`, w.sql(), `GROUP BY`, key, `ORDER BY 2 DESC, 1 LIMIT ?`), w.bind(maxStatRows),
 		func(scan func(...any) error) error {
 			var r StatRow
@@ -75,7 +77,7 @@ func (e *Engine) Stats(ctx context.Context, groupBy string, window Range) ([]Sta
 func (e *Engine) statsByMonth(ctx context.Context, w *where) ([]StatRow, error) {
 	loc := e.now().Location()
 	byMonth := map[string]*StatRow{}
-	err := e.each(ctx, lines(`SELECT m.received_at, m.seen, m.size_bytes`, messageFrom, `WHERE`, w.sql()), w.bind(),
+	err := e.each(ctx, schema.Lines(`SELECT m.received_at, m.seen, m.size_bytes`, messageFrom, `WHERE`, w.sql()), w.bind(),
 		func(scan func(...any) error) error {
 			var received, size int64
 			var seen bool

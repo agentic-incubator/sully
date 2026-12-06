@@ -3,6 +3,8 @@ package query
 import (
 	"context"
 	"time"
+
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 // Address is a name and an email address.
@@ -69,9 +71,9 @@ func (e *Engine) summaries(ctx context.Context, ids []int64) ([]MessageSummary, 
 }
 
 func (e *Engine) loadSummaries(ctx context.Context, ids []int64, byID map[int64]*MessageSummary) error {
-	in := marks(len(ids))
+	in := schema.Marks(len(ids))
 	args := anyIDs(ids)
-	err := e.each(ctx, lines(`SELECT`, summaryColumns, messageFrom, `WHERE ac.enabled = 1 AND m.id IN (`, in, `)`), args,
+	err := e.each(ctx, schema.Lines(`SELECT`, summaryColumns, messageFrom, `WHERE ac.enabled = 1 AND m.id IN (`, in, `)`), args,
 		func(scan func(...any) error) error {
 			s := &MessageSummary{To: []Address{}, Labels: []string{}, Attachments: []AttachmentInfo{}}
 			var received int64
@@ -86,7 +88,7 @@ func (e *Engine) loadSummaries(ctx context.Context, ids []int64, byID map[int64]
 	if err != nil {
 		return err
 	}
-	err = e.each(ctx, lines(`
+	err = e.each(ctx, schema.Lines(`
 		SELECT r.message_id, r.role, a.display_name, a.email
 		FROM message_recipient r JOIN address a ON a.id = r.address_id
 		WHERE r.role IN ('to', 'cc') AND r.message_id IN (`, in, `)
@@ -110,7 +112,7 @@ func (e *Engine) loadSummaries(ctx context.Context, ids []int64, byID map[int64]
 	if err != nil {
 		return err
 	}
-	err = e.each(ctx, lines(`
+	err = e.each(ctx, schema.Lines(`
 		SELECT ml.message_id, l.name
 		FROM message_label ml JOIN label l ON l.id = ml.label_id
 		WHERE ml.message_id IN (`, in, `)
@@ -129,7 +131,7 @@ func (e *Engine) loadSummaries(ctx context.Context, ids []int64, byID map[int64]
 	if err != nil {
 		return err
 	}
-	return e.each(ctx, lines(`
+	return e.each(ctx, schema.Lines(`
 		SELECT message_id, filename, mime_type, size_bytes
 		FROM attachment
 		WHERE is_inline = 0 AND message_id IN (`, in, `)

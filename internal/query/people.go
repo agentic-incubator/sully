@@ -46,7 +46,7 @@ type Sender struct {
 
 // hasVisibleMail is true for a sender (alias s) with at least one mail that is shown: in an account that
 // is turned on, and not put aside for having left its folder.
-var hasVisibleMail = lines(`EXISTS (SELECT 1 FROM message vm JOIN account vac ON vac.id = vm.account_id`,
+var hasVisibleMail = schema.Lines(`EXISTS (SELECT 1 FROM message vm JOIN account vac ON vac.id = vm.account_id`,
 	`  WHERE vm.from_address_id = s.address_id AND vac.enabled = 1 AND`, schema.Present("vm"), `)`)
 
 // Senders lists who writes to the person: who writes most, who they answer, who is new, people or
@@ -68,7 +68,7 @@ func (e *Engine) Senders(ctx context.Context, f SenderFilters) ([]Sender, error)
 		return nil, fmt.Errorf("kind must be personal or bulk, not %q", f.Kind)
 	}
 	if f.RepliedTo != nil {
-		w.add(`s.you_replied = ?`, boolInt(*f.RepliedTo))
+		w.add(`s.you_replied = ?`, schema.BoolInt(*f.RepliedTo))
 	}
 	if !f.NewSince.IsZero() {
 		w.add(`s.first_seen >= ?`, f.NewSince.Unix())
@@ -89,7 +89,7 @@ func (e *Engine) Senders(ctx context.Context, f SenderFilters) ([]Sender, error)
 		if !f.Until.IsZero() {
 			window.add(`wm.received_at < ?`, f.Until.Unix())
 		}
-		join = lines(`JOIN (SELECT wm.from_address_id AS address_id, count(*) AS n`,
+		join = schema.Lines(`JOIN (SELECT wm.from_address_id AS address_id, count(*) AS n`,
 			`FROM message wm JOIN account wa ON wa.id = wm.account_id`,
 			`WHERE`, window.sql(), `GROUP BY wm.from_address_id) win ON win.address_id = s.address_id`)
 		joinArgs = window.args
@@ -111,7 +111,7 @@ func (e *Engine) Senders(ctx context.Context, f SenderFilters) ([]Sender, error)
 	}
 	limit := e.limit(f.Limit)
 	out := []Sender{}
-	rows, err := e.ro.QueryContext(ctx, lines(
+	rows, err := e.ro.QueryContext(ctx, schema.Lines(
 		`SELECT a.display_name, a.email, a.domain,`, countColumn, `, s.count, s.first_seen, s.last_seen, s.seen_count,`,
 		`  s.bulk, s.you_replied, s.median_gap_days`,
 		`FROM sender_stats s JOIN address a ON a.id = s.address_id`, join,
@@ -182,11 +182,11 @@ type Subscription struct {
 // latestFromSQL finds a sender's latest mail that is shown, and latestWayOutSQL the latest one that
 // offered a way to unsubscribe.
 var (
-	latestFromSQL = lines(`
+	latestFromSQL = schema.Lines(`
 		SELECT m.id, m.subject FROM message m JOIN account ac ON ac.id = m.account_id
 		WHERE m.from_address_id = ? AND`, visible, `
 		ORDER BY m.received_at DESC, m.id DESC LIMIT 1`)
-	latestWayOutSQL = lines(`
+	latestWayOutSQL = schema.Lines(`
 		SELECT m.list_unsubscribe, m.list_unsubscribe_post FROM message m JOIN account ac ON ac.id = m.account_id
 		WHERE m.from_address_id = ? AND`, visible, `AND m.list_unsubscribe <> ''
 		ORDER BY m.received_at DESC, m.id DESC LIMIT 1`)
@@ -205,7 +205,7 @@ func (e *Engine) Subscriptions(ctx context.Context, f SubFilters) ([]Subscriptio
 	}
 	// How many of each sender's subjects look like a receipt, among the mail sender_stats counts.
 	receipts := map[int64]int{}
-	err := e.each(ctx, lines(`
+	err := e.each(ctx, schema.Lines(`
 		SELECT m.from_address_id, count(*) FROM message_fts
 		JOIN message m ON m.id = message_fts.rowid
 		JOIN account ac ON ac.id = m.account_id
@@ -240,7 +240,7 @@ func (e *Engine) Subscriptions(ctx context.Context, f SubFilters) ([]Subscriptio
 		Subscription
 	}
 	var rows []row
-	err = e.each(ctx, lines(`
+	err = e.each(ctx, schema.Lines(`
 		SELECT a.id, a.display_name, a.email, a.domain, s.first_seen, s.last_seen, s.count, s.seen_count, s.median_gap_days, s.bulk
 		FROM sender_stats s JOIN address a ON a.id = s.address_id
 		WHERE`, w.sql(), `ORDER BY s.count DESC, s.last_seen DESC, a.email`), w.args,

@@ -18,7 +18,7 @@ func BlobVector(b []byte) []int8 { return schema.BlobVector(b) }
 
 // embedQueueSQL lists what is waiting for a vector. Mail put aside under ElsewherePath is not: the mail
 // client no longer has it where the index thinks, so its body could not be read anyway.
-var embedQueueSQL = stmt(`
+var embedQueueSQL = schema.Lines(`
 	SELECT m.id, a.client_account_ref, f.client_ref, m.client_ref, m.message_id_hdr, m.subject
 	FROM message m
 	JOIN account a ON a.id = m.account_id

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/query"
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 // The sections that count mail instead of money: people, work, inbox health and deliveries. Counts
@@ -277,7 +278,7 @@ func (t *Totals) people(ctx context.Context, ro *sql.DB, q MailReader) error {
 		waits []float64
 	}
 	byPerson := map[string]*times{}
-	err = each(ctx, ro, `
+	err = query.Each(ctx, ro, `
 		SELECT oa.display_name, oa.email, s.received_at - o.received_at
 		FROM message s
 		JOIN account ac ON ac.id = s.account_id
@@ -319,7 +320,7 @@ func (t *Totals) people(ctx context.Context, ro *sql.DB, q MailReader) error {
 
 	// Conversations whose last mail, when the year ended, was from somebody else, written to the person,
 	// and had no answer. The "answered" mark is today's: an answer sent since then also counts.
-	return each(ctx, ro, `
+	return query.Each(ctx, ro, `
 		SELECT m.received_at, fa.email`+receivedSQL+` AND m.answered = 0 AND NOT `+bulkSQL+`
 		  AND m.received_at = (SELECT max(x.received_at) FROM message x WHERE x.thread_id = m.thread_id AND x.received_at < ?)
 		  AND EXISTS (SELECT 1 FROM message_recipient r JOIN address ra ON ra.id = r.address_id
@@ -379,14 +380,12 @@ func (t *Totals) work(ctx context.Context, ro *sql.DB, q MailReader, own map[str
 	}
 	if len(t.Work.Domains) > 0 {
 		args := []any{start.Unix(), end.Unix()}
-		marks := make([]string, len(t.Work.Domains))
 		for i, d := range t.Work.Domains {
-			marks[i] = "?"
 			args = append(args, d.Domain)
 			t.Work.Domains[i].Count = 0 // counted again below: everyone at the domain, not only those answered
 		}
 		var months [12]int
-		err := each(ctx, ro, `SELECT m.received_at, fa.domain`+receivedSQL+` AND fa.domain IN (`+strings.Join(marks, ",")+`)`, args,
+		err := query.Each(ctx, ro, `SELECT m.received_at, fa.domain`+receivedSQL+` AND fa.domain IN (`+schema.Marks(len(t.Work.Domains))+`)`, args,
 			func(scan func(...any) error) error {
 				var received int64
 				var domain string
@@ -410,7 +409,7 @@ func (t *Totals) work(ctx context.Context, ro *sql.DB, q MailReader, own map[str
 
 	// Signature notices: a request to sign, and the notice that everyone has signed.
 	open := map[string]time.Time{} // the document's name -> when signing was asked for
-	err = each(ctx, ro, `SELECT m.received_at, m.subject, fa.email`+receivedSQL+`
+	err = query.Each(ctx, ro, `SELECT m.received_at, m.subject, fa.email`+receivedSQL+`
 		  AND (m.subject LIKE '%sign%' OR fa.domain LIKE '%sign%') ORDER BY m.received_at`,
 		[]any{start.Unix(), end.Unix()}, func(scan func(...any) error) error {
 			var received int64
@@ -492,7 +491,7 @@ func signatureNotice(subject, fromEmail string) (state int, document string) {
 // is bulk by the same rule the year's window used for Inbox.Bulk (query.IsBulk): every mail of an
 // address nobody writes from by hand, and otherwise the mails whose headers say so.
 func (t *Totals) newsletters(ctx context.Context, ro *sql.DB) error {
-	err := each(ctx, ro, `SELECT fa.display_name, fa.email, count(*), sum(m.seen),
+	err := query.Each(ctx, ro, `SELECT fa.display_name, fa.email, count(*), sum(m.seen),
 		  sum(CASE WHEN `+bulkSQL+` THEN 1 ELSE 0 END), sum(CASE WHEN `+bulkSQL+` THEN m.seen ELSE 0 END)`+receivedSQL+`
 		GROUP BY fa.id ORDER BY fa.email`,
 		[]any{t.Start.Unix(), t.End.Unix()}, func(scan func(...any) error) error {
@@ -528,7 +527,7 @@ func (t *Totals) newsletters(ctx context.Context, ro *sql.DB) error {
 func (t *Totals) inboxDays(ctx context.Context, ro *sql.DB) error {
 	var arrived, left []int64
 	firstFiling := int64(0)
-	err := each(ctx, ro, `
+	err := query.Each(ctx, ro, `
 		SELECT m.received_at, 0 FROM message m
 		JOIN account ac ON ac.id = m.account_id JOIN folder f ON f.id = m.folder_id
 		WHERE ac.enabled = 1 AND f.role = 'inbox' AND m.received_at < ?
@@ -605,7 +604,7 @@ func (t *Totals) returns(ctx context.Context, ro *sql.DB, rows []Row) error {
 		}
 	}
 	seen := map[string]bool{}
-	return each(ctx, ro, `SELECT m.received_at, m.subject, fa.display_name, fa.email, m.client_link`+receivedSQL+`
+	return query.Each(ctx, ro, `SELECT m.received_at, m.subject, fa.display_name, fa.email, m.client_link`+receivedSQL+`
 		  AND m.subject LIKE '%return%' ORDER BY m.received_at`,
 		[]any{t.Start.Unix(), t.End.Unix()}, func(scan func(...any) error) error {
 			var received int64
@@ -638,19 +637,4 @@ func (t *Totals) returns(ctx context.Context, ro *sql.DB, rows []Row) error {
 			t.Deliveries.NoRefund = append(t.Deliveries.NoRefund, OpenReturn{Sender: sender, Started: at, ClientLink: link})
 			return nil
 		})
-}
-
-// each runs a query on the read-only handle and calls row once per result row.
-func each(ctx context.Context, ro *sql.DB, query string, args []any, row func(scan func(dest ...any) error) error) error {
-	rows, err := ro.QueryContext(ctx, query, args...)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		if err := row(rows.Scan); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
 }

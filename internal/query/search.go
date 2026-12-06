@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/agentic-incubator/sully/internal/embed"
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 // SearchRequest asks for messages. An empty Query with filters lists the newest matching mail.
@@ -35,7 +36,7 @@ func (e *Engine) Search(ctx context.Context, req SearchRequest) ([]MessageSummar
 	query := strings.TrimSpace(req.Query)
 	w := req.Filters.where()
 	if query == "" {
-		ids, err := e.ids(ctx, lines(`SELECT m.id`, messageFrom, `WHERE`, w.sql(),
+		ids, err := e.ids(ctx, schema.Lines(`SELECT m.id`, messageFrom, `WHERE`, w.sql(),
 			`ORDER BY m.received_at DESC, m.id DESC LIMIT ?`), w.bind(limit)...)
 		if err != nil {
 			return nil, err
@@ -92,7 +93,7 @@ func (e *Engine) keywordRanking(ctx context.Context, query string, w *where, n i
 	if all == "" {
 		return nil, nil
 	}
-	stmt := lines(`SELECT m.id FROM message_fts`,
+	stmt := schema.Lines(`SELECT m.id FROM message_fts`,
 		`JOIN message m ON m.id = message_fts.rowid`,
 		`JOIN account ac ON ac.id = m.account_id`,
 		`JOIN folder f ON f.id = m.folder_id`,
@@ -147,7 +148,7 @@ func (e *Engine) vectorRanking(ctx context.Context, query string, f Filters, w *
 	}
 	var allow func(int64) bool
 	if !f.empty() {
-		ids, err := e.ids(ctx, lines(`SELECT m.id`, messageFrom, `WHERE`, w.sql()), w.bind()...)
+		ids, err := e.ids(ctx, schema.Lines(`SELECT m.id`, messageFrom, `WHERE`, w.sql()), w.bind()...)
 		if err != nil {
 			return nil, err
 		}

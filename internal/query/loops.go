@@ -62,7 +62,7 @@ type lastMessage struct {
 func (e *Engine) lastMessages(ctx context.Context, since time.Time) ([]lastMessage, error) {
 	seen := map[int64]bool{}
 	var out []lastMessage
-	err := e.each(ctx, lines(`
+	err := e.each(ctx, schema.Lines(`
 		SELECT m.id, coalesce(m.thread_id, 0), m.received_at, m.subject, coalesce(fa.email, ''), coalesce(fa.display_name, ''),
 		  coalesce(fa.is_me, 0), m.answered,`, bulkExpr, `,
 		  EXISTS (SELECT 1 FROM message_reference r
@@ -105,10 +105,10 @@ func (e *Engine) recipients(ctx context.Context, ids []int64) (map[int64][]recip
 	out := map[int64][]recipient{}
 	for start := 0; start < len(ids); start += chunk {
 		part := ids[start:min(start+chunk, len(ids))]
-		err := e.each(ctx, lines(`
+		err := e.each(ctx, schema.Lines(`
 			SELECT r.message_id, r.role, a.display_name, a.email, a.is_me
 			FROM message_recipient r JOIN address a ON a.id = r.address_id
-			WHERE r.role IN ('to', 'cc') AND r.message_id IN (`, marks(len(part)), `)
+			WHERE r.role IN ('to', 'cc') AND r.message_id IN (`, schema.Marks(len(part)), `)
 			ORDER BY r.message_id, r.role DESC, a.email`), anyIDs(part),
 			func(scan func(...any) error) error {
 				var id int64

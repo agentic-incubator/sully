@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 // moveInFlight is how long a requested move that has neither been confirmed nor failed keeps its
@@ -215,7 +216,7 @@ func (d *DB) FilingLog(ctx context.Context, f FilingFilter) ([]FilingEntry, erro
 		  AND (? = 0 OR (l.confirmed_at > 0 AND l.undone_at = 0))
 		ORDER BY l.requested_at DESC, l.id DESC
 		LIMIT ?`,
-		f.AccountID, f.AccountID, unix(f.Since), unix(f.Since), f.ToFolder, f.ToFolder, boolInt(f.OnlyActive), limit)
+		f.AccountID, f.AccountID, unix(f.Since), unix(f.Since), f.ToFolder, f.ToFolder, schema.BoolInt(f.OnlyActive), limit)
 	if err != nil {
 		return nil, err
 	}

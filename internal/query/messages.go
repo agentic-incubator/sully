@@ -46,7 +46,7 @@ func (e *Engine) Ref(ctx context.Context, id int64) (bridge.MessageRef, error) {
 // Thread returns a conversation's messages, oldest first. Messages that left their folder and were put
 // aside are left out.
 func (e *Engine) Thread(ctx context.Context, threadID int64) ([]MessageSummary, error) {
-	ids, err := e.ids(ctx, lines(`
+	ids, err := e.ids(ctx, schema.Lines(`
 		SELECT m.id FROM message m JOIN account ac ON ac.id = m.account_id
 		WHERE m.thread_id = ? AND`, visible, `
 		ORDER BY m.received_at, m.id`), threadID)

@@ -119,6 +119,23 @@ func TestPresentAndPutAside(t *testing.T) {
 	}
 }
 
+func TestStatementPieces(t *testing.T) {
+	if got := Lines("SELECT 1", "FROM message", "WHERE id = ?"); got != "SELECT 1\nFROM message\nWHERE id = ?" {
+		t.Errorf("Lines = %q", got)
+	}
+	if got := Lines(); got != "" {
+		t.Errorf("Lines() = %q", got)
+	}
+	for n, want := range map[int]string{-1: "", 0: "", 1: "?", 3: "?,?,?"} {
+		if got := Marks(n); got != want {
+			t.Errorf("Marks(%d) = %q, want %q", n, got, want)
+		}
+	}
+	if BoolInt(true) != 1 || BoolInt(false) != 0 {
+		t.Error("BoolInt must give 1 for yes and 0 for no")
+	}
+}
+
 // The package is safe for a reader of the index to import only as long as it can reach nothing: no
 // database, no file, no network, and nothing else of sully's.
 func TestPackageReachesNothing(t *testing.T) {

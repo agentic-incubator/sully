@@ -3,6 +3,8 @@ package query
 import (
 	"strings"
 	"time"
+
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 // Filters narrow a search. Zero values mean "any".
@@ -51,7 +53,7 @@ func (f Filters) where() *where {
 	}
 	if strings.TrimSpace(f.To) != "" {
 		cond, args := addressMatch("ra", f.To)
-		w.add(lines(`EXISTS (SELECT 1 FROM message_recipient r JOIN address ra ON ra.id = r.address_id`,
+		w.add(schema.Lines(`EXISTS (SELECT 1 FROM message_recipient r JOIN address ra ON ra.id = r.address_id`,
 			`WHERE r.message_id = m.id AND r.role IN ('to', 'cc', 'bcc') AND`, cond, `)`), args...)
 	}
 	if v := strings.TrimSpace(f.Folder); v != "" {
@@ -79,10 +81,10 @@ func (f Filters) where() *where {
 		}
 	}
 	if f.Unread != nil {
-		w.add(`m.seen = ?`, boolInt(!*f.Unread))
+		w.add(`m.seen = ?`, schema.BoolInt(!*f.Unread))
 	}
 	if f.Flagged != nil {
-		w.add(`m.flagged = ?`, boolInt(*f.Flagged))
+		w.add(`m.flagged = ?`, schema.BoolInt(*f.Flagged))
 	}
 	if f.ListOnly != nil && *f.ListOnly {
 		w.add(bulkExpr)

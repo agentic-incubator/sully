@@ -82,7 +82,7 @@ func threadByReferences(ctx context.Context, tx *sql.Tx, in threadInput) (int64,
 		}
 		id, err := oneID(tx.QueryRowContext(ctx, `
 			SELECT thread_id FROM message
-			WHERE account_id = ? AND message_id_hdr IN (`+placeholders(len(refs))+`) AND thread_id IS NOT NULL
+			WHERE account_id = ? AND message_id_hdr IN (`+schema.Marks(len(refs))+`) AND thread_id IS NOT NULL
 			ORDER BY received_at DESC LIMIT 1`, args...))
 		if err != nil || id != 0 {
 			return id, err
@@ -105,7 +105,7 @@ func threadByReferences(ctx context.Context, tx *sql.Tx, in threadInput) (int64,
 	return oneID(tx.QueryRowContext(ctx, `
 		SELECT m.thread_id FROM message_reference r
 		CROSS JOIN message m ON m.id = r.message_id -- CROSS JOIN: start from the few matching references
-		WHERE r.ref_message_id_hdr IN (`+placeholders(len(keys))+`) AND m.account_id = ? AND m.thread_id IS NOT NULL
+		WHERE r.ref_message_id_hdr IN (`+schema.Marks(len(keys))+`) AND m.account_id = ? AND m.thread_id IS NOT NULL
 		ORDER BY m.received_at DESC LIMIT 1`, args...))
 }
 
@@ -115,7 +115,7 @@ func threadBySubject(ctx context.Context, tx *sql.Tx, in threadInput) (int64, er
 	}
 	// The person's own addresses are on every message of the account, so they do not count as a shared
 	// participant: two shops each sending "Your receipt" are not one conversation.
-	ph := placeholders(len(in.participants))
+	ph := schema.Marks(len(in.participants))
 	args := []any{in.accountID, in.subjectNorm, in.received - threadWindow, in.received + threadWindow}
 	for range 2 {
 		for _, p := range in.participants {

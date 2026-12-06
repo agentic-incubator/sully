@@ -43,7 +43,7 @@ func scanBrief(row *sql.Row) (BriefRecord, error) {
 }
 
 // purchasesBetweenSQL lists the purchases that count in a span of time.
-var purchasesBetweenSQL = stmt(`
+var purchasesBetweenSQL = schema.Lines(`
 	SELECT p.id, p.message_id, p.kind, p.occurred_at, p.merchant, p.amount_minor, p.currency, p.category,
 	       p.order_number, p.description, p.model
 	FROM purchase p

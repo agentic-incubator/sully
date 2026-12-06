@@ -40,13 +40,6 @@ func fromUnix(n int64) time.Time {
 	return time.Unix(n, 0).UTC()
 }
 
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
 // cleanID strips the angle brackets and spaces around a Message-ID.
 func cleanID(s string) string {
 	s = strings.TrimSpace(s)
@@ -75,14 +68,6 @@ func jsonList[T int64 | string](values []T) (string, error) {
 	}
 	b, err := json.Marshal(values)
 	return string(b), err
-}
-
-// placeholders returns "?,?,?" with n question marks.
-func placeholders(n int) string {
-	if n <= 0 {
-		return ""
-	}
-	return strings.Repeat("?,", n-1) + "?"
 }
 
 // inTx runs fn in one write transaction. The index has a single writer connection, so fn must use tx
@@ -122,8 +107,3 @@ func (d *DB) changed(ctx context.Context, query string, args ...any) error {
 	}
 	return nil
 }
-
-// stmt joins the pieces of a statement, each on a line of its own. Every piece is fixed text from
-// sully's own source (a constant, or a condition from package schema); what a person or a mail supplied
-// is bound to a "?" and never part of the text.
-func stmt(parts ...string) string { return strings.Join(parts, "\n") }

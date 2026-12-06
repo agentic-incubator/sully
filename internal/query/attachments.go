@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 // AttachmentFilters narrow Attachments. Zero values mean "any".
@@ -81,7 +83,7 @@ func (e *Engine) Attachments(ctx context.Context, f AttachmentFilters) ([]Attach
 	matches := fileTypeMatcher(f.Type)
 	limit := e.limit(f.Limit)
 	out := []AttachmentHit{}
-	rows, err := e.ro.QueryContext(ctx, lines(`
+	rows, err := e.ro.QueryContext(ctx, schema.Lines(`
 		SELECT at.filename, at.mime_type, at.size_bytes, m.id, coalesce(m.thread_id, 0), m.received_at,
 		  coalesce(fa.display_name, ''), coalesce(fa.email, ''), m.subject, f.path, m.client_link, m.web_link
 		FROM attachment at JOIN message m ON m.id = at.message_id

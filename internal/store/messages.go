@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 // Label kinds.
@@ -126,8 +127,8 @@ func upsertMessage(ctx context.Context, tx *sql.Tx, accountID int64, m bridge.Me
 			  attachment_count, web_link, client_link, first_seen_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			accountID, folderID, m.Ref, threadID, hdr, m.ProviderMsgID, inReplyTo,
-			unix(m.Date), received, m.Subject, from, m.Size, boolInt(m.Seen), boolInt(m.Answered), boolInt(m.Flagged),
-			m.ListID, m.ListUnsubscribe, boolInt(m.ListUnsubscribePost), m.Precedence, m.AutoSubmitted,
+			unix(m.Date), received, m.Subject, from, m.Size, schema.BoolInt(m.Seen), schema.BoolInt(m.Answered), schema.BoolInt(m.Flagged),
+			m.ListID, m.ListUnsubscribe, schema.BoolInt(m.ListUnsubscribePost), m.Precedence, m.AutoSubmitted,
 			len(m.Attachments), link, clientLink, unix(now))
 		if err != nil {
 			return 0, false, fmt.Errorf("record message: %w", err)
@@ -167,9 +168,9 @@ func upsertMessage(ctx context.Context, tx *sql.Tx, accountID int64, m bridge.Me
 			  web_link         = CASE WHEN ? <> '' THEN ? ELSE web_link END,
 			  client_link      = CASE WHEN ? <> '' THEN ? ELSE client_link END
 			WHERE id = ?`,
-			folderID, clientRef, boolInt(m.Seen), boolInt(m.Answered), boolInt(m.Flagged),
+			folderID, clientRef, schema.BoolInt(m.Seen), schema.BoolInt(m.Answered), schema.BoolInt(m.Flagged),
 			m.Size, m.Size, m.Subject, from, m.ProviderMsgID, inReplyTo, unix(m.Date),
-			m.ListID, m.ListUnsubscribe, boolInt(m.ListUnsubscribePost), m.Precedence, m.AutoSubmitted,
+			m.ListID, m.ListUnsubscribe, schema.BoolInt(m.ListUnsubscribePost), m.Precedence, m.AutoSubmitted,
 			link, link, clientLink, clientLink, id); err != nil {
 			return 0, false, fmt.Errorf("update message: %w", err)
 		}
@@ -382,7 +383,7 @@ func setAttachments(ctx context.Context, tx *sql.Tx, id int64, atts []bridge.Att
 	}
 	for _, a := range atts {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO attachment (message_id, part, filename, mime_type, size_bytes, is_inline) VALUES (?, ?, ?, ?, ?, ?)`,
-			id, a.Part, a.Filename, a.MIMEType, a.Size, boolInt(a.Inline)); err != nil {
+			id, a.Part, a.Filename, a.MIMEType, a.Size, schema.BoolInt(a.Inline)); err != nil {
 			return false, err
 		}
 	}

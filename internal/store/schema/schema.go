@@ -125,3 +125,27 @@ func columnPrefix(alias string) string {
 	}
 	return alias + "."
 }
+
+// The three small pieces below are how the writer and the readers put a statement together. They hold
+// no rule about mail; they are here so that there is one copy, in the one package both sides import.
+
+// Lines joins the pieces of a statement, each on a line of its own. Every piece is fixed text from
+// sully's own source (a constant, or a condition from this package); what a person or a mail supplied
+// is bound to a "?" and is never part of the text.
+func Lines(parts ...string) string { return strings.Join(parts, "\n") }
+
+// Marks returns "?,?,?" with n question marks, for a list of bound values. Zero or fewer gives "".
+func Marks(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	return strings.Repeat("?,", n-1) + "?"
+}
+
+// BoolInt is how a yes or no is stored: 1 or 0.
+func BoolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}

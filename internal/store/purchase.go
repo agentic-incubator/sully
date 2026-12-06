@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 // Card numbers never go into the index, not even the last four digits. A model reads the receipt and
@@ -130,7 +132,7 @@ func (d *DB) RecordBrief(ctx context.Context, b BriefRecord) (int64, error) {
 	}
 	res, err := rw.ExecContext(ctx, `
 		INSERT INTO brief (recipe, window_start, window_end, engine, model, path, created_at, scheduled) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		b.Recipe, unix(b.WindowStart), unix(b.WindowEnd), b.Engine, b.Model, b.Path, unix(created), boolInt(b.Scheduled))
+		b.Recipe, unix(b.WindowStart), unix(b.WindowEnd), b.Engine, b.Model, b.Path, unix(created), schema.BoolInt(b.Scheduled))
 	if err != nil {
 		return 0, err
 	}
