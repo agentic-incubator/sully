@@ -495,7 +495,7 @@ svg { display: block; }
 .tc-trio { --u: min(1svh, 2vw); position: absolute; left: calc(50% + 3 * var(--u)); bottom: 17.4vh; bottom: 17.4svh; z-index: 2; width: 0; height: 0; }
 .tc-trio .actor { position: absolute; bottom: 0; }
 .tc-trio .a-moxie { right: calc(9.5 * var(--u)); height: calc(16 * var(--u)); }
-.tc-trio .a-sully { left: calc(-8 * var(--u)); height: calc(22 * var(--u)); }
+.tc-trio .a-sully { left: calc(-7 * var(--u)); height: calc(19 * var(--u)); }
 .tc-trio .a-jot { left: calc(9.5 * var(--u)); height: calc(11 * var(--u)); }
 .gr-win { fill: var(--pl-r); opacity: .8; }
 .gr-door { fill: var(--ink); opacity: .45; }
@@ -506,7 +506,7 @@ svg { display: block; }
   position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; z-index: 1; isolation: isolate;
   container-type: size; container-name: stage; background: #1d6a7a;
   --mox-x: 55cqw; --mox-b: 8cqh; --mox-h: 44cqh;
-  --sul-x: 85cqw; --sul-b: 6cqh; --sul-h: min(62cqh, 44cqw);
+  --sul-x: 85cqw; --sul-b: 6cqh; --sul-h: min(54cqh, 38cqw);
   /* Jot stands a fixed step to the right of Moxie's edge (her drawing is .464 of her height either
      side of centre), so his tag never lands on her hand, whatever the window's shape. */
   --jot-x: calc(var(--mox-x) + var(--mox-h) * .464 + 8cqh); --jot-h: 21cqh; --jot-tag-dx: 2.8cqw;
@@ -748,9 +748,9 @@ svg { display: block; }
 .notyet-list strong { display: block; font: 400 1.18rem/1.2 var(--display); margin-bottom: .3rem; }
 
 /* ─────────── footer ─────────── */
-.foot-scene .a-sully { height: 86%; left: 50%; bottom: 12%; translate: -50% 0; }
-.foot-scene .a-moxie { left: calc(50% - 33cqh); }
-.foot-scene .a-jot { left: calc(50% + 33cqh); }
+.foot-scene .a-sully { height: 56%; left: 50%; bottom: 11%; translate: -50% 0; }
+.foot-scene .a-moxie { left: calc(50% - 25cqh); }
+.foot-scene .a-jot { left: calc(50% + 25cqh); }
 .foot-links a { color: var(--gold); font-weight: 800; }
 
 /* ─────────── small screens: the post office on top, the cards underneath ─────────── */
@@ -762,7 +762,7 @@ svg { display: block; }
   .stage {
     z-index: 3; border-bottom: 4px solid var(--ink); height: 56vh; height: 56svh;
     --mox-x: 26cqw; --mox-b: 7cqh; --mox-h: 34cqh;
-    --sul-x: 79cqw; --sul-b: 5cqh; --sul-h: 50cqh;
+    --sul-x: 80cqw; --sul-b: 5cqh; --sul-h: 42cqh;
     --jot-x: 58cqw; --jot-h: 18cqh;
     --counter-x: -3cqw; --counter-h: 19cqh;
     --holes-x: 3cqw; --holes-y: calc(var(--bar-h) + 1cqh); --holes-h: auto; --holes-w: min(58cqw, 56cqh);
