@@ -37,6 +37,7 @@
       $$('.par, .drift').forEach((el) => { el.style.translate = ''; });
     }
     requestUpdate();
+    if (stage) syncSorting();
   }
   if (toggle) {
     toggle.addEventListener('click', () => {
@@ -130,6 +131,203 @@
     rain.replaceChildren(frag);
   }
 
+  /* ── Sully's arms: she carries the mail to its month ─────────── */
+  // At cards 8, 9 and 14 three of her tentacles take turns. Each reaches into the gap beside her, picks
+  // up a bundle, stretches up to a pigeonhole and puts it in. They are drawn on the stage, not in her
+  // picture, so they can reach that far; each starts behind her head.
+  const SORTING = [8, 9, 14];
+  const reach = $('.reach');
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const SHOULDERS = [[64, 150], [58, 170], [62, 190]]; // in her picture (240 by 330)
+  const COLS = [78.5, 199.5, 320.5, 441.5]; // the pigeonholes' middles in theirs (520 by 340)
+  const ROWS = [62, 163, 264];
+  const BIN_ORDER = [10, 3, 7, 0, 11, 5, 8, 1, 6, 2, 9, 4];
+  const ERRAND_MS = 2100; // one trip: reach, pick up, carry, put in, back
+  const TAKE = 6; // letters taken from the pile in one bundle
+  const BUNDLE =
+    '<use href="#env" x="-26" y="-22" width="44" height="31" transform="rotate(-10)" style="--env:#C4F5F8"/>' +
+    '<use href="#env" x="-20" y="-14" width="44" height="31" transform="rotate(6)" style="--env:#FFF6E0"/>';
+  const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  let geo = null;
+  let arms = [];
+  let sortFrame = 0;
+  let sortStart = 0;
+  let binTurn = 0;
+  let arrived = true; // false while Sully is still walking to her place
+
+  // Where things are, in stage pixels. Measured from layout (offsetLeft and friends), so a walk or a
+  // wobble in progress does not move the targets.
+  function layoutMail() {
+    if (!stage || !reach) return;
+    const sully = $('.sully', stage);
+    const moxie = $('.moxie', stage);
+    const holes = $('.holes', stage);
+    const counter = $('.counter', stage);
+    const k = sully.offsetWidth / 240;
+    const left = sully.offsetLeft - sully.offsetWidth / 2;
+    const hk = holes.offsetWidth / 520;
+    const H = stage.clientHeight;
+    // the gap between Moxie's side and Sully's, where new mail lands and her arms pick it up
+    const gapL = moxie.offsetLeft + moxie.offsetWidth * 0.42;
+    const gapR = left + 34 * k;
+    geo = {
+      k,
+      H,
+      pickX: (gapL + gapR) / 2,
+      pickW: Math.max(gapR - gapL, 24 * k),
+      pickY: counter.offsetTop - 0.016 * H,
+      shoulders: SHOULDERS.map(([x, y]) => [left + x * k, sully.offsetTop + y * k]),
+      bins: ROWS.flatMap((y) => COLS.map((x) => [holes.offsetLeft + x * hk, holes.offsetTop + y * hk])),
+    };
+    reach.setAttribute('viewBox', `0 0 ${stage.clientWidth} ${H}`);
+    stage.style.setProperty('--pick-x', `${geo.pickX.toFixed(1)}px`);
+    stage.style.setProperty('--pick-w', `${geo.pickW.toFixed(1)}px`);
+  }
+
+  function buildArms() {
+    if (!reach) return;
+    const make = (tag, cls) => {
+      const el = document.createElementNS(SVG_NS, tag);
+      el.setAttribute('class', cls);
+      return el;
+    };
+    arms = SHOULDERS.map(() => {
+      const ink = make('path', 'arm-ink');
+      const skin = make('path', 'arm-skin');
+      const dots = [0, 1, 2].map(() => make('circle', 'arm-dot'));
+      const bundle = make('g', 'arm-bundle');
+      bundle.innerHTML = BUNDLE;
+      const g = make('g', 'arm');
+      g.append(ink, skin, ...dots, bundle);
+      return { g, ink, skin, dots, bundle, errand: -1, pick: null, bin: null, took: false };
+    });
+    reach.replaceChildren(...arms.map((arm) => arm.g));
+  }
+
+  function newErrand(arm, i, errand) {
+    arm.errand = errand;
+    arm.took = false;
+    arm.bin = geo.bins[BIN_ORDER[binTurn++ % BIN_ORDER.length]];
+    const along = ((errand * 0.618 + i * 0.37) % 1) - 0.5; // a different spot in the gap each time
+    arm.pick = [geo.pickX + along * geo.pickW * 0.6, geo.pickY];
+  }
+
+  // Where the tip of an arm is, u of the way through a trip, and how much of a bundle it holds.
+  function tripAt(arm, u, rest) {
+    const { pick, bin } = arm;
+    const H = geo.H;
+    if (u < 0.26) { // reach down into the gap
+      const v = ease(u / 0.26);
+      return [lerp(rest[0], pick[0], v), lerp(rest[1], pick[1], v) - Math.sin(Math.PI * v) * 0.04 * H, 0];
+    }
+    if (u < 0.36) { // pick a bundle up
+      const v = (u - 0.26) / 0.1;
+      return [pick[0], pick[1] + Math.sin(Math.PI * v) * 0.012 * H, clamp((v - 0.3) / 0.5)];
+    }
+    if (u < 0.72) { // carry it up to its pigeonhole
+      const v = ease((u - 0.36) / 0.36);
+      return [lerp(pick[0], bin[0], v), lerp(pick[1], bin[1], v) - Math.sin(Math.PI * v) * 0.08 * H, 1];
+    }
+    if (u < 0.8) { // put it in
+      const v = (u - 0.72) / 0.08;
+      return [bin[0], bin[1] + Math.sin(Math.PI * v) * 0.015 * H, 1 - clamp((v - 0.2) / 0.6)];
+    }
+    const v = ease((u - 0.8) / 0.2); // and back
+    return [lerp(bin[0], rest[0], v), lerp(bin[1], rest[1], v) - Math.sin(Math.PI * v) * 0.03 * H, 0];
+  }
+
+  // At card 8 the bundle is real: the letters nearest the arm leave the pile and fly into its tip.
+  function takeFromPile(tip) {
+    if (step !== 8) return;
+    const pile = $('.pile', stage);
+    const near = $$('.pe:not(.taken)', pile)
+      .map((el) => {
+        const x = pile.offsetLeft + el.offsetLeft;
+        const y = pile.offsetTop + el.offsetTop + el.offsetHeight / 2;
+        return { el, x, y, d: Math.hypot(tip[0] - x, tip[1] - y) };
+      })
+      .sort((a, b) => a.d - b.d)
+      .slice(0, TAKE);
+    for (const { el, x, y } of near) {
+      el.style.setProperty('--tx', `${(tip[0] - x).toFixed(0)}px`);
+      el.style.setProperty('--ty', `${(tip[1] - y).toFixed(0)}px`);
+      el.classList.add('taken');
+    }
+  }
+
+  function drawArm(arm, i, from, tip, t) {
+    const { k } = geo;
+    const [sx, sy] = from;
+    const [tx, ty, hold] = tip;
+    const d = Math.hypot(tx - sx, ty - sy) || 1;
+    const up = clamp((sy - ty) / d, -1, 1);
+    const wobble = Math.sin(t / 280 + i * 2.1) * 0.05 * d;
+    // Out and up first when reaching high, so the arm passes over Moxie's head rather than behind it;
+    // the tip is reached from below when reaching up, from above when reaching down.
+    const c1 = [sx - 0.3 * d, sy - 0.3 * d * Math.max(up, -0.3) + wobble];
+    const c2 = [tx + 0.25 * d, ty + 0.3 * d * up - wobble * 0.5];
+    const path = `M${sx.toFixed(1)} ${sy.toFixed(1)}C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}`;
+    arm.ink.setAttribute('d', path);
+    arm.ink.setAttribute('stroke-width', (20 * k).toFixed(1));
+    arm.skin.setAttribute('d', path);
+    arm.skin.setAttribute('stroke-width', (11 * k).toFixed(1));
+    const length = arm.skin.getTotalLength();
+    arm.dots.forEach((dot, n) => {
+      const p = arm.skin.getPointAtLength(length * (0.5 + n * 0.16));
+      dot.setAttribute('cx', p.x.toFixed(1));
+      dot.setAttribute('cy', p.y.toFixed(1));
+      dot.setAttribute('r', (2.6 * k).toFixed(1));
+      dot.setAttribute('stroke-width', (1.8 * k).toFixed(1));
+    });
+    // the bundle sits just above and to the left of the tip, which holds its corner
+    const s = hold * 0.9 * k;
+    const tilt = Math.sin(t / 200 + i) * 6;
+    arm.bundle.setAttribute('transform', `translate(${(tx - 8 * k).toFixed(1)} ${(ty - 10 * k).toFixed(1)}) rotate(${tilt.toFixed(1)}) scale(${s.toFixed(3)})`);
+  }
+
+  function sortingNow() {
+    return Boolean(stage && reach && motion && arrived && SORTING.includes(step) && !stage.classList.contains('is-off') && !document.hidden);
+  }
+
+  function sortLoop(now) {
+    sortFrame = 0;
+    if (!sortingNow()) {
+      stage.classList.remove('is-sorting');
+      sortStart = 0;
+      arms.forEach((arm) => { arm.errand = -1; });
+      return;
+    }
+    if (!geo) layoutMail();
+    if (!sortStart) sortStart = now;
+    const t = now - sortStart;
+    arms.forEach((arm, i) => {
+      const from = geo.shoulders[i];
+      const rest = [from[0] - 36 * geo.k, from[1] + 56 * geo.k];
+      const local = t - (i * ERRAND_MS) / arms.length; // the arms take turns
+      let tip = [rest[0], rest[1], 0];
+      if (local >= 0) {
+        const errand = Math.floor(local / ERRAND_MS);
+        const u = (local % ERRAND_MS) / ERRAND_MS;
+        if (errand !== arm.errand) newErrand(arm, i, errand);
+        tip = tripAt(arm, u, rest);
+        if (u >= 0.3 && !arm.took) {
+          arm.took = true;
+          takeFromPile(tip);
+        }
+      }
+      drawArm(arm, i, from, tip, t);
+    });
+    sortFrame = requestAnimationFrame(sortLoop);
+  }
+
+  function syncSorting() {
+    if (!stage || !reach) return;
+    const on = sortingNow();
+    stage.classList.toggle('is-sorting', on);
+    if (on && !sortFrame) sortFrame = requestAnimationFrame(sortLoop);
+  }
+
   /* ── which card of the story are we on? ───────────────────────── */
   let step = -1;
   let walkTimer = 0;
@@ -142,13 +340,21 @@
     stage.dataset.step = String(n);
     for (let k = 1; k <= lastStep; k++) stage.classList.toggle(`ge${k}`, n >= k);
     // Sully saunters in when the story reaches her, and back out when it is scrolled back; never when the
-    // page opens part-way down.
+    // page opens part-way down (she just slides in then). Her arms wait until she is in her place.
     const sully = $('.sully', stage);
-    if (sully && motion && before >= 0 && (before < 6) !== (n < 6)) {
-      sully.classList.add('is-walking');
+    if (sully && (before < 6) !== (n < 6)) {
+      arrived = !motion;
       clearTimeout(walkTimer);
-      walkTimer = setTimeout(() => sully.classList.remove('is-walking'), WALK_MS);
+      if (motion && before >= 0) sully.classList.add('is-walking');
+      walkTimer = setTimeout(() => {
+        sully.classList.remove('is-walking');
+        arrived = true;
+        syncSorting();
+      }, motion ? WALK_MS : 0);
     }
+    // Scrolled back before the sorting: the pile is whole again.
+    if (n < 8) $$('.pe.taken', stage).forEach((el) => el.classList.remove('taken'));
+    syncSorting();
   }
 
   /* ── everything that follows the scroll position ──────────────── */
@@ -223,6 +429,7 @@
     for (const entry of entries) {
       entry.target.classList.toggle('is-off', !entry.isIntersecting);
       if (entry.target === titleCard) titleVisible = entry.isIntersecting;
+      if (entry.target === stage) syncSorting();
     }
   }, { rootMargin: '120px 0px' });
   [titleCard, stage, $('.route'), $('.foot-scene')].filter(Boolean).forEach((el) => resting.observe(el));
@@ -254,7 +461,11 @@
   /* ── go ───────────────────────────────────────────────────────── */
   buildPile();
   buildRain();
-  small.addEventListener('change', () => { buildPile(); buildRain(); requestUpdate(); });
+  buildArms();
+  layoutMail();
+  small.addEventListener('change', () => { buildPile(); buildRain(); layoutMail(); requestUpdate(); });
+  window.addEventListener('resize', () => requestAnimationFrame(layoutMail));
+  document.addEventListener('visibilitychange', syncSorting);
   applyMotion();
   update();
 })();

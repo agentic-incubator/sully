@@ -632,7 +632,10 @@ svg { display: block; }
   100% { transform: translate(0, var(--land)) rotate(var(--rr, 0deg)); opacity: 0; }
 }
 .no-motion .rain { display: none; }
-.stage.ge8 .pe {
+/* With motion, Sully's arms take the pile away bundle by bundle at card 8 (site.js marks each letter
+   .taken and aims it at the arm); whatever is left goes all at once after that, or with motion off. */
+.stage .pile .pe.taken { opacity: 0; transform: translate(var(--tx, 0), var(--ty, 0)) scale(.35); transition: transform .45s ease-in, opacity .2s ease .3s; }
+.no-motion .stage.ge8 .pe, .stage.ge9 .pe {
   opacity: 0; transform: translate(-12cqw, -45cqh) scale(.25);
   transition: transform .8s cubic-bezier(.5, 0, .7, .4) var(--delay, 0ms), opacity .3s ease calc(var(--delay, 0ms) + 450ms);
 }
@@ -704,6 +707,29 @@ svg { display: block; }
 .stage[data-step="9"] .sully, .stage[data-step="10"] .sully, .stage[data-step="12"] .sully { --s-grin: 1; }
 .stage[data-step="11"] .sully { --s-look: -5px; }
 .stage[data-step="13"] .sully { --s-wide: 1; }
+
+/* Sorting (cards 8, 9 and 14, with motion): three long arms, drawn on the stage by site.js, carry the
+   mail from the gap beside her to the pigeonholes. They start behind her, and she grins and hums. */
+.reach { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; overflow: visible; pointer-events: none; opacity: 0; transition: opacity .4s; }
+.stage.is-sorting .reach { opacity: 1; }
+.arm-ink, .arm-skin { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.arm-ink { stroke: var(--ink); }
+.arm-skin { stroke: #FFB085; }
+.arm-dot { fill: #FFE6D2; stroke: var(--ink); }
+.stage.is-sorting .sully { --s-arm-a: 0; --s-give: 0; --s-grin: 1; }
+.hum {
+  position: absolute; z-index: 11; left: calc(var(--sul-x) + var(--sul-h) * .16); bottom: calc(var(--sul-b) + var(--sul-h) * 1.01);
+  width: calc(var(--sul-h) * .1); pointer-events: none; opacity: 0; transition: opacity .4s;
+}
+.hum svg { display: block; width: 100%; height: auto; overflow: visible; animation: hum 2.4s ease-out infinite; }
+.hum svg + svg { position: absolute; left: 70%; top: 40%; width: 75%; animation-delay: -1.2s; }
+.stage.is-sorting .hum { opacity: 1; }
+@keyframes hum {
+  0% { transform: translate(0, 0) rotate(-10deg) scale(.6); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translate(1.5cqh, -6cqh) rotate(12deg) scale(1); opacity: 0; }
+}
+.no-motion .reach, .no-motion .hum { display: none; }
 
 /* who is who */
 .tag { z-index: 11; }
