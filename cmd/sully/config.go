@@ -103,7 +103,7 @@ func runConfig(ctx context.Context, a *app, args []string) error {
 		if err := need(2, "set <key> <value>"); err != nil {
 			return err
 		}
-		return configSet(a, words[1], words[2])
+		return configSet(ctx, a, words[1], words[2])
 	case "edit":
 		if err := need(0, "edit"); err != nil {
 			return err
@@ -164,7 +164,7 @@ func configShow(a *app, asJSON bool) error {
 	return nil
 }
 
-func configSet(a *app, key, value string) error {
+func configSet(ctx context.Context, a *app, key, value string) error {
 	cfg, err := a.config()
 	if err != nil {
 		return err
@@ -177,6 +177,17 @@ func configSet(a *app, key, value string) error {
 	}
 	now, _ := cfg.Get(key)
 	a.out("%s = %s\n", key, now)
+	// The brief job's times are written into the job when it is set up, so a job that is there still
+	// runs at the old ones.
+	if key == "brief.every" || key == "brief.at" {
+		if jobs, err := scheduleStatus(ctx); err == nil {
+			for _, j := range jobs {
+				if j.Job == "brief" && j.Installed {
+					a.errf("The brief job still starts at the old times. Run `sully schedule install` again to change them.\n")
+				}
+			}
+		}
+	}
 	return nil
 }
 

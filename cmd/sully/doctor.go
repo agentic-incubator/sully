@@ -401,7 +401,38 @@ func checkBackground(ctx context.Context, a *app) []checkView {
 	default:
 		watcher.Detail = "Not running." + lastRun(a, state)
 	}
-	return []checkView{service, watcher}
+	return []checkView{service, watcher, checkBriefJob(jobs, err)}
+}
+
+// checkBriefJob reports on the job that writes the scheduled brief. Not having one is a choice, so it
+// is a note; a last run that failed is a problem.
+func checkBriefJob(jobs []schedule.JobStatus, err error) checkView {
+	c := checkView{Name: "Scheduled brief", OK: true}
+	var job schedule.JobStatus
+	for _, j := range jobs {
+		if j.Job == "brief" {
+			job = j
+		}
+	}
+	switch {
+	case err != nil:
+		c.Warning = true
+		c.Detail, c.Fix = "sully could not ask the computer about it.", "Run `sully schedule show` to see more."
+	case job.Installed && job.Loaded && job.Exited && job.LastExit != 0:
+		c.OK = false
+		c.Detail = fmt.Sprintf("Set up, but its last run stopped with a problem (code %d).", job.LastExit)
+		c.Fix = "Run `sully brief --scheduled` to see what stops it. `sully schedule show` says when the next one is due."
+	case job.Installed && job.Loaded:
+		c.Detail = "Set up: a brief is written by itself when one is due. `sully schedule show` says when."
+	case job.Installed:
+		c.OK = false
+		c.Detail, c.Fix = "Set up, but the computer has not started it.", "Run `sully schedule install` again."
+	default:
+		c.Warning = true
+		c.Detail = "Not set up, so no brief is written by itself. `sully brief` writes one whenever you ask."
+		c.Fix = "Run `sully schedule install` to have one written on a schedule."
+	}
+	return c
 }
 
 // lastRun says when the watcher last ran, from what its lock file notes.

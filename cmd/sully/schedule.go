@@ -2,27 +2,36 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/agentic-incubator/sully/internal/brief"
+	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/schedule"
 )
 
 var scheduleCommand = command{
 	name: "schedule",
 	usage: []usageLine{
-		{"schedule install [--no-brief]", "run `sully watch` whenever you are signed in"},
-		{"schedule remove", "stop the background service and remove it"},
-		{"schedule show [--json]", "how the background service is doing"},
+		{"schedule install [--no-brief] [--no-watch]", "watch your mail and write your brief in the background"},
+		{"schedule remove", "stop the background jobs and remove them"},
+		{"schedule show [--json]", "how the background jobs are doing, and when a brief is due"},
 	},
-	notes: "The background service runs as you, and only while you are signed in: a launchd agent on a Mac, a\n" +
-		"systemd user unit on Linux. Nothing here needs admin rights, and `sully schedule remove` undoes it.\n" +
-		"`sully schedule show` changes nothing.\n\n" +
-		"The scheduled brief arrives together with briefs in a later version. Until then `install` sets up the\n" +
-		"watcher only, with or without --no-brief.\n",
+	notes: "sully has two background jobs. The watcher (`sully watch`) notices new mail and files it. The brief\n" +
+		"job starts `sully brief --scheduled` at the times your settings name, and that writes a brief when\n" +
+		"one is due: every brief.every (24h, 7d, 4h ...), at brief.at for a day or longer, on brief.days, and\n" +
+		"never in brief.quiet for briefs that come more than once a day.\n\n" +
+		"Both run as you, and only while you are signed in: launchd agents on a Mac, systemd user units on\n" +
+		"Linux. Nothing here needs admin rights, and `sully schedule remove` undoes it.\n\n" +
+		"  --no-brief   set up the watcher only\n" +
+		"  --no-watch   set up the brief job only\n\n" +
+		"The times are written into the job when it is set up. After you change brief.every or brief.at, run\n" +
+		"`sully schedule install` again. `sully schedule show` changes nothing.\n",
 	run: runSchedule,
 }
 
@@ -37,9 +46,10 @@ var (
 
 // scheduleView is `sully schedule show --json`.
 type scheduleView struct {
-	Jobs          []jobView `json:"jobs"`
-	InstallWrites []string  `json:"install_writes"` // the files `sully schedule install` would write
-	InstallRuns   []string  `json:"install_runs"`   // the commands it would run
+	Jobs          []jobView     `json:"jobs"`
+	Brief         briefSchedule `json:"brief"`
+	InstallWrites []string      `json:"install_writes"` // the files `sully schedule install` would write
+	InstallRuns   []string      `json:"install_runs"`   // the commands it would run
 }
 
 type jobView struct {
@@ -53,9 +63,25 @@ type jobView struct {
 	LastExit  int    `json:"last_exit"` // 0 is a clean finish
 }
 
+// briefSchedule is when briefs are written, by the settings and by what sully's index knows.
+type briefSchedule struct {
+	Every string `json:"every"`
+	At    string `json:"at"`
+	Days  string `json:"days"`
+	Quiet string `json:"quiet"`
+	// LastScheduled is where the last brief that ran on the schedule ended; "" when there was none.
+	LastScheduled string `json:"last_scheduled"`
+	// DueNow says whether `sully brief --scheduled` would write a brief right now; Reason says why or
+	// why not. NextDue is the first moment one is due: now, or later; "" when sully can't tell.
+	DueNow  bool   `json:"due_now"`
+	NextDue string `json:"next_due"`
+	Reason  string `json:"reason"`
+}
+
 func runSchedule(ctx context.Context, a *app, args []string) error {
 	fs := a.flags()
-	fs.Bool("no-brief", false, "") // accepted already; it starts to matter when briefs arrive
+	noBrief := fs.Bool("no-brief", false, "")
+	noWatch := fs.Bool("no-watch", false, "")
 	asJSON := fs.Bool("json", false, "")
 	words, err := a.parse(fs, args)
 	if err != nil {
@@ -66,12 +92,15 @@ func runSchedule(ctx context.Context, a *app, args []string) error {
 	}
 	switch words[0] {
 	case "install":
-		return scheduleInstallNow(a)
+		if *noBrief && *noWatch {
+			return usagef("--no-brief and --no-watch together leave nothing to set up. `sully schedule remove` takes the background jobs away")
+		}
+		return scheduleInstallNow(a, !*noWatch, !*noBrief)
 	case "remove":
 		if err := scheduleRemove(); err != nil {
-			return fmt.Errorf("could not remove the background service: %w. `sully schedule show` says what is still there", err)
+			return fmt.Errorf("could not remove the background jobs: %w. `sully schedule show` says what is still there", err)
 		}
-		a.out("Removed sully's background service. Your mail, your settings and sully's index are untouched.\n")
+		a.out("Removed sully's background jobs. Your mail, your settings, your briefs and sully's index are untouched.\n")
 		return nil
 	case "show":
 		return scheduleShow(ctx, a, *asJSON)
@@ -79,13 +108,14 @@ func runSchedule(ctx context.Context, a *app, args []string) error {
 	return usagef("%q is not something `sully schedule` knows: use install, remove or show", words[0])
 }
 
-// schedulePlan is what `sully schedule install` sets up in 0.1: the watcher, and no brief job yet.
-func schedulePlan(a *app) (schedule.Plan, error) {
+// schedulePlan is what `sully schedule install` sets up: the watcher, and the brief job at the times
+// the settings name.
+func schedulePlan(a *app, cfg config.Config, watch, withBrief bool) (schedule.Plan, error) {
 	sully, err := sullyProgram()
 	if err != nil {
 		return schedule.Plan{}, err
 	}
-	plan := schedule.Plan{Sully: sully, Watch: true, Env: map[string]string{}}
+	plan := schedule.Plan{Sully: sully, Watch: watch, Brief: withBrief, Every: cfg.Brief.Every.Std(), At: cfg.Brief.At, Env: map[string]string{}}
 	// A background job starts with an almost empty environment. When this run was pointed at a settings
 	// file or an index of its own, the job must be pointed at the same ones.
 	if a.configPath != "" || os.Getenv("SULLY_CONFIG") != "" {
@@ -127,36 +157,132 @@ func sullyProgram() (string, error) {
 	return self, nil
 }
 
-func scheduleInstallNow(a *app) error {
-	plan, err := schedulePlan(a)
+// briefTimes says when briefs are written, from the settings, in a few plain words.
+func briefTimes(b config.Brief) string {
+	every := b.Every.Std()
+	if every <= 0 {
+		every = 24 * time.Hour
+	}
+	text := "every " + b.Every.String()
+	if every >= 24*time.Hour {
+		text += " at " + b.At
+	}
+	if days := strings.TrimSpace(b.Days); days != "" {
+		text += ", on " + days
+	}
+	if quiet := strings.TrimSpace(b.Quiet); quiet != "" && every < 24*time.Hour {
+		text += ", not between " + strings.Replace(quiet, "-", " and ", 1)
+	}
+	return text
+}
+
+func scheduleInstallNow(a *app, watch, withBrief bool) error {
+	cfg, err := a.config()
+	if err != nil {
+		return err
+	}
+	if withBrief {
+		// A brief job that can never write a brief is not set up: the settings come first.
+		if err := checkRecipe(cfg); err != nil {
+			return fmt.Errorf("%w\n  Or set up the watcher alone: `sully schedule install --no-brief`", err)
+		}
+	}
+	plan, err := schedulePlan(a, cfg, watch, withBrief)
 	if err != nil {
 		return err
 	}
 	if err := scheduleInstall(plan); err != nil {
-		return fmt.Errorf("could not set up the background service: %w. `sully schedule show` says what is there now", err)
+		return fmt.Errorf("could not set up the background jobs: %w. `sully schedule show` says what is there now", err)
 	}
-	a.out("sully now watches your mail in the background whenever you are signed in.\n")
+	if watch {
+		a.out("sully now watches your mail in the background whenever you are signed in.\n")
+	} else {
+		a.out("The watcher is not set up (--no-watch), so new mail is not filed by itself.\n")
+	}
+	if withBrief {
+		a.out("A brief is written %s (brief.every, brief.at, brief.days, brief.quiet).\n", briefTimes(cfg.Brief))
+		a.out("  After you change brief.every or brief.at, run `sully schedule install` again.\n")
+		if !engineChosen(cfg.Engine) {
+			a.out("  No engine is chosen yet, so no brief can be written until you pick one: `sully engine list`.\n")
+		}
+	} else {
+		a.out("No brief job is set up (--no-brief). `sully brief` writes one whenever you ask.\n")
+	}
 	if files, err := plan.Files(); err == nil {
 		for _, f := range files {
 			a.out("  wrote %s\n", f.Path)
 		}
 	}
-	a.out("It starts %s.\n", plan.Sully)
-	a.out("The scheduled brief arrives with briefs in a later version, so no brief job was set up.\n" +
-		"`sully schedule show` says how the service is doing; `sully schedule remove` takes it away.\n")
+	a.out("The jobs start %s.\n", plan.Sully)
+	a.out("`sully schedule show` says how they are doing; `sully schedule remove` takes them away.\n")
 	return nil
 }
 
+// nextBrief says when the next scheduled brief is due: now, or at the first minute from now on at
+// which the rules say yes. The zero time means not within two months, or never (no day is left).
+func nextBrief(now, last time.Time, b config.Brief) (when time.Time, dueNow bool, reason string) {
+	due, reason := brief.Due(now, last, b)
+	if due {
+		return now, true, reason
+	}
+	// A timer may fire up to a minute early and still count as on time, so the rules say yes from one
+	// minute before the moment itself: the moment is the minute after the first yes.
+	const twoMonths = 62 * 24 * 60
+	t := now.Truncate(time.Minute)
+	for range twoMonths {
+		t = t.Add(time.Minute)
+		if ok, _ := brief.Due(t, last, b); ok {
+			return t.Add(time.Minute), false, reason
+		}
+	}
+	return time.Time{}, false, reason
+}
+
+// briefScheduleNow works out when briefs are written. It reads sully's index for the last scheduled
+// brief, and never creates or changes it; without an index there was no brief yet.
+func briefScheduleNow(ctx context.Context, a *app, cfg config.Config) briefSchedule {
+	view := briefSchedule{Every: cfg.Brief.Every.String(), At: cfg.Brief.At, Days: cfg.Brief.Days, Quiet: cfg.Brief.Quiet}
+	var last time.Time
+	if db, err := a.readIndex(); err == nil {
+		if last, err = lastBriefEnd(ctx, db, true); err != nil {
+			last = time.Time{}
+		}
+	} else if !errors.Is(err, errNoIndex) {
+		view.Reason = "sully's index could not be read, so sully can't tell when the last brief was written"
+	}
+	now := a.now().In(a.zone)
+	if !last.IsZero() {
+		view.LastScheduled = last.In(a.zone).Format(time.RFC3339)
+	}
+	when, dueNow, reason := nextBrief(now, last, cfg.Brief)
+	view.DueNow = dueNow
+	if view.Reason == "" {
+		view.Reason = reason
+	}
+	if !when.IsZero() {
+		view.NextDue = when.Format(time.RFC3339)
+	}
+	return view
+}
+
 func scheduleShow(ctx context.Context, a *app, asJSON bool) error {
-	view := scheduleView{Jobs: []jobView{}, InstallWrites: []string{}, InstallRuns: []string{}}
+	cfg, err := a.config()
+	if err != nil {
+		return err
+	}
+	view := scheduleView{Jobs: []jobView{}, InstallWrites: []string{}, InstallRuns: []string{}, Brief: briefScheduleNow(ctx, a, cfg)}
 	jobs, statusErr := scheduleStatus(ctx)
+	briefJob := false
 	for _, j := range jobs {
 		view.Jobs = append(view.Jobs, jobView{
 			Job: j.Job, Unit: j.Unit, File: j.Path, Installed: j.Installed, Loaded: j.Loaded,
 			Running: j.Running, HasRun: j.Exited, LastExit: j.LastExit,
 		})
+		if j.Job == "brief" && j.Installed && j.Loaded {
+			briefJob = true
+		}
 	}
-	plan, planErr := schedulePlan(a)
+	plan, planErr := schedulePlan(a, cfg, true, true)
 	if planErr == nil {
 		if files, err := plan.Files(); err == nil {
 			for _, f := range files {
@@ -181,7 +307,25 @@ func scheduleShow(ctx context.Context, a *app, asJSON bool) error {
 		if len(jobs) == 0 && statusErr == nil {
 			a.out("Nothing is set up.\n")
 		}
-		a.out("\nThe brief job arrives with briefs in a later version.\n")
+		a.out("\nBriefs: %s (brief.every, brief.at, brief.days, brief.quiet).\n", briefTimes(cfg.Brief))
+		const layout = "Mon 2 Jan 2006 15:04"
+		if last, err := time.Parse(time.RFC3339, view.Brief.LastScheduled); err == nil {
+			a.out("The last scheduled brief covered mail up to %s.\n", last.In(a.zone).Format(layout))
+		} else {
+			a.out("No scheduled brief was written yet.\n")
+		}
+		next, nextErr := time.Parse(time.RFC3339, view.Brief.NextDue)
+		switch {
+		case view.Brief.DueNow:
+			a.out("One is due now: %s.\n", view.Brief.Reason)
+		case nextErr == nil:
+			a.out("The next one is due %s.\n", next.In(a.zone).Format(layout))
+		default:
+			a.out("sully can't tell when the next one is due: %s.\n", view.Brief.Reason)
+		}
+		if !briefJob {
+			a.out("The brief job is not set up, so no brief is written by itself. `sully brief` writes one now.\n")
+		}
 		if len(view.InstallWrites) > 0 {
 			a.out("\n`sully schedule install` would write:\n")
 			for _, p := range view.InstallWrites {
@@ -194,7 +338,7 @@ func scheduleShow(ctx context.Context, a *app, asJSON bool) error {
 		}
 	}
 	if statusErr != nil {
-		return fmt.Errorf("could not ask the computer about the background service: %w", statusErr)
+		return fmt.Errorf("could not ask the computer about the background jobs: %w", statusErr)
 	}
 	return nil
 }
@@ -204,12 +348,13 @@ func jobName(job string) string {
 	case "watch":
 		return "watcher (sully watch)"
 	case "brief":
-		return "brief"
+		return "brief (sully brief --scheduled)"
 	}
 	return job
 }
 
-// jobState says how one background job is doing, in a few words.
+// jobState says how one background job is doing, in a few words. The brief job runs for a moment at
+// its set times, so "not running right now" is its usual state.
 func jobState(j schedule.JobStatus) string {
 	switch {
 	case !j.Installed:
@@ -219,7 +364,13 @@ func jobState(j schedule.JobStatus) string {
 	case !j.Loaded:
 		return "set up, but not started (run `sully schedule install` again)"
 	case j.Exited && j.LastExit != 0:
+		if j.Job == "brief" {
+			return fmt.Sprintf("its last run stopped with a problem (code %d): `sully brief --scheduled` shows it", j.LastExit)
+		}
 		return fmt.Sprintf("not running: it last stopped with a problem (code %d)", j.LastExit)
+	}
+	if j.Job == "brief" {
+		return "set up; it runs at its set times"
 	}
 	return "set up, not running right now"
 }

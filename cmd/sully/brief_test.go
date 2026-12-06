@@ -244,6 +244,15 @@ func TestScheduledBrief(t *testing.T) {
 	if path(t, byHand, "window_start") != "2026-12-05T10:00:00Z" || path(t, byHand, "recorded") != true {
 		t.Errorf("the brief by hand: %v", byHand)
 	}
+	// `sully schedule show` goes by the same rules: the next one is due on Saturday.
+	show := w.object(exitOK, "schedule", "show", "--json")
+	if path(t, show, "brief", "due_now") != false || path(t, show, "brief", "next_due") != "2026-12-12T06:00:00Z" || path(t, show, "brief", "last_scheduled") != "2026-12-05T10:00:00Z" {
+		t.Errorf("schedule show after a brief by hand: %v", path(t, show, "brief"))
+	}
+	if plain := w.ok("schedule", "show"); !strings.Contains(plain.stdout, "The last scheduled brief covered mail up to Sat 5 Dec 2026 10:00.") ||
+		!strings.Contains(plain.stdout, "The next one is due Sat 12 Dec 2026 06:00.") {
+		t.Errorf("schedule show after a brief by hand:\n%s", plain.stdout)
+	}
 	scheduled(at("10 06:00"), false)
 	w.fromRiley("friday", at("11 12:00"))
 	second := scheduled(at("12 06:00"), true)
