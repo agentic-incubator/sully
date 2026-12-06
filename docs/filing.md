@@ -75,7 +75,9 @@ sully config rule add --subject "Team update*" --subject "Re: Team update*" --su
 sully config rule add --subject "*Team update*" --keep
 ```
 
-The second way is shorter and also covers "RE:", "FW:" and other mail programs' ways of writing them.
+Upper and lower case do not matter, so "Re: Team update*" also catches "RE: Team update". The second
+way is shorter and also covers "FW:", a "Re:" on top of a "Fwd:", and other languages' ways of writing
+them.
 It also matches any subject that only mentions the words, so check it with `sully file --dry-run`.
 
 In the settings file the same rule is written `subject = ["Team update*", "Re: Team update*"]`.

@@ -107,16 +107,26 @@ open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Pri
 
 `sully schedule install` sets up two background jobs for your Mac's own job runner, launchd: the
 watcher (`sully watch`) and the brief (`sully brief --scheduled`). They run as you, only while you
-are signed in. launchd starts the `sully` program itself, not Terminal or any other app. So for these
+are signed in. (The watcher files mail. In 0.1.0, use `sully schedule install --no-watch` to set up
+the brief only: see [known issues](filing.md#known-issues-in-010).) launchd starts the `sully` program itself, not Terminal or any other app. So for these
 jobs, macOS asks about **the `sully` program alone**, and you can give Full Disk Access to it instead
 of to a whole app:
 
-1. In Terminal, type `which sully`. It prints where the `sully` program is, for example
-   `/opt/homebrew/bin/sully`.
+1. Find the `sully` program the jobs start. After `sully schedule install`, type this in Terminal:
+
+   ```
+   plutil -extract ProgramArguments.0 raw ~/Library/LaunchAgents/io.github.agentic-incubator.sully.brief.plist
+   ```
+
+   It prints a place such as `/opt/homebrew/bin/sully`. If you set up the watcher only, use
+   `io.github.agentic-incubator.sully.watch.plist` instead.
 2. In **System Settings**, **Privacy & Security**, **Full Disk Access**, press the **+** button.
 3. In the window that opens, press **Command-Shift-G**, paste the place from step 1, and press
    Return. Choose **Open**.
 4. Make sure the switch next to `sully` is on.
+
+These steps have not been tried on a real Mac yet. If `sully` does not show up in the list, the
+safe fallback is to give Full Disk Access to Terminal as above.
 
 This lets the background jobs read Mail without giving Full Disk Access to Terminal or to an agent
 app. `sully schedule install` does not change any permission itself. Commands you type in Terminal
@@ -397,11 +407,11 @@ The Apple Mail bridge was built from published notes by people who studied Mail'
 What only a run on a real Mac can confirm. The run on macOS 27 [above](#tried-on-a-real-mac)
 answered the first two in part:
 
-1. That the five scripts work in Mail at all. On macOS 27 they create folders and move mail, with the
+1. That the five scripts work in Mail at all. On macOS 27, filing and undo were tried, with the
    known issues above. macOS 15 and 26 are still untried.
 2. What a move does in Gmail: sully expected the Inbox label to go and the message to stay in All
-   Mail. On macOS 27 in 0.1.0 the month label was added but the Inbox label stayed; 0.1.1 fixes
-   this. How Mail files Gmail's sent mail is part of the same question.
+   Mail. On macOS 27 in 0.1.0 the month label was added but the Inbox label stayed; this is being
+   fixed in 0.1.1. How Mail files Gmail's sent mail is part of the same question.
 3. Which folder Mail wants when sully looks a Gmail message up by its number.
 4. The exact words macOS prints when it refuses a script, which sully reads to tell "Mail is closed"
    from "permission is missing".
