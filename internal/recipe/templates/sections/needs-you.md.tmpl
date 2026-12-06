@@ -5,4 +5,4 @@ then [open](#m…).
 {{if .List "vip"}}Mail from the reader's VIPs ({{list (.List "vip")}}) is marked VIP in the input: those come first, then the most urgent.
 {{else}}The most urgent first.
 {{end}}{{if .Bool "include_cc"}}Mail the reader was only copied on is in the block too: write (cc) after the account for those.
-{{end}}A conversation marked "still waiting" arrived before this window: say since which date.{{template "limit" .}}
+{{end}}{{template "limit" .}}

@@ -65,7 +65,7 @@ type block struct {
 // entry is one line of a block: a message, with what the section knows about it, or a plain fact.
 type entry struct {
 	msg  *message // nil for a plain fact
-	note string   // "VIP; still waiting since Mon 30 Nov", or the fact itself
+	note string   // "VIP; 3 messages in the conversation", or the fact itself
 }
 
 // Facts is what the guard checks the written brief against: every address that really was in the mail
