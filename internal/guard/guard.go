@@ -76,7 +76,7 @@ var (
 	mdLinkRE = regexp.MustCompile(`!?\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)`)
 	// An address written out: anything with "://", and the three schemes without slashes that open
 	// something on a computer.
-	bareRE = regexp.MustCompile(`(?i)\b(?:[a-z][a-z0-9+.-]{1,30}://|mailto:|mid:|message:)[^\s<>"()\[\]]+`)
+	bareRE = regexp.MustCompile(`(?i)\b(?:[a-z][a-z0-9+.-]*://|mailto:|mid:|message:)[^\s<>"()\[\]]+`)
 	// "www.example.com/pay" has no scheme and is still something a person can follow.
 	wwwRE = regexp.MustCompile(`(?i)\bwww\.[a-z0-9-]+\.[^\s<>"()\[\]]+`)
 )
@@ -87,6 +87,19 @@ const linkRemoved = "(link removed)"
 // address; an address written out is replaced by "(link removed)". It returns the text and the
 // addresses it removed.
 func Links(md string, allowed []string) (string, []string) {
+	return links(md, allowed, linkRemoved, false)
+}
+
+// LinksMarked is Links for a text with no Heads-up section to say that links were taken out: notice
+// stands where each removed address stood, also after the words of a Markdown link. `sully ask` uses
+// it for an answer, so the brief and the answer go by one rule for what a link is and which may stay.
+func LinksMarked(md string, allowed []string, notice string) (string, []string) {
+	return links(md, allowed, notice, true)
+}
+
+// links is the one link rule. notice takes the place of an address written out; with marked it also
+// follows the words of a Markdown link that lost its address.
+func links(md string, allowed []string, notice string, marked bool) (string, []string) {
 	ok := map[string]bool{}
 	for _, l := range allowed {
 		if n := norm(l); n != "" {
@@ -100,6 +113,9 @@ func Links(md string, allowed []string) (string, []string) {
 			return hide(m)
 		}
 		removed = append(removed, p[2])
+		if marked {
+			return strings.TrimSpace(p[1] + " " + notice)
+		}
 		return p[1]
 	})
 	md = bareRE.ReplaceAllStringFunc(md, func(u string) string {
@@ -107,14 +123,14 @@ func Links(md string, allowed []string) (string, []string) {
 			return hide(u)
 		}
 		removed = append(removed, norm(u))
-		return linkRemoved + u[len(norm(u)):]
+		return notice + u[len(norm(u)):]
 	})
 	md = wwwRE.ReplaceAllStringFunc(md, func(u string) string {
 		if ok[norm("https://"+u)] || ok[norm("http://"+u)] {
 			return u
 		}
 		removed = append(removed, norm(u))
-		return linkRemoved + u[len(norm(u)):]
+		return notice + u[len(norm(u)):]
 	})
 	return show(md), removed
 }
