@@ -75,6 +75,7 @@ type models struct {
 	chats        []chatRequest               // every request to /v1/chat/completions
 	script       func(chatRequest) reply     // the chat model; nil answers "I do not know."
 	noEmbedModel bool                        // /v1/embeddings answers that the model is not installed
+	embedQuotes  bool                        // /v1/embeddings fails, quoting the text it was sent in its error
 	vector       func(text string) []float32 // nil = wordVector
 }
 
@@ -183,9 +184,19 @@ func (m *models) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		m.mu.Lock()
-		missing, vector := m.noEmbedModel, m.vector
+		missing, quotes, vector := m.noEmbedModel, m.embedQuotes, m.vector
 		m.embedded = append(m.embedded, req.Input...)
 		m.mu.Unlock()
+		if quotes && len(req.Input) > 0 {
+			// A server that fails and says why by quoting its input, from the middle of it.
+			text := req.Input[0]
+			if at := strings.Index(text, bodySentinel); at >= 0 {
+				text = text[at:]
+			}
+			w.WriteHeader(http.StatusInternalServerError)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"message": "could not handle the input: " + text}})
+			return
+		}
 		if missing {
 			w.WriteHeader(http.StatusNotFound)
 			fmt.Fprintf(w, `{"error":{"message":"model %q not found, try pulling it first"}}`, req.Model)

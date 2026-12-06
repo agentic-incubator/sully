@@ -369,12 +369,15 @@ func keyEnvFor(cfg config.Config) string {
 	return ""
 }
 
-// prepareProblem says in one plain line why mail could not be prepared for search by meaning.
+// prepareProblem says in one plain line why mail could not be prepared for search by meaning. The line
+// goes to the watcher's log, to standard error and into --json output, so it is made of sully's own
+// words only. What a model server wrote back is never repeated: a server may quote the text it was
+// sent, and that text is mail.
 func prepareProblem(err error, cfg config.Config) string {
 	switch {
 	case errors.Is(err, errSearchOff):
 		return "search by meaning is switched off in the settings (embed.enabled)"
-	case errors.Is(err, embed.ErrServerDown), isDialError(err):
+	case errors.Is(err, embed.ErrServerDown), errors.Is(err, context.DeadlineExceeded), isDialError(err):
 		return fmt.Sprintf("the model for search by meaning is not answering at %s. Start Ollama, or the server you chose; until then sully searches by words only", cfg.Embed.BaseURL)
 	case errors.Is(err, embed.ErrModelMissing):
 		return fmt.Sprintf("the model for search by meaning, %s, is not installed. Get it with `ollama pull %s`, or download it in LM Studio", cfg.Embed.Model, cfg.Embed.Model)
@@ -385,5 +388,5 @@ func prepareProblem(err error, cfg config.Config) string {
 	case errors.Is(err, bridge.ErrClientNotRunning):
 		return "your mail app is not open, and some of this mail is not on the computer yet"
 	}
-	return err.Error()
+	return "preparing mail for search by meaning did not work this time. `sully engine test` tries the model with made-up mail and says more, and `sully doctor` checks the rest"
 }

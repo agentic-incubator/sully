@@ -142,7 +142,61 @@ func TestEmbed(t *testing.T) {
 	if res := w.sully("embed"); res.code != exitFailure || !strings.Contains(res.stderr, "is not installed") {
 		t.Errorf("embed without the model: exit %d, stderr %q", res.code, res.stderr)
 	}
+
+	// The server fails and quotes the text it was sent in its error. sully says in its own words that
+	// it did not work, and repeats nothing the server wrote: that text is mail. (Every run in these
+	// tests is checked for words from a message, so a quote that got through would fail right here.)
+	m.mu.Lock()
+	m.noEmbedModel, m.embedQuotes = false, true
+	m.mu.Unlock()
+	for _, args := range [][]string{{"embed"}, {"embed", "--json"}, {"sync"}, {"watch", "--once"}} {
+		res := w.sully(args...)
+		if !strings.Contains(res.stdout+res.stderr, "did not work this time") || !strings.Contains(res.stdout+res.stderr, "sully engine test") {
+			t.Errorf("sully %v with a server that quotes its input: exit %d\nstdout: %s\nstderr: %s", args, res.code, res.stdout, res.stderr)
+		}
+		if strings.Contains(res.stdout+res.stderr, "could not handle the input") {
+			t.Errorf("sully %v repeated what the server wrote:\n%s%s", args, res.stdout, res.stderr)
+		}
+	}
+	if embedded, _ := m.sent(); !strings.Contains(strings.Join(embedded, "\n"), bodySentinel) {
+		t.Error("the server was never sent the text of a message, so this proves nothing")
+	}
 	w.noTextInTheIndex()
+}
+
+// The watcher that runs all day goes on recording and filing when the model for search by meaning is
+// not there: one line in its log, and no end to the watching.
+func TestTheWatcherKeepsGoingWithoutTheSearchModel(t *testing.T) {
+	w := newWorld(t)
+	w.settings(searchAt(nowhereServer))
+	w.ok("sync")
+	fresh := w.deliver(mail{subject: "parking permit", received: start.Add(time.Minute)})
+	w.now = start.Add(10 * time.Minute)
+
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	stderr, done := w.begin(ctx, "watch")
+	waitFor(t, "the watcher's first check", func() bool { return strings.Contains(stderr.String(), "checking for new mail every") })
+	w.places("after the watcher's first check", map[int64]string{fresh: "2026/12"})
+	waitFor(t, "the line about search by meaning", func() bool { return strings.Contains(stderr.String(), "search by meaning:") })
+
+	stop()
+	var res result
+	select {
+	case res = <-done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the watcher did not stop")
+	}
+	if res.code != exitOK {
+		t.Errorf("the watcher ended with exit %d:\n%s", res.code, res.stderr)
+	}
+	// One line of its own about the model, and none from the watch package about a step that failed:
+	// a failed step is what makes the watcher check less often.
+	if strings.Count(res.stderr, "search by meaning:") != 1 || !strings.Contains(res.stderr, "not answering at "+nowhereServer) ||
+		strings.Contains(res.stderr, "sully will keep trying") || !strings.Contains(res.stderr, "filed 1 message: INBOX -> 2026/12") {
+		t.Errorf("the watcher's log with the model down:\n%s", res.stderr)
+	}
+	w.noMailText("watch", res.stderr)
 }
 
 func TestSyncPreparesOneRoundAndLeavesTheRest(t *testing.T) {

@@ -119,7 +119,8 @@ func readingCommands(t *testing.T, w *world, m *models) int {
 	// An agent on the other end of `sully mcp` looks, reads when the settings allow it, and asks for
 	// the same changes. Nothing it asks for exists.
 	c := w.startMCP()
-	for _, name := range c.tools() {
+	names := c.tools()
+	for _, name := range names {
 		if changesMail(name) {
 			t.Errorf("sully mcp offers a tool called %q", name)
 		}
@@ -127,7 +128,12 @@ func readingCommands(t *testing.T, w *world, m *models) int {
 	if text, isError := c.call("search", `{"query":"old"}`); isError || !strings.Contains(text, `"id":`) {
 		t.Errorf("search through mcp = %q, error %v", text, isError)
 	}
-	c.call("read_message", `{"id":`+id+`}`) // on or off, as the settings say; either way it only reads
+	// The text of a message goes to the agent exactly when both settings say it may.
+	mayRead := w.setting("engine.local_only") == "false" && w.setting("engine.tools") == "true"
+	text, isError := c.call("read_message", `{"id":`+id+`}`)
+	if got := !isError && strings.Contains(text, bodySentinel); got != mayRead || has(names, "read_message") != mayRead {
+		t.Errorf("read_message through mcp gave the text of a message: %v, offered: %v, want both %v", got, has(names, "read_message"), mayRead)
+	}
 	for _, tool := range []string{"move_message", "send_mail", "delete_message", "file", "unfile", "forget"} {
 		if text, isError := c.call(tool, `{"id":`+id+`}`); !isError {
 			t.Errorf("sully mcp ran a tool called %q: %s", tool, text)
