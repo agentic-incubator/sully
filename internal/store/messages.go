@@ -24,6 +24,10 @@ const (
 // A message is identified by its account and Message-ID. Seeing it again updates where it is (folder,
 // client ref), its flags, labels and size, and fills in anything that was blank; it never resets
 // first_seen_at, the embedding or the purchase extraction. created is true only the first time.
+//
+// One listing is not believed about where a message is: one that still shows it in the folder sully
+// itself moved it out of less than OwnMoveGrace before now (see ownmove.go). The mail client's index is
+// then behind its own move; the folder and client ref on record stay, and the rest is updated.
 func (d *DB) UpsertMessage(ctx context.Context, accountID int64, m bridge.Message, clientLink string, now time.Time) (id int64, created bool, err error) {
 	err = d.inTx(ctx, func(tx *sql.Tx) error {
 		var err error
@@ -137,6 +141,16 @@ func upsertMessage(ctx context.Context, tx *sql.Tx, accountID int64, m bridge.Me
 	} else {
 		// Where it is and how it is flagged follow the client. Everything else is only filled in when
 		// blank, so a thinner second look at a message never loses what the first one recorded.
+		folderID, clientRef := folderID, m.Ref
+		if old.folderID != folderID {
+			stale, err := listedBeforeOwnMove(ctx, tx, id, old.folderID, folderID, now)
+			if err != nil {
+				return 0, false, err
+			}
+			if stale { // the client has not caught up with a move sully just made
+				folderID, clientRef = old.folderID, old.clientRef
+			}
+		}
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE message SET folder_id = ?, client_ref = ?, seen = ?, answered = ?, flagged = ?,
 			  size_bytes       = CASE WHEN ? > 0 THEN ? ELSE size_bytes END,
@@ -153,7 +167,7 @@ func upsertMessage(ctx context.Context, tx *sql.Tx, accountID int64, m bridge.Me
 			  web_link         = CASE WHEN ? <> '' THEN ? ELSE web_link END,
 			  client_link      = CASE WHEN ? <> '' THEN ? ELSE client_link END
 			WHERE id = ?`,
-			folderID, m.Ref, boolInt(m.Seen), boolInt(m.Answered), boolInt(m.Flagged),
+			folderID, clientRef, boolInt(m.Seen), boolInt(m.Answered), boolInt(m.Flagged),
 			m.Size, m.Size, m.Subject, from, m.ProviderMsgID, inReplyTo, unix(m.Date),
 			m.ListID, m.ListUnsubscribe, boolInt(m.ListUnsubscribePost), m.Precedence, m.AutoSubmitted,
 			link, link, clientLink, clientLink, id); err != nil {
@@ -186,21 +200,23 @@ func upsertMessage(ctx context.Context, tx *sql.Tx, accountID int64, m bridge.Me
 
 // knownMessage is what an update needs to know about the row already in the index.
 type knownMessage struct {
-	id      int64 // 0 when the message is new
-	subject string
-	listID  string
-	hasFrom bool
+	id        int64 // 0 when the message is new
+	folderID  int64
+	clientRef string
+	subject   string
+	listID    string
+	hasFrom   bool
 }
 
 // findMessage looks a message up by its identity. Mail without a Message-ID is known by the client's
 // ref instead, so it is also looked up by the ref it has now (it changes when the mail moves).
 func findMessage(ctx context.Context, tx *sql.Tx, accountID int64, hdr, clientRef string) (knownMessage, error) {
-	const cols = `SELECT id, subject, list_id, from_address_id IS NOT NULL FROM message WHERE account_id = ? AND `
+	const cols = `SELECT id, folder_id, client_ref, subject, list_id, from_address_id IS NOT NULL FROM message WHERE account_id = ? AND `
 	var k knownMessage
-	err := tx.QueryRowContext(ctx, cols+`message_id_hdr = ?`, accountID, hdr).Scan(&k.id, &k.subject, &k.listID, &k.hasFrom)
+	err := tx.QueryRowContext(ctx, cols+`message_id_hdr = ?`, accountID, hdr).Scan(&k.id, &k.folderID, &k.clientRef, &k.subject, &k.listID, &k.hasFrom)
 	if errors.Is(err, sql.ErrNoRows) && headerOf(hdr) == "" && clientRef != "" {
 		err = tx.QueryRowContext(ctx, cols+`client_ref = ? AND message_id_hdr LIKE 'noid:%' ORDER BY id LIMIT 1`,
-			accountID, clientRef).Scan(&k.id, &k.subject, &k.listID, &k.hasFrom)
+			accountID, clientRef).Scan(&k.id, &k.folderID, &k.clientRef, &k.subject, &k.listID, &k.hasFrom)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return knownMessage{}, nil

@@ -49,6 +49,9 @@ func MessageKey(m bridge.Message) string {
 // Record what is listed (UpsertMessage) before calling this, and pass only a listing that was read to
 // its end. An empty list while the index holds more than EmptyListingGuard messages in the folder is
 // taken for a client that is still loading: nothing changes and 0 is returned.
+//
+// A message sully itself moved into this folder less than OwnMoveGrace ago is not put aside when the
+// listing does not show it yet: the mail client's index is behind its own move (see ownmove.go).
 func (d *DB) MarkLeftFolder(ctx context.Context, accountID, folderID int64, stillThere []string) (int64, error) {
 	there := make(map[string]bool, len(stillThere))
 	for _, key := range stillThere {
@@ -75,7 +78,19 @@ func (d *DB) MarkLeftFolder(ctx context.Context, accountID, folderID int64, stil
 		if len(there) == 0 && total > EmptyListingGuard {
 			gone = nil
 		}
-		if len(gone) == 0 {
+		// Mail sully just moved here itself has not left: the client's listing has not caught up.
+		now := d.clock()
+		kept := gone[:0]
+		for _, id := range gone {
+			arriving, err := justMovedInto(ctx, tx, id, path, now)
+			if err != nil {
+				return err
+			}
+			if !arriving {
+				kept = append(kept, id)
+			}
+		}
+		if gone = kept; len(gone) == 0 {
 			return nil
 		}
 		return putAside(ctx, tx, accountID, gone)
