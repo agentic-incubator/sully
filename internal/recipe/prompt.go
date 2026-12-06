@@ -6,6 +6,8 @@ import (
 	"strings"
 	"text/template"
 	"time"
+
+	"github.com/agentic-incubator/sully/internal/config"
 )
 
 // The writing instructions live in templates/: system.md.tmpl holds the rules every brief follows
@@ -76,23 +78,8 @@ func wordList(items []string) string {
 
 // plainDuration writes a length of time the way a person says it: "14 days", "36 hours".
 func plainDuration(d time.Duration) string {
-	unit := func(n time.Duration, name string) string {
-		if n == 1 {
-			return "1 " + name
-		}
-		return strconv.FormatInt(int64(n), 10) + " " + name + "s"
-	}
-	const day = 24 * time.Hour
-	switch {
-	case d == 0:
+	if d == 0 {
 		return "no time"
-	case d%day == 0:
-		return unit(d/day, "day")
-	case d%time.Hour == 0:
-		return unit(d/time.Hour, "hour")
-	case d%time.Minute == 0:
-		return unit(d/time.Minute, "minute")
-	default:
-		return unit(d/time.Second, "second")
 	}
+	return config.Duration(d).Words()
 }

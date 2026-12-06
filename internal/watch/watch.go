@@ -18,6 +18,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/agentic-incubator/sully/internal/config"
 )
 
 // Steps are what one check does. They run as Sync, then File, then Embed.
@@ -247,19 +249,7 @@ func (w *watcher) announce(wait time.Duration, why string) {
 }
 
 // plain writes a wait the way a person would say it: "15 seconds", "5 minutes", "1 hour".
-func plain(d time.Duration) string {
-	unit, n := "second", int64(d.Round(time.Second)/time.Second)
-	switch {
-	case d >= time.Hour && d%time.Hour == 0:
-		unit, n = "hour", int64(d/time.Hour)
-	case d >= time.Minute && d%time.Minute == 0:
-		unit, n = "minute", int64(d/time.Minute)
-	}
-	if n == 1 {
-		return "1 " + unit
-	}
-	return fmt.Sprintf("%d %ss", n, unit)
-}
+func plain(d time.Duration) string { return config.Duration(d).Words() }
 
 // coalesce passes values from the caller's channel on to one that is never closed and never holds
 // more than one value, so a burst of new mail causes one check and a closed channel causes none.

@@ -189,3 +189,23 @@ func TestValidateFolders(t *testing.T) {
 		}
 	}
 }
+
+func TestDurationWords(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		0:                       "0 seconds",
+		time.Second:             "1 second",
+		15 * time.Second:        "15 seconds",
+		90 * time.Second:        "90 seconds",
+		1500 * time.Millisecond: "2 seconds",
+		time.Minute:             "1 minute",
+		30 * time.Minute:        "30 minutes",
+		time.Hour:               "1 hour",
+		36 * time.Hour:          "36 hours",
+		24 * time.Hour:          "1 day",
+		14 * 24 * time.Hour:     "14 days",
+	} {
+		if got := Duration(d).Words(); got != want {
+			t.Errorf("Duration(%v).Words() = %q, want %q", d, got, want)
+		}
+	}
+}

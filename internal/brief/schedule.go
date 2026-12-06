@@ -2,6 +2,7 @@ package brief
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/config"
@@ -124,20 +125,9 @@ func calendarDays(from, to time.Time) int {
 	return int(b.Sub(a) / day)
 }
 
+// plainEvery says an interval after the word "every": "day", "7 days", "hour", "4 hours", "30 minutes".
 func plainEvery(d time.Duration) string {
-	switch {
-	case d == day:
-		return "day"
-	case d%day == 0:
-		return fmt.Sprintf("%d days", d/day)
-	case d == time.Hour:
-		return "hour"
-	case d%time.Hour == 0:
-		return fmt.Sprintf("%d hours", d/time.Hour)
-	case d%time.Minute == 0:
-		return fmt.Sprintf("%d minutes", d/time.Minute)
-	}
-	return d.String()
+	return strings.TrimPrefix(config.Duration(d).Words(), "1 ")
 }
 
 // WindowFor is the span of time a brief written at now covers: from where the last brief ended up to

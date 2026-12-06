@@ -92,6 +92,26 @@ func (d Duration) String() string {
 	return t.String()
 }
 
+// Words writes the duration the way a person says it, in the largest unit that fits evenly: "1 day",
+// "36 hours", "30 minutes", "90 seconds". A part of a second is rounded to the nearest whole one.
+// It is the one place sully turns a length of time into words; String is for the settings file.
+func (d Duration) Words() string {
+	t := time.Duration(d)
+	unit, n := "second", int64(t.Round(time.Second)/time.Second)
+	switch {
+	case t >= day && t%day == 0:
+		unit, n = "day", int64(t/day)
+	case t >= time.Hour && t%time.Hour == 0:
+		unit, n = "hour", int64(t/time.Hour)
+	case t >= time.Minute && t%time.Minute == 0:
+		unit, n = "minute", int64(t/time.Minute)
+	}
+	if n == 1 {
+		return "1 " + unit
+	}
+	return strconv.FormatInt(n, 10) + " " + unit + "s"
+}
+
 // UnmarshalText reads the duration from the settings file. An unquoted 0 works too.
 func (d *Duration) UnmarshalText(b []byte) error {
 	v, err := ParseDuration(string(b))

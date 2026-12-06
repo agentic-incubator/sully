@@ -2,9 +2,10 @@ package schedule
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/agentic-incubator/sully/internal/config"
 )
 
 // clock is a time of day. hour is -1 for "every hour".
@@ -12,20 +13,15 @@ type clock struct{ hour, minute int }
 
 const everyHour = -1
 
-// parseAt reads "06:00" (or "6:00"). Empty means 06:00.
+// parseAt reads "06:00" (or "6:00"). Empty means 06:00. The reading is config.ParseClock's; the words of
+// the error are this package's, because they name the setting.
 func parseAt(s string) (clock, error) {
 	if strings.TrimSpace(s) == "" {
 		return clock{6, 0}, nil
 	}
-	bad := fmt.Errorf("the brief time %q is not a time of day; write it like 06:00 or 18:30", s)
-	h, m, ok := strings.Cut(strings.TrimSpace(s), ":")
-	if !ok || len(m) != 2 || len(h) == 0 || len(h) > 2 {
-		return clock{}, bad
-	}
-	hour, err1 := strconv.Atoi(h)
-	minute, err2 := strconv.Atoi(m)
-	if err1 != nil || err2 != nil || hour < 0 || hour > 23 || minute < 0 || minute > 59 {
-		return clock{}, bad
+	hour, minute, err := config.ParseClock(s)
+	if err != nil {
+		return clock{}, fmt.Errorf("the brief time %q is not a time of day; write it like 06:00 or 18:30", s)
 	}
 	return clock{hour, minute}, nil
 }
@@ -93,21 +89,4 @@ func (c cadence) describe() string {
 }
 
 // plain writes a duration the way a person says it: "4 hours", "30 minutes", "2 days".
-func plain(d time.Duration) string {
-	unit := func(n time.Duration, name string) string {
-		if n == 1 {
-			return "1 " + name
-		}
-		return strconv.FormatInt(int64(n), 10) + " " + name + "s"
-	}
-	switch {
-	case d%day == 0:
-		return unit(d/day, "day")
-	case d%time.Hour == 0:
-		return unit(d/time.Hour, "hour")
-	case d%time.Minute == 0:
-		return unit(d/time.Minute, "minute")
-	default:
-		return unit(d/time.Second, "second")
-	}
-}
+func plain(d time.Duration) string { return config.Duration(d).Words() }
