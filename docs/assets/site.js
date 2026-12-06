@@ -1,0 +1,222 @@
+/* sully explainer: the post office story, parallax and a few small comforts. No dependencies.
+   Adapted from willy's explainer (MIT, same owner): https://github.com/agentic-incubator/willy
+   The page reads in full without this file; it only moves the pictures. */
+(() => {
+  'use strict';
+
+  const root = document.documentElement;
+  root.classList.add('js');
+  const $ = (sel, el = document) => el.querySelector(sel);
+  const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+  const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
+
+  const stage = $('#stage');
+  const story = $('.story');
+  const steps = $$('.step');
+  const titleCard = $('.title-card');
+  const stops = $('#stops');
+  const small = matchMedia('(max-width: 900px)');
+  const lastStep = steps.length ? Number(steps[steps.length - 1].dataset.step) : 0;
+
+  /* ── motion on or off ─────────────────────────────────────────── */
+  const prefersLess = matchMedia('(prefers-reduced-motion: reduce)');
+  let motion = !prefersLess.matches;
+  try {
+    const saved = localStorage.getItem('sully-motion');
+    if (saved === 'on' || saved === 'off') motion = saved === 'on';
+  } catch { /* private mode: fall back to the system setting */ }
+
+  const toggle = $('#motionToggle');
+  function applyMotion() {
+    root.classList.toggle('no-motion', !motion);
+    if (toggle) {
+      toggle.setAttribute('aria-pressed', String(motion));
+      $('.mt-label', toggle).textContent = motion ? 'Motion on' : 'Motion off';
+    }
+    if (!motion) {
+      $$('.par, .drift').forEach((el) => { el.style.translate = ''; });
+    }
+    requestUpdate();
+  }
+  if (toggle) {
+    toggle.addEventListener('click', () => {
+      motion = !motion;
+      try { localStorage.setItem('sully-motion', motion ? 'on' : 'off'); } catch { /* ignore */ }
+      applyMotion();
+    });
+  }
+
+  /* ── the pile of letters on the counter ───────────────────────── */
+  // A small seeded generator, so the pile is the same pile on every visit.
+  function seeded(seed) {
+    return () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const PAPERS = ['#FFF6E0', '#FFFFFF', '#FFE9A8', '#D8C8FF', '#C4F5F8', '#FFD0DC', '#C9F3EC'];
+
+  function buildPile() {
+    const pile = $('.pile');
+    if (!pile || !stage) return;
+    const rand = seeded(20261205);
+    const between = (lo, hi) => lo + rand() * (hi - lo);
+    const few = small.matches;
+    const css = getComputedStyle(stage);
+    const counter = parseFloat(css.getPropertyValue('--counter-h')) || 23;
+    // Keep the pile low in front of Moxie, so her face can still be seen.
+    const box = pile.getBoundingClientRect();
+    const moxie = $('.moxie', stage).getBoundingClientRect();
+    const face = box.width > 0 ? ((moxie.left + moxie.width / 2 - box.left) / box.width) * 100 : 33;
+    const clear = box.width > 0 ? ((moxie.width * 0.42) / box.width) * 100 : 13;
+    // [wave, how many, lowest, highest], heights in cqh above the floor
+    const waves = [
+      [2, few ? 8 : 13, counter - 2, counter + 5],
+      [3, few ? 14 : 24, 2, counter + 16],
+      [4, few ? 12 : 20, counter + 4, counter + 27],
+    ];
+    const frag = document.createDocumentFragment();
+    for (const [wave, count, lo, hi] of waves) {
+      for (let i = 0; i < count; i++) {
+        const x = ((i + 0.5) / count) * 100 + between(-3, 3);
+        const top = Math.abs(x - face) < clear ? Math.min(hi, counter + 3) : hi;
+        const el = document.createElement('span');
+        el.className = `pe w${wave}`;
+        el.style.cssText =
+          `left:${x.toFixed(1)}%;bottom:${between(lo, Math.max(lo, top)).toFixed(1)}cqh;` +
+          `--r:${between(-30, 30).toFixed(0)}deg;--s:${between(0.85, 1.2).toFixed(2)};` +
+          `--env:${PAPERS[Math.floor(rand() * PAPERS.length)]};--delay:${Math.round(rand() * 480)}ms`;
+        el.innerHTML = '<svg viewBox="0 0 80 56"><use href="#env"/></svg>';
+        frag.append(el);
+      }
+    }
+    pile.replaceChildren(frag);
+  }
+
+  /* ── which card of the story are we on? ───────────────────────── */
+  let step = -1;
+  let walkTimer = 0;
+
+  function setStep(n) {
+    if (n === step || !stage) return;
+    const before = step;
+    step = n;
+    stage.dataset.step = String(n);
+    for (let k = 1; k <= lastStep; k++) stage.classList.toggle(`ge${k}`, n >= k);
+    // Sully walks in the first time she arrives; never when jumping around the page.
+    const sully = $('.sully', stage);
+    if (sully && motion && before >= 0 && before < 6 && n >= 6) {
+      sully.classList.add('is-walking');
+      clearTimeout(walkTimer);
+      walkTimer = setTimeout(() => sully.classList.remove('is-walking'), 1600);
+    }
+  }
+
+  /* ── everything that follows the scroll position ──────────────── */
+  const pars = $$('.par').map((el) => ({ el, speed: Number(el.dataset.speed) }));
+  const drifts = $$('.drift').map((el) => ({ el, speed: Number(el.dataset.speed) }));
+  const stopEls = $$('.stop');
+  let queued = false;
+
+  function requestUpdate() {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(update);
+  }
+
+  function update() {
+    queued = false;
+    const vh = window.innerHeight;
+    const y = window.scrollY;
+    const max = root.scrollHeight - vh;
+    root.style.setProperty('--page-p', max > 0 ? clamp(y / max).toFixed(4) : '0');
+
+    // The story: which card has reached the reading line. On a phone the post office sits on the
+    // top half of the screen, so the line is lower.
+    if (story && stage) {
+      const line = vh * (small.matches ? 0.82 : 0.52);
+      let n = 0;
+      for (const s of steps) {
+        if (s.getBoundingClientRect().top <= line) n = Number(s.dataset.step);
+        else break;
+      }
+      setStep(n);
+    }
+
+    // The route: the lamp travels down the line and lights each stop as it passes.
+    if (stops) {
+      const rb = stops.getBoundingClientRect();
+      const lamp = vh * 0.62;
+      stops.style.setProperty('--route-p', clamp((lamp - rb.top) / rb.height).toFixed(4));
+      for (const s of stopEls) {
+        const r = s.getBoundingClientRect();
+        s.classList.toggle('lit', r.top + r.height * 0.35 < lamp);
+      }
+    }
+
+    if (!motion) return;
+    if (y < vh * 1.2) {
+      for (const { el, speed } of pars) el.style.translate = `0 ${(y * speed).toFixed(1)}px`;
+    }
+    for (const { el, speed } of drifts) {
+      const r = el.parentElement.getBoundingClientRect();
+      if (r.bottom < -200 || r.top > vh + 200) continue;
+      el.style.translate = `0 ${((r.top + r.height / 2 - vh / 2) * speed).toFixed(1)}px`;
+    }
+  }
+
+  window.addEventListener('scroll', requestUpdate, { passive: true });
+  window.addEventListener('resize', requestUpdate);
+
+  /* ── the title card changes its colours on the beat ───────────── */
+  let world = 0;
+  let titleVisible = true;
+  if (titleCard) {
+    setInterval(() => {
+      if (!motion || !titleVisible || document.hidden) return;
+      world = (world + 1) % 4;
+      titleCard.dataset.world = String(world);
+    }, 2600);
+  }
+
+  // Scenes that are off screen stop animating.
+  const resting = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      entry.target.classList.toggle('is-off', !entry.isIntersecting);
+      if (entry.target === titleCard) titleVisible = entry.isIntersecting;
+    }
+  }, { rootMargin: '120px 0px' });
+  [titleCard, stage, $('.route'), $('.foot-scene')].filter(Boolean).forEach((el) => resting.observe(el));
+
+  /* ── copy buttons ─────────────────────────────────────────────── */
+  $$('.code').forEach((block) => {
+    const button = $('.copy', block);
+    if (!button) return;
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      const text = block.dataset.copy;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents($('code', block));
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        button.textContent = 'Selected';
+        return;
+      }
+      button.textContent = 'Copied';
+      button.classList.add('done');
+      setTimeout(() => { button.textContent = 'Copy'; button.classList.remove('done'); }, 1600);
+    });
+  });
+
+  /* ── go ───────────────────────────────────────────────────────── */
+  buildPile();
+  small.addEventListener('change', () => { buildPile(); requestUpdate(); });
+  applyMotion();
+  update();
+})();
