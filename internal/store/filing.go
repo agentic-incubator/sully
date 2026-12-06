@@ -20,7 +20,8 @@ const candidateChunk = 500
 // Candidates lists the messages the filer may move: mail of an account that is turned on, sitting in a
 // folder with one of the given roles (Inbox and Sent when roles is empty), that has no confirmed filing
 // still in force and no move in flight. Oldest first. accountID 0 means every account; limit 0 means no
-// limit. Labels and recipients are loaded.
+// limit. Labels and recipients are loaded. Mail that was taken back out of a month folder, forgotten and
+// read anew is listed with UndoneAt set, like mail sully moved back (see heldback.go).
 func (d *DB) Candidates(ctx context.Context, accountID int64, roles []string, limit int) ([]Candidate, error) {
 	if len(roles) == 0 {
 		roles = []string{bridge.RoleInbox, bridge.RoleSent}
@@ -70,6 +71,9 @@ func (d *DB) Candidates(ctx context.Context, accountID int64, roles []string, li
 		return nil, err
 	}
 	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := d.markHeldBack(ctx, out); err != nil {
 		return nil, err
 	}
 	if err := d.loadLabels(ctx, out); err != nil {

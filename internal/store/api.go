@@ -68,6 +68,10 @@ type Candidate struct {
 	FirstSeenAt time.Time
 	// UndoneAt is when sully last moved this message back (`sully unfile`); zero if it never did. A
 	// message that was unfiled is a candidate again, so the filer decides whether to leave it be.
+	//
+	// It is also set for mail the person took back out of a month folder (with `sully unfile` or by
+	// hand), that `sully forget` then deleted from the index and that a sync read anew: sully remembers
+	// that such mail was taken back, but not when, so UndoneAt is then when it read the mail anew.
 	UndoneAt time.Time
 }
 

@@ -159,6 +159,13 @@ CREATE TABLE IF NOT EXISTS filing_log (
 CREATE INDEX IF NOT EXISTS filing_message ON filing_log(message_id);
 CREATE INDEX IF NOT EXISTS filing_requested ON filing_log(requested_at);
 
+-- Mail the person took back out of a month folder, and that `sully forget` then deleted from this index.
+-- One keyed hash (HMAC-SHA-256) of the account and the Message-ID per message, and nothing else: no
+-- address, no subject, no date. It keeps sully from filing that mail a second time when it reads it anew.
+CREATE TABLE IF NOT EXISTS held_back (
+  mark BLOB PRIMARY KEY
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS brief (
   id           INTEGER PRIMARY KEY,
   recipe       TEXT NOT NULL DEFAULT '',         -- the recipe used, as JSON

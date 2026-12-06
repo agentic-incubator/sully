@@ -21,6 +21,10 @@ var ErrLogNotCleared = errors.New("the mail was forgotten, but another sully is 
 // references, embeddings, the filing log, purchases and search rows. Then it tidies what they leave
 // behind: empty threads, addresses and labels nothing points at any more, and sender statistics.
 //
+// One thing is kept about mail the person had taken back out of a month folder: a keyed hash of its
+// account and Message-ID (see heldback.go), so that sully does not file it a second time after reading
+// it anew. Nothing about the mail can be read from it. It is kept with All as well.
+//
 // By sender it takes an exact address or "*@domain"; by folder, a folder path (in every account). With
 // All it also deletes briefs' records and the folder list, and resets each account's sync cursor; the
 // accounts themselves and whether they are turned on stay. The person's own addresses (MarkMe) are
@@ -113,6 +117,9 @@ func forgetSome(ctx context.Context, tx *sql.Tx, where string, args []any) (int6
 			return 0, err
 		}
 	}
+	if err := rememberHeldBack(ctx, tx, takenBackForgottenSQL); err != nil {
+		return 0, err
+	}
 	// Deleting a message cascades to its recipients, label links, attachments, references, embedding,
 	// filing log and purchases.
 	res, err := tx.ExecContext(ctx, `DELETE FROM message WHERE id IN (SELECT id FROM temp.forget_message)`)
@@ -156,6 +163,9 @@ func forgetOrphans(ctx context.Context, tx *sql.Tx) error {
 func forgetAll(ctx context.Context, tx *sql.Tx) (int64, error) {
 	var n int64
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM message`).Scan(&n); err != nil {
+		return 0, err
+	}
+	if err := rememberHeldBack(ctx, tx, takenBackSQL); err != nil {
 		return 0, err
 	}
 	// The search index is dropped and made again, so not even its word list survives.
