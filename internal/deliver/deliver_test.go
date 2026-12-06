@@ -120,6 +120,37 @@ func TestMarkdownAlone(t *testing.T) {
 	}
 }
 
+// A preview is written under a name of its own, so that it never replaces a real brief. The name is
+// used as a file name and as nothing else: it cannot point out of the folder.
+func TestFileName(t *testing.T) {
+	c := testConfig(t, config.FormatMarkdown, config.FormatHTML)
+	b := testBrief()
+	b.File = "preview-" + Name(b.Date)
+	results := All(context.Background(), c, b)
+	md, page := filepath.Join(c.Brief.OutputDir, "preview-2026-12-05-0600.md"), filepath.Join(c.Brief.OutputDir, "preview-2026-12-05-0600.html")
+	if len(results) != 2 || results[0].Where != md || results[1].Where != page || results[0].Err != nil || results[1].Err != nil {
+		t.Fatalf("results = %+v", results)
+	}
+	if got, _ := os.ReadFile(md); !strings.Contains(string(got), "(preview-2026-12-05-0600.html#needs-you)") {
+		t.Errorf("the fold should point at the preview's own page:\n%s", got)
+	}
+
+	for file, want := range map[string]string{
+		"../../outside":      "outside",
+		"/etc/briefs":        "etcbriefs",
+		"..":                 "2026-12-05-0600",
+		"a b\\c.d":           "abc.d",
+		".hidden":            "hidden",
+		"":                   "2026-12-05-0600",
+		"preview-2026_12.05": "preview-2026_12.05",
+	} {
+		b.File = file
+		if got := b.name(); got != want {
+			t.Errorf("name of %q = %q, want %q", file, got, want)
+		}
+	}
+}
+
 func TestHTMLIsMadeWhenMissing(t *testing.T) {
 	c := testConfig(t, config.FormatHTML)
 	b := testBrief()

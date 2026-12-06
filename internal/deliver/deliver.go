@@ -33,6 +33,26 @@ type Brief struct {
 	Markdown string    // the text for the Markdown file, Obsidian and Notion
 	HTML     string    // the whole page, as render.Page wrote it; made from Markdown when empty
 	Date     time.Time // when it was written; files are named after its date and time
+	// File names the files, without an ending, when Name(Date) is not what is wanted: a preview is
+	// kept apart from the real briefs this way. Only letters, digits, "-", "_" and "." are used from it.
+	File string
+}
+
+// name is the file name a brief is written under, without its ending.
+func (b Brief) name() string {
+	var clean strings.Builder
+	for _, r := range b.File {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_':
+			clean.WriteRune(r)
+		case r == '.' && clean.Len() > 0:
+			clean.WriteRune(r)
+		}
+	}
+	if clean.Len() == 0 {
+		return Name(b.Date)
+	}
+	return clean.String()
 }
 
 // All delivers to every format in brief.deliver, in that order, and keeps going past a failure.
@@ -54,7 +74,7 @@ func One(ctx context.Context, c config.Config, format string, b Brief) (string, 
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	name := Name(b.Date)
+	name := b.name()
 	switch format {
 	case config.FormatMarkdown:
 		dir, err := outputDir(c)
