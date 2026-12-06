@@ -1,6 +1,14 @@
 version: 2
 project_name: sully
 
+before:
+  hooks:
+    # Packs the Thunderbird add-on. It is written next to its sources (git ignores *.xpi there), not
+    # into dist/, which GoReleaser wants to fill itself. On a real release the tool also checks that the
+    # add-on's own version is the version being released; a practice build has a made-up version, so
+    # the check is left out there.
+    - go run ./tools/mkxpi -o bridges/thunderbird/sully-thunderbird-{{ .Version }}.xpi{{ if not .IsSnapshot }} -version {{ .Version }}{{ end }}
+
 builds:
   - main: ./cmd/sully
     binary: sully
@@ -20,6 +28,9 @@ release:
     owner: agentic-incubator
     name: sully
   mode: keep-existing
+  # The Thunderbird add-on, next to the binaries.
+  extra_files:
+    - glob: ./bridges/thunderbird/sully-thunderbird-*.xpi
 
 archives:
   - formats: [tar.gz]
@@ -28,6 +39,9 @@ archives:
 
 checksum:
   name_template: checksums.txt
+  # So the add-on's checksum is in checksums.txt too.
+  extra_files:
+    - glob: ./bridges/thunderbird/sully-thunderbird-*.xpi
 
 # Homebrew: a cask in agentic-incubator/homebrew-tap (`brew install agentic-incubator/tap/sully`).
 # GoReleaser's older `brews:` (formulas) is deprecated and fails `goreleaser check`.

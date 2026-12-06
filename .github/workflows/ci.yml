@@ -75,6 +75,10 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
+      # The Thunderbird add-on's own tests are JavaScript and run inside `go test`. Without Node they
+      # would be skipped without a word, so a runner without Node fails here instead.
+      - name: Node is installed (the Thunderbird add-on's tests need it)
+        run: node --version
       - name: Test with the race detector
         if: ${{ matrix.race }}
         run: go test -race -coverprofile=coverage.out ./... && go tool cover -func=coverage.out | tail -1
@@ -108,6 +112,32 @@ jobs:
             echo "::endgroup::"
           done
 
+  # The Thunderbird add-on: its JavaScript tests, then the Go checks that read every script and fail
+  # if the add-on asks for more than its five permissions or could send, delete or mark mail.
+  addon:
+    name: Thunderbird add-on
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      # UNVERIFIED: this uses the Node that the runner already has. The tests use nothing newer than
+      # Node 20 offers, but they have only been run with Node 26 so far.
+      - name: Node is installed
+        run: node --version
+      - name: Add-on tests
+        working-directory: bridges/thunderbird
+        run: node --test test/*.test.js
+      - name: Permission and never-sends checks
+        run: go test -count=1 ./bridges/thunderbird/... ./internal/bridge/thunderbird/... ./tools/mkxpi/...
+      - name: Pack the add-on twice and compare
+        run: |
+          go run ./tools/mkxpi -o "$RUNNER_TEMP/one.xpi"
+          go run ./tools/mkxpi -o "$RUNNER_TEMP/two.xpi"
+          cmp "$RUNNER_TEMP/one.xpi" "$RUNNER_TEMP/two.xpi"
+          unzip -l "$RUNNER_TEMP/one.xpi"
+
   # Catches a broken release on the pull request that breaks it, not on release day: checks the
   # GoReleaser settings (deprecated keys fail) and does a full practice build. Nothing is published.
   release-config:
@@ -130,6 +160,8 @@ jobs:
         run: goreleaser release --snapshot --clean --skip=publish
       - name: Show the Homebrew cask it would write
         run: cat dist/homebrew/Casks/sully.rb
+      - name: The Thunderbird add-on is in the checksums
+        run: grep 'sully-thunderbird-.*\.xpi$' dist/checksums.txt
 
   links:
     name: Link check
