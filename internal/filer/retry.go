@@ -57,6 +57,10 @@ func (f *Filer) noteMoved(messageID int64) {
 // can do harm: Thunderbird reports "copied, not moved" this way, and every further try would leave
 // another copy in the month folder. Such a message is asked for once and then left alone, for good.
 //
+// UNVERIFIED: that a second try leaves a second copy has not been seen with a real Thunderbird. The
+// stand-in add-on keeps one copy however often it is asked, so no test here can show it. Asking once
+// is the safe choice either way.
+//
 // "For good" has to outlive the watcher, which is started again at every login. So the memory is the
 // filing log itself: the row of that one try carries a reason that starts with reasonNotAgain, and
 // each Filer reads those rows back once before it decides anything.
