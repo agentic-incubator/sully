@@ -10,9 +10,10 @@ import (
 	"github.com/agentic-incubator/sully/internal/textcut"
 )
 
-// encode writes v as JSON without turning &, < and > into \u escapes, so a link in a tool result
-// reads the same to the model as it does in the mail.
-func encode(v any) (string, error) {
+// EncodeJSON writes a value as one line of JSON for a model to read: compact, and with "&", "<" and
+// ">" left as they are, so a link in a result is the same text as the link in the mail and the link
+// rule can match the two. `sully ask` and the MCP server both hand out tool results this way.
+func EncodeJSON(v any) (string, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
@@ -33,7 +34,7 @@ type shaped struct {
 // and the whole cut to maxBytes, each cut marked so the model knows there was more. It also notes the
 // message ids and links in the result, for the citations and the link rule.
 func shape(result any, maxItems, maxBytes int) (shaped, error) {
-	raw, err := encode(result)
+	raw, err := EncodeJSON(result)
 	if err != nil {
 		return shaped{}, fmt.Errorf("the tool's result could not be written as JSON: %w", err)
 	}
@@ -47,7 +48,7 @@ func shape(result any, maxItems, maxBytes int) (shaped, error) {
 	var out shaped
 	collect(v, "", &out)
 	if dropped > 0 {
-		if raw, err = encode(v); err != nil {
+		if raw, err = EncodeJSON(v); err != nil {
 			return shaped{}, err
 		}
 	}

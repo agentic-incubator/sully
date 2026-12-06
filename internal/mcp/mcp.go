@@ -537,7 +537,7 @@ func (s *session) call(ctx context.Context, id json.RawMessage, params map[strin
 		s.logf("tools/call %s: failed", name)
 		return toolError(err), nil
 	}
-	text, err := encode(value)
+	text, err := agent.EncodeJSON(value)
 	if err != nil {
 		s.logf("tools/call %s: the result could not be written as JSON", name)
 		return toolError(errors.New("the tool's result could not be written as JSON")), nil
@@ -576,18 +576,6 @@ func toolError(err error) map[string]any {
 		msg = strings.ToValidUTF8(msg[:500], "") + "..."
 	}
 	return map[string]any{"content": textContent(msg), "isError": true}
-}
-
-// encode writes v as compact JSON without turning &, < and > into \u escapes, so links read the same
-// as in the mail.
-func encode(v any) (string, error) {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		return "", err
-	}
-	return strings.TrimRight(buf.String(), "\n"), nil
 }
 
 // logName makes a name from the client safe to log or echo: one line, printable, not too long.

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -35,7 +36,7 @@ func (c Config) Validate() error {
 }
 
 func (a Accounts) validate() error {
-	if !contains(AllClients, a.Client) {
+	if !slices.Contains(AllClients, a.Client) {
 		return fmt.Errorf("accounts.client must be one of %s, got %q", strings.Join(AllClients, ", "), a.Client)
 	}
 	for _, email := range a.Use {
@@ -106,7 +107,7 @@ func ValidateFolders(pattern string) error {
 		return fmt.Errorf("file.folders is empty %s", usual)
 	}
 	for _, token := range folderToken.FindAllString(pattern, -1) {
-		if !contains(FolderTokens, token) {
+		if !slices.Contains(FolderTokens, token) {
 			return fmt.Errorf("file.folders has %s, which sully does not know: use %s", token, strings.Join(FolderTokens, ", "))
 		}
 	}
@@ -157,7 +158,7 @@ func (b Brief) validate() error {
 	if _, err := ParseQuiet(b.Quiet); err != nil {
 		return fmt.Errorf("brief.quiet: %w", err)
 	}
-	if !contains(AllLengths, b.Length) {
+	if !slices.Contains(AllLengths, b.Length) {
 		return fmt.Errorf("brief.length must be one of %s, got %q", strings.Join(AllLengths, ", "), b.Length)
 	}
 	if len(b.Deliver) == 0 {
@@ -167,14 +168,14 @@ func (b Brief) validate() error {
 		if strings.EqualFold(strings.TrimSpace(f), "email") {
 			return ErrNoEmailDelivery
 		}
-		if !contains(AllFormats, f) {
+		if !slices.Contains(AllFormats, f) {
 			return fmt.Errorf("brief.deliver has %q, which sully can't deliver: use any of %s", f, strings.Join(AllFormats, ", "))
 		}
 	}
 	if err := checkNames("brief.skip", b.Skip); err != nil {
 		return err
 	}
-	if contains(b.Skip, SectionHeadsUp) {
+	if slices.Contains(b.Skip, SectionHeadsUp) {
 		return fmt.Errorf("brief.skip can't include %s: it is the section that warns about mail that tried to instruct the AI", SectionHeadsUp)
 	}
 	if err := checkNames("brief.order", []string(b.Order)); err != nil {
@@ -262,7 +263,7 @@ func (r Review) validate() error {
 		if strings.TrimSpace(m) == "" {
 			return errors.New("review.merchants has an entry with no merchant name")
 		}
-		if !contains(ReviewCategories, r.Merchants[m]) {
+		if !slices.Contains(ReviewCategories, r.Merchants[m]) {
 			return fmt.Errorf("review.merchants: %q is set to %q, which is not a category: use one of %s", m, r.Merchants[m], strings.Join(ReviewCategories, ", "))
 		}
 	}
@@ -299,13 +300,4 @@ func checkNames(key string, names []string) error {
 func looksLikeEmail(s string) bool {
 	local, domain, ok := strings.Cut(strings.TrimSpace(s), "@")
 	return ok && local != "" && strings.Contains(domain, ".") && !strings.ContainsAny(s, " ,;<>")
-}
-
-func contains(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
 }

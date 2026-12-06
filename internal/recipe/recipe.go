@@ -3,6 +3,7 @@ package recipe
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -249,7 +250,7 @@ func (o option) check(v any) (any, error) {
 			}
 			if len(o.Allowed) > 0 {
 				item = strings.ToLower(item)
-				if !contains(o.Allowed, item) {
+				if !slices.Contains(o.Allowed, item) {
 					return nil, fmt.Errorf("has %q, which is not one of %s", item, strings.Join(o.Allowed, ", "))
 				}
 			}
@@ -289,7 +290,7 @@ func (o option) check(v any) (any, error) {
 		return n, nil
 	case TypeChoice:
 		s, ok := v.(string)
-		if !ok || !contains(o.Allowed, strings.ToLower(strings.TrimSpace(s))) {
+		if !ok || !slices.Contains(o.Allowed, strings.ToLower(strings.TrimSpace(s))) {
 			return nil, fmt.Errorf("must be one of %s, got %v", strings.Join(o.Allowed, ", "), quoted(v))
 		}
 		return strings.ToLower(strings.TrimSpace(s)), nil
@@ -355,15 +356,6 @@ func asNumber(v any) (float64, bool) {
 	return 0, false
 }
 
-func contains(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
-}
-
 // JSON writes the recipe as one line of JSON, for the brief's row in the index (store.RecordBrief).
 // It holds section names, options and budgets: settings, never mail.
 func (r Recipe) JSON() string {
@@ -407,7 +399,7 @@ func (r Recipe) ByHeading(heading string) (Section, bool) {
 func (r Recipe) Only(names ...string) Recipe {
 	out := Recipe{Length: r.Length, Lines: r.Lines}
 	for _, s := range r.Sections {
-		if contains(names, s.Name) {
+		if slices.Contains(names, s.Name) {
 			out.Sections = append(out.Sections, s)
 		}
 	}
