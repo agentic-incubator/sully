@@ -652,6 +652,9 @@ func (c *collector) readBodies() {
 		m.body, m.cut = text, body.Truncated
 		left -= len([]rune(text))
 		c.b.read++
+		if m.cut {
+			c.b.cut++
+		}
 		if guard.LooksLikeInstructions(text) {
 			// Mail that tries to give orders does not get its links into the brief either: the guard
 			// removes them unless a message that plays fair carries the same one.

@@ -100,9 +100,11 @@ type Result struct {
 	Full string
 	// HTML is the page.
 	HTML string
-	// Messages is how many messages the brief was written from; Read is how many of them had their
-	// text read.
-	Messages, Read int
+	// Total is how many messages were received and sent in the window: the number the brief's summary
+	// line gives. Messages is how many of them were shown to the model one by one; Read is how many of
+	// those had their text read, and Cut how many of those texts were cut at the limit. The rest of the
+	// window's mail (most bulk mail, the person's own sent mail) is in the counts only.
+	Total, Messages, Read, Cut int
 	// Guard says what was taken out of the model's text and how many messages are under Heads-up.
 	Guard guard.Report
 	// Deliveries says where the brief went, and for each place it did not reach, why.
@@ -196,6 +198,7 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 		return res, fmt.Errorf("the mail for the brief could not be gathered: %w", err)
 	}
 	res.Messages, res.Read = bundle.Messages()
+	res.Total, res.Cut = bundle.Data.Total, bundle.Cut()
 	if o.Scheduled && !o.Preview && bundle.Empty() {
 		res.Skipped = true
 		res.Reason = fmt.Sprintf("no mail came in or went out since %s, so there is nothing to write", res.Window.Start.In(now.Location()).Format("Mon 2 Jan 15:04"))

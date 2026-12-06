@@ -110,6 +110,10 @@ func TestRun(t *testing.T) {
 	if res.Messages != 10 || res.Read != 5 {
 		t.Errorf("messages = %d, read = %d, want 10 and 5", res.Messages, res.Read)
 	}
+	// The count at the top of the brief and Result.Total are the same number: all the window's mail.
+	if res.Total != 10 || res.Cut != 0 || !strings.Contains(res.Markdown, "\n10 messages in 2 accounts,") {
+		t.Errorf("total = %d, cut = %d; the brief's summary line must give the same total:\n%s", res.Total, res.Cut, res.Markdown)
+	}
 	if len(h.model.calls) != 1 {
 		t.Fatalf("the model was called %d times, want once", len(h.model.calls))
 	}

@@ -34,6 +34,7 @@ type Bundle struct {
 	unsubs   []string   // unsubscribe links; link n is unsubs[n-1]
 	links    []string   // every address found in the window's mail
 	read     int        // how many messages had their text read
+	cut      int        // how many of those texts were cut at the limit
 }
 
 // message is one message of the input.
@@ -73,8 +74,14 @@ func (b Bundle) Facts() guard.Facts {
 	return guard.Facts{Links: append([]string(nil), b.links...), Flagged: append([]guard.Flag(nil), b.Flagged...)}
 }
 
-// Messages is how many messages the input holds, and how many of them had their text read.
+// Messages is how many messages the input holds, and how many of them had their text read. Both are
+// a part of the window's mail, b.Data.Total, which the brief's summary line counts: every message
+// received and sent in the window. Most bulk mail and the person's own sent mail are counted there and
+// not listed one by one.
 func (b Bundle) Messages() (listed, read int) { return len(b.messages), b.read }
+
+// Cut is how many of the texts read were cut at the limit, so that the model saw only their start.
+func (b Bundle) Cut() int { return b.cut }
 
 // Empty reports whether nothing arrived and nothing was sent in the window.
 func (b Bundle) Empty() bool { return b.Data.Total == 0 }
