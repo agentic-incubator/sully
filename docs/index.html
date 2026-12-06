@@ -865,7 +865,7 @@
           <li>writes to your mail program&rsquo;s own files;</li>
           <li>does what a letter tells her to.</li>
         </ul>
-        <p>Each line is a rule in the code with a test behind it: <a href="privacy.md#what-sully-can-never-do-and-what-checks-it">the full list</a>.</p>
+        <p>Each line is a rule in the code with a test behind it: <a href="https://github.com/agentic-incubator/sully/blob/main/docs/privacy.md#what-sully-can-never-do-and-what-checks-it">the full list</a>.</p>
       </div>
     </article>
     <article class="step" data-step="14">
@@ -1104,7 +1104,7 @@
           <p>Claude Code with your Claude subscription, or OpenAI or xAI with your own key. It then gets the facts about your mail: who wrote, when, and the subject. Letting it read the text of your mail is a second, separate yes, a setting called <code>engine.tools</code>.</p>
         </div>
       </div>
-      <p class="paths-note">Which one to pick, and exactly what each one sees, is in the <a href="engines.md">engines guide</a> and the <a href="privacy.md#what-leaves-your-computer">privacy guide</a>.</p>
+      <p class="paths-note">Which one to pick, and exactly what each one sees, is in the <a href="https://github.com/agentic-incubator/sully/blob/main/docs/engines.md">engines guide</a> and the <a href="https://github.com/agentic-incubator/sully/blob/main/docs/privacy.md#what-leaves-your-computer">privacy guide</a>.</p>
     </div>
   </div>
 </section>
@@ -1134,12 +1134,12 @@
       <div class="warn-card">
         <span class="sign" aria-hidden="true"><svg viewBox="0 0 64 64"><path class="k" d="M32 6L60 55H4Z" fill="#FFD23F"/><path d="M32 24v15" stroke="#1D1238" stroke-width="6" stroke-linecap="round"/><circle cx="32" cy="47" r="3.5" fill="#1D1238"/></svg></span>
         <h3>Not yet tried for real</h3>
-        <p>Every part is built and tested, but only against made-up mail and stand-ins. sully has not yet run against a real Apple Mail, a real Thunderbird, a live model, a live MCP client or Notion. Try it on mail you can afford to have moved. <a href="bridges.md#not-yet-tried-for-real">What is still untried</a>.</p>
+        <p>Every part is built and tested, but only against made-up mail and stand-ins. sully has not yet run against a real Apple Mail, a real Thunderbird, a live model, a live MCP client or Notion. Try it on mail you can afford to have moved. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md#not-yet-tried-for-real">What is still untried</a>.</p>
       </div>
       <div class="warn-card">
         <span class="sign" aria-hidden="true"><svg viewBox="0 0 64 64"><path class="k" d="M32 6L60 55H4Z" fill="#FFD23F"/><path d="M32 24v15" stroke="#1D1238" stroke-width="6" stroke-linecap="round"/><circle cx="32" cy="47" r="3.5" fill="#1D1238"/></svg></span>
         <h3>A cloud model sees your mail</h3>
-        <p>If you choose a model that is not on your computer, it gets who wrote to you, when, and the subjects. With <code>engine.tools</code> on, it also reads the text of messages, <strong>including what other people wrote to you</strong>. The default keeps all of this on your computer. <a href="privacy.md#what-leaves-your-computer">What leaves, engine by engine</a>.</p>
+        <p>If you choose a model that is not on your computer, it gets who wrote to you, when, and the subjects. With <code>engine.tools</code> on, it also reads the text of messages, <strong>including what other people wrote to you</strong>. The default keeps all of this on your computer. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/privacy.md#what-leaves-your-computer">What leaves, engine by engine</a>.</p>
       </div>
     </div>
 
@@ -1188,7 +1188,7 @@
           <dt>When Mail is closed</dt>
           <dd>Reading still works. To move mail, sully opens Mail in the background and waits for it.</dd>
           <dt>Tried for real?</dt>
-          <dd>Not yet. <a href="bridges.md#real-apple-mail">What a first run must confirm</a>.</dd>
+          <dd>Not yet. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md#real-apple-mail">What a first run must confirm</a>.</dd>
         </dl>
       </article>
       <article class="prog prog-thunder">
@@ -1204,11 +1204,11 @@
           <dt>Not supported</dt>
           <dd>Thunderbird installed from Flatpak or Snap: there the add-on cannot reach sully.</dd>
           <dt>Tried for real?</dt>
-          <dd>Not yet. <a href="bridges.md#real-thunderbird">What a first run must confirm</a>.</dd>
+          <dd>Not yet. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md#real-thunderbird">What a first run must confirm</a>.</dd>
         </dl>
       </article>
     </div>
-    <p class="progs-note">Both can do the same two things and nothing else: create a month folder, and move a message into it. The whole story is in the <a href="bridges.md">bridges guide</a>.</p>
+    <p class="progs-note">Both can do the same two things and nothing else: create a month folder, and move a message into it. The whole story is in the <a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md">bridges guide</a>.</p>
   </div>
 </section>
 
@@ -1227,7 +1227,7 @@
       <ul>
         <li><strong>Apple Mail</strong> on a Mac with macOS 15, 26 or 27, <strong>or Thunderbird</strong> 153 or newer on a Mac or on Linux. Either one signed in to your Gmail or Outlook account.</li>
         <li>An AI agent that can run commands on your computer: Claude Code, Codex or the ChatGPT desktop app, OpenCode, Grok Build, Antigravity or Hermes Agent.</li>
-        <li><a href="https://brew.sh">Homebrew</a>, to install sully with one line. No Homebrew? Download the file for your computer from the <a href="https://github.com/agentic-incubator/sully/releases/latest">latest release</a>; the <a href="https://github.com/agentic-incubator/sully">README</a> says how.</li>
+        <li><a href="https://brew.sh">Homebrew</a>, to install sully with one line. No Homebrew? Download the file for your computer from the <a href="https://github.com/agentic-incubator/sully/releases/latest">latest release</a>; the <a href="https://github.com/agentic-incubator/sully/blob/main/docs/install.md#without-homebrew">install guide</a> says how.</li>
       </ul>
     </div>
 
@@ -1283,7 +1283,7 @@ sully skills install --agent all</code></pre>
       <div class="after-col">
         <h3>Changed your mind?</h3>
         <p><code>sully schedule remove</code> stops the background jobs. <code>sully unfile --all</code> moves everything sully filed back where it came from. <code>sully forget --all</code> empties sully&rsquo;s index; your mail stays where it is.</p>
-        <p>The full list of steps, and where everything lives, is under <a href="privacy.md#leaving-sully-completely">leaving sully completely</a>.</p>
+        <p>The full list of steps, and where everything lives, is under <a href="https://github.com/agentic-incubator/sully/blob/main/docs/privacy.md#leaving-sully-completely">leaving sully completely</a>.</p>
       </div>
     </div>
   </div>
@@ -1299,7 +1299,7 @@ sully skills install --agent all</code></pre>
     </header>
     <ul class="notyet-list">
       <li><strong>A run on real mail</strong>No real Apple Mail, Thunderbird, model server, MCP client or Notion has been used yet. Only made-up mail and stand-ins.</li>
-      <li><strong>Apple&rsquo;s signature</strong>sully is not signed by Apple yet. Homebrew clears the mark that makes a Mac refuse a downloaded program; a file you download with a browser needs one command to clear it (the README has it).</li>
+      <li><strong>Apple&rsquo;s signature</strong>sully is not signed by Apple yet. Homebrew clears the mark that makes a Mac refuse a downloaded program; a file you download with a browser needs one command to clear it (the <a href="https://github.com/agentic-incubator/sully/blob/main/docs/install.md#without-homebrew">install guide</a> has it).</li>
       <li><strong>A yearly review that runs by itself</strong>No job writes it for you. Run <code>sully review --year 2025</code> when you want it.</li>
       <li><strong>Thunderbird from Flatpak or Snap</strong>Not supported: there the add-on cannot reach sully. Install Thunderbird another way.</li>
       <li><strong>Folders inside the Inbox</strong>Some mail servers only allow folders inside the Inbox. There, making a month folder fails with a message that says so; sully does not yet make it inside the Inbox instead.</li>
@@ -1322,7 +1322,7 @@ sully skills install --agent all</code></pre>
     <p class="foot-big">All sorted.</p>
     <p>sully stands on work others published. <a href="https://github.com/agentic-incubator/willy">willy</a> (MIT, same owner) gave it the engines, the guards, the brief&rsquo;s layout, the schedule and the release setup, and gave this page its look: the fonts, the colours, Jot and Moxie, and the way the story moves. <a href="https://github.com/kenn-io/msgvault">msgvault</a> (MIT) gave ideas for reading Mail&rsquo;s files, matching accounts, the &ldquo;who is waiting on whom&rdquo; rules and blending two kinds of search.</p>
     <p>Jot and Moxie first appeared in willy&rsquo;s explainer. Sully and the post office were drawn for this page. Every name, address, subject and amount shown here is made up. sully is not affiliated with Apple, Google, Microsoft or Mozilla.</p>
-    <p class="foot-links">Guides: <a href="bridges.md">bridges</a> · <a href="engines.md">engines</a> · <a href="privacy.md">privacy</a> · Fonts: Titan One and Nunito, under the SIL Open Font License (<a href="assets/fonts/OFL-TitanOne.txt">Titan One</a>, <a href="assets/fonts/OFL-Nunito.txt">Nunito</a>)</p>
+    <p class="foot-links">Guides: <a href="https://github.com/agentic-incubator/sully/blob/main/docs/install.md">install</a> · <a href="https://github.com/agentic-incubator/sully/blob/main/docs/filing.md">filing</a> · <a href="https://github.com/agentic-incubator/sully/blob/main/docs/brief.md">brief</a> · <a href="https://github.com/agentic-incubator/sully/blob/main/docs/commands.md">commands</a> · <a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md">bridges</a> · <a href="https://github.com/agentic-incubator/sully/blob/main/docs/engines.md">engines</a> · <a href="https://github.com/agentic-incubator/sully/blob/main/docs/privacy.md">privacy</a> · <a href="https://github.com/agentic-incubator/sully/blob/main/docs/architecture.md">architecture</a> · Fonts: Titan One and Nunito, under the SIL Open Font License (<a href="assets/fonts/OFL-TitanOne.txt">Titan One</a>, <a href="assets/fonts/OFL-Nunito.txt">Nunito</a>)</p>
   </div>
 </footer>
 
