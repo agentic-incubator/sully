@@ -11,7 +11,9 @@ import (
 	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
-// Message returns one message's summary.
+// Message returns one message's summary. It answers for any message of an account that is turned on,
+// also one that left its folder and was put aside (its Folder is then "(elsewhere)"): the caller holds
+// its id already.
 func (e *Engine) Message(ctx context.Context, id int64) (MessageSummary, error) {
 	out, err := e.summaries(ctx, []int64{id})
 	if err != nil {
@@ -41,12 +43,13 @@ func (e *Engine) Ref(ctx context.Context, id int64) (bridge.MessageRef, error) {
 	return ref, nil
 }
 
-// Thread returns a conversation's messages, oldest first.
+// Thread returns a conversation's messages, oldest first. Messages that left their folder and were put
+// aside are left out.
 func (e *Engine) Thread(ctx context.Context, threadID int64) ([]MessageSummary, error) {
-	ids, err := e.ids(ctx, `
+	ids, err := e.ids(ctx, lines(`
 		SELECT m.id FROM message m JOIN account ac ON ac.id = m.account_id
-		WHERE m.thread_id = ? AND ac.enabled = 1
-		ORDER BY m.received_at, m.id`, threadID)
+		WHERE m.thread_id = ? AND`, visible, `
+		ORDER BY m.received_at, m.id`), threadID)
 	if err != nil {
 		return nil, err
 	}

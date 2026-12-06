@@ -31,7 +31,7 @@ const maxStatRows = 500
 // engine's clock.
 func (e *Engine) Stats(ctx context.Context, groupBy string, window Range) ([]StatRow, error) {
 	w := &where{}
-	w.add(`ac.enabled = 1`)
+	w.add(visible)
 	if !window.Since.IsZero() {
 		w.add(`m.received_at >= ?`, window.Since.Unix())
 	}

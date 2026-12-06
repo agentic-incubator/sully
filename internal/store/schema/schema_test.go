@@ -94,6 +94,31 @@ func TestHeaderBulk(t *testing.T) {
 	}
 }
 
+func TestPresentAndPutAside(t *testing.T) {
+	if strings.ContainsAny(ElsewherePath, `'"\`) {
+		t.Fatalf("ElsewherePath %q is written into SQL text as it is, so it must hold no quote", ElsewherePath)
+	}
+	for alias, column := range map[string]string{"": "folder_id", "m": "m.folder_id", "wm": "wm.folder_id"} {
+		list := ` (SELECT id FROM folder WHERE path = '(elsewhere)')`
+		if got, want := Present(alias), column+` NOT IN`+list; got != want {
+			t.Errorf("Present(%q) = %s, want %s", alias, got, want)
+		}
+		if got, want := PutAside(alias), column+` IN`+list; got != want {
+			t.Errorf("PutAside(%q) = %s, want %s", alias, got, want)
+		}
+	}
+	for _, f := range []func(string) string{Present, PutAside} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Error("an alias that is not a plain name must be refused")
+				}
+			}()
+			_ = f("m) OR 1=1 --")
+		}()
+	}
+}
+
 // The package is safe for a reader of the index to import only as long as it can reach nothing: no
 // database, no file, no network, and nothing else of sully's.
 func TestPackageReachesNothing(t *testing.T) {

@@ -185,7 +185,7 @@ func (e *Engine) Window(ctx context.Context, start, end time.Time) (WindowData, 
 		  f.role, coalesce(t.message_count, 1)`,
 		messageFrom, `
 		LEFT JOIN thread t ON t.id = m.thread_id
-		WHERE ac.enabled = 1 AND f.role NOT IN ('trash', 'junk', 'drafts') AND m.received_at >= ? AND m.received_at < ?
+		WHERE`, visible, `AND f.role NOT IN ('trash', 'junk', 'drafts') AND m.received_at >= ? AND m.received_at < ?
 		ORDER BY m.received_at DESC, m.id DESC`), []any{start.Unix(), end.Unix()},
 		func(scan func(...any) error) error {
 			var r windowRow
@@ -353,7 +353,8 @@ func markAutomated(messages []MessageSummary) {
 }
 
 // wroteBefore reports which of the given addresses sent mail before a moment, to any account that is
-// turned on, in any folder.
+// turned on, in any folder. Mail that was put aside since counts too: somebody whose earlier mail was
+// deleted is still not a new sender.
 func (e *Engine) wroteBefore(ctx context.Context, addressIDs []int64, before time.Time) (map[int64]bool, error) {
 	out := map[int64]bool{}
 	for start := 0; start < len(addressIDs); start += chunk {
@@ -381,7 +382,7 @@ func (e *Engine) attachmentsReceived(ctx context.Context, start, end time.Time) 
 		JOIN account ac ON ac.id = m.account_id
 		JOIN folder f ON f.id = m.folder_id
 		LEFT JOIN address fa ON fa.id = m.from_address_id
-		WHERE ac.enabled = 1 AND at.is_inline = 0 AND coalesce(fa.is_me, 0) = 0
+		WHERE`, visible, `AND at.is_inline = 0 AND coalesce(fa.is_me, 0) = 0
 		  AND f.role NOT IN ('trash', 'junk', 'drafts') AND m.received_at >= ? AND m.received_at < ?`),
 		[]any{start.Unix(), end.Unix()},
 		func(scan func(...any) error) error {

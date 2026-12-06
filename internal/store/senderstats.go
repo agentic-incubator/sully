@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"slices"
-	"strings"
 
 	"github.com/agentic-incubator/sully/internal/store/schema"
 )
@@ -19,23 +18,34 @@ const (
 	mineInEnabledAccount = `mine.` + inEnabledAccount
 )
 
+// counted is true for a message row (written without an alias) that sender_stats counts: its account is
+// turned on, and it was not put aside for having left its folder (schema.Present), since the lists that
+// read sender_stats show no such mail either.
+var counted = stmt(inEnabledAccount, `AND`, schema.Present(""))
+
 // countSenders fills sender_stats with one row per sender: first and last mail, how many, how many were
 // opened, and whether any of it is list or automated mail going by its headers (schema.HeaderBulk, the
 // test searches and briefs use too). The statement is put together once, from fixed text in sully's own
 // source only: nothing a person or a mail wrote is ever part of it.
-var countSenders = strings.Join([]string{
+var countSenders = stmt(
 	`INSERT INTO sender_stats (address_id, first_seen, last_seen, count, seen_count, bulk)`,
 	`SELECT from_address_id, min(received_at), max(received_at), count(*), sum(seen),`,
 	`  max(CASE WHEN`, schema.HeaderBulk(""), `THEN 1 ELSE 0 END)`,
-	`FROM message WHERE from_address_id IS NOT NULL AND`, inEnabledAccount,
-	`GROUP BY from_address_id`,
-}, "\n")
+	`FROM message WHERE from_address_id IS NOT NULL AND`, counted,
+	`GROUP BY from_address_id`)
+
+// senderMailSQL lists every counted mail of every sender in the order medianGaps reads them.
+var senderMailSQL = stmt(
+	`SELECT from_address_id, received_at FROM message`,
+	`WHERE from_address_id IS NOT NULL AND`, counted,
+	`ORDER BY from_address_id, received_at`)
 
 // RebuildSenderStats recomputes sender_stats from the mail of the accounts that are turned on: for each
 // sender, when they first and last wrote, how often, the usual gap between their mails, how many were
 // opened, whether they send list or automated mail, and whether the person ever replied to them. Mail of
-// an account that is turned off counts for nothing here. Counting is done in SQL; the median gap is
-// worked out in Go.
+// an account that is turned off counts for nothing here, and neither does mail that left its folder and
+// was put aside (ElsewherePath); a reply the person wrote still counts as a reply after it was put
+// aside. Counting is done in SQL; the median gap is worked out in Go.
 func (d *DB) RebuildSenderStats(ctx context.Context) error {
 	return d.inTx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM sender_stats`); err != nil {
@@ -91,10 +101,7 @@ func (d *DB) RebuildSenderStats(ctx context.Context) error {
 // medianGaps returns, for each sender with at least two messages, the median number of days between one
 // message and the next. A weekly newsletter comes out near 7, a monthly bill near 30.
 func medianGaps(ctx context.Context, tx *sql.Tx) (map[int64]float64, error) {
-	rows, err := tx.QueryContext(ctx, `
-		SELECT from_address_id, received_at FROM message
-		WHERE from_address_id IS NOT NULL AND `+inEnabledAccount+`
-		ORDER BY from_address_id, received_at`)
+	rows, err := tx.QueryContext(ctx, senderMailSQL)
 	if err != nil {
 		return nil, err
 	}

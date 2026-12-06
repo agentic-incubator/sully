@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 // SenderFilters narrow Senders. Zero values mean "any".
@@ -42,9 +44,10 @@ type Sender struct {
 	MedianGapDays float64   `json:"median_gap_days"` // the usual number of days between their mails
 }
 
-// hasVisibleMail is true for a sender (alias s) with at least one mail in an account that is turned on.
-const hasVisibleMail = `EXISTS (SELECT 1 FROM message vm JOIN account vac ON vac.id = vm.account_id
-  WHERE vm.from_address_id = s.address_id AND vac.enabled = 1)`
+// hasVisibleMail is true for a sender (alias s) with at least one mail that is shown: in an account that
+// is turned on, and not put aside for having left its folder.
+var hasVisibleMail = lines(`EXISTS (SELECT 1 FROM message vm JOIN account vac ON vac.id = vm.account_id`,
+	`  WHERE vm.from_address_id = s.address_id AND vac.enabled = 1 AND`, schema.Present("vm"), `)`)
 
 // Senders lists who writes to the person: who writes most, who they answer, who is new, people or
 // machines. It reads sender_stats, which the watcher rebuilds every night, so today's mail may not be
@@ -79,6 +82,7 @@ func (e *Engine) Senders(ctx context.Context, f SenderFilters) ([]Sender, error)
 	if !f.Since.IsZero() || !f.Until.IsZero() {
 		window := &where{}
 		window.add(`wa.enabled = 1`)
+		window.add(schema.Present("wm"))
 		if !f.Since.IsZero() {
 			window.add(`wm.received_at >= ?`, f.Since.Unix())
 		}
@@ -175,6 +179,19 @@ type Subscription struct {
 	LatestSubject    string `json:"latest_subject"`
 }
 
+// latestFromSQL finds a sender's latest mail that is shown, and latestWayOutSQL the latest one that
+// offered a way to unsubscribe.
+var (
+	latestFromSQL = lines(`
+		SELECT m.id, m.subject FROM message m JOIN account ac ON ac.id = m.account_id
+		WHERE m.from_address_id = ? AND`, visible, `
+		ORDER BY m.received_at DESC, m.id DESC LIMIT 1`)
+	latestWayOutSQL = lines(`
+		SELECT m.list_unsubscribe, m.list_unsubscribe_post FROM message m JOIN account ac ON ac.id = m.account_id
+		WHERE m.from_address_id = ? AND`, visible, `AND m.list_unsubscribe <> ''
+		ORDER BY m.received_at DESC, m.id DESC LIMIT 1`)
+)
+
 // Subscriptions lists recurring senders, the ones with most mail first: senders of list or automated
 // mail, and senders whose subjects look like receipts, with at least two mails. Like Senders it reads
 // sender_stats, which is rebuilt every night. Counts and dates there cover every account that is turned
@@ -186,13 +203,14 @@ func (e *Engine) Subscriptions(ctx context.Context, f SubFilters) ([]Subscriptio
 	default:
 		return nil, fmt.Errorf("cadence must be daily, weekly, monthly, yearly or irregular, not %q", f.Cadence)
 	}
-	// How many of each sender's subjects look like a receipt.
+	// How many of each sender's subjects look like a receipt, among the mail sender_stats counts.
 	receipts := map[int64]int{}
-	err := e.each(ctx, `
+	err := e.each(ctx, lines(`
 		SELECT m.from_address_id, count(*) FROM message_fts
 		JOIN message m ON m.id = message_fts.rowid
-		WHERE message_fts MATCH ? AND m.from_address_id IS NOT NULL
-		GROUP BY m.from_address_id`, []any{receiptSignal.fts()},
+		JOIN account ac ON ac.id = m.account_id
+		WHERE message_fts MATCH ? AND m.from_address_id IS NOT NULL AND`, visible, `
+		GROUP BY m.from_address_id`), []any{receiptSignal.fts()},
 		func(scan func(...any) error) error {
 			var id int64
 			var n int
@@ -260,19 +278,13 @@ func (e *Engine) Subscriptions(ctx context.Context, f SubFilters) ([]Subscriptio
 	for _, r := range rows {
 		s := r.Subscription
 		// Their latest mail, to link back to, and the latest one that offered a way out.
-		err := e.ro.QueryRowContext(ctx, `
-			SELECT m.id, m.subject FROM message m JOIN account ac ON ac.id = m.account_id
-			WHERE m.from_address_id = ? AND ac.enabled = 1
-			ORDER BY m.received_at DESC, m.id DESC LIMIT 1`, r.id).Scan(&s.LatestMessageID, &s.LatestSubject)
+		err := e.ro.QueryRowContext(ctx, latestFromSQL, r.id).Scan(&s.LatestMessageID, &s.LatestSubject)
 		if err != nil {
 			return nil, err
 		}
 		var header string
 		var post bool
-		err = e.each(ctx, `
-			SELECT m.list_unsubscribe, m.list_unsubscribe_post FROM message m JOIN account ac ON ac.id = m.account_id
-			WHERE m.from_address_id = ? AND ac.enabled = 1 AND m.list_unsubscribe <> ''
-			ORDER BY m.received_at DESC, m.id DESC LIMIT 1`, []any{r.id},
+		err = e.each(ctx, latestWayOutSQL, []any{r.id},
 			func(scan func(...any) error) error { return scan(&header, &post) })
 		if err != nil {
 			return nil, err

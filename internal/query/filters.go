@@ -37,11 +37,11 @@ func (f Filters) empty() bool {
 		(f.ListOnly == nil || !*f.ListOnly) && (f.NotList == nil || !*f.NotList)
 }
 
-// where turns the filters into conditions over messageFrom. Mail of accounts that are turned off is
-// always left out.
+// where turns the filters into conditions over messageFrom. Mail of accounts that are turned off, and
+// mail that was put aside because it left its folder, is always left out.
 func (f Filters) where() *where {
 	w := &where{}
-	w.add(`ac.enabled = 1`)
+	w.add(visible)
 	if v := strings.TrimSpace(f.Account); v != "" {
 		w.add(`(ac.email = ? OR ac.provider = ?)`, strings.ToLower(v), strings.ToLower(v))
 	}

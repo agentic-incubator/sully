@@ -190,3 +190,104 @@ func TestMarkLeftFolderDistrustsAnEmptyListing(t *testing.T) {
 		t.Errorf("emptying a folder of one: %d, %v; %d left", n, err, inInbox())
 	}
 }
+
+// Mail that left its folder is kept, but it is not queued for embedding and counts for nothing in
+// sender_stats until a sync finds it in a real folder again.
+func TestMailPutAsideIsNotEmbeddedOrCounted(t *testing.T) {
+	f := newFixture(t)
+	inbox, _ := f.FolderByPath(ctx, f.gmail.ID, "INBOX")
+	sent, _ := f.FolderByPath(ctx, f.gmail.ID, "[Gmail]/Sent Mail")
+	if err := f.MarkMe(ctx, []string{me}); err != nil {
+		t.Fatal(err)
+	}
+	stays := f.put(t, mail("stays@example.org", "a@example.org", "Still in the Inbox", 0))
+	leaves := f.put(t, mail("leaves@example.org", "a@example.org", "Will be deleted", 24*time.Hour))
+	f.put(t, mail("gone1@example.org", "gone@example.org", "All of this sender's mail leaves", 0))
+	f.put(t, mail("gone2@example.org", "gone@example.org", "This one too", time.Hour))
+	reply := mail("reply@example.com", me, "Re: Still in the Inbox", 2*time.Hour)
+	reply.FolderRef, reply.InReplyTo, reply.To = sentG, "stays@example.org", []bridge.Address{{Email: "a@example.org"}}
+	f.put(t, reply)
+
+	queued := func() []int64 {
+		t.Helper()
+		jobs, err := f.EmbedQueue(ctx, "test-embed", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := make([]int64, len(jobs))
+		for i, j := range jobs {
+			ids[i] = j.MessageID
+		}
+		slices.Sort(ids)
+		return ids
+	}
+	stats := func() map[string]string {
+		t.Helper()
+		if err := f.RebuildSenderStats(ctx); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := f.Reader().Query(`SELECT a.email, s.count, s.first_seen, s.last_seen, s.median_gap_days, s.you_replied
+			FROM sender_stats s JOIN address a ON a.id = s.address_id ORDER BY a.email`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = rows.Close() }()
+		out := map[string]string{}
+		for rows.Next() {
+			var email string
+			var count, replied int
+			var first, last int64
+			var gap float64
+			if err := rows.Scan(&email, &count, &first, &last, &gap, &replied); err != nil {
+				t.Fatal(err)
+			}
+			out[email] = fmt.Sprintf("count %d, %s to %s, every %.0f days, replied %d", count,
+				time.Unix(first, 0).UTC().Format("2 Jan 15:04"), time.Unix(last, 0).UTC().Format("2 Jan 15:04"), gap, replied)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	if got := queued(); len(got) != 5 {
+		t.Fatalf("%d messages wait for a vector, want all 5", len(got))
+	}
+	if got := stats(); got["a@example.org"] != "count 2, 5 Dec 09:00 to 6 Dec 09:00, every 1 days, replied 1" ||
+		got["gone@example.org"] != "count 2, 5 Dec 09:00 to 5 Dec 10:00, every 0 days, replied 0" || len(got) != 3 {
+		t.Fatalf("sender_stats before anything left = %v", got)
+	}
+
+	// The Inbox now lists one mail only, and the Sent folder was emptied.
+	if n, err := f.MarkLeftFolder(ctx, f.gmail.ID, inbox.ID, []string{"stays@example.org"}); err != nil || n != 3 {
+		t.Fatalf("MarkLeftFolder(Inbox) = %d, %v; want 3", n, err)
+	}
+	if n, err := f.MarkLeftFolder(ctx, f.gmail.ID, sent.ID, nil); err != nil || n != 1 {
+		t.Fatalf("MarkLeftFolder(Sent) = %d, %v; want 1", n, err)
+	}
+	if got := queued(); !slices.Equal(got, []int64{stays}) {
+		t.Errorf("waiting for a vector: %v, want only the mail that stayed (%d)", got, stays)
+	}
+	got := stats()
+	// One mail of a@ is left; gone@ has none and no row; Dana's own address has none either. The answer
+	// Dana wrote still counts as an answer after it left the Sent folder.
+	if got["a@example.org"] != "count 1, 5 Dec 09:00 to 5 Dec 09:00, every 0 days, replied 1" || len(got) != 1 {
+		t.Errorf("sender_stats after the mail left = %v", got)
+	}
+	if n := one[int](t, f.DB, `SELECT count(*) FROM message`); n != 5 {
+		t.Errorf("%d messages in the index, want all 5 kept", n)
+	}
+
+	// A sync finds the deleted mail in a real folder after all: it waits for a vector and counts again.
+	seenAgain := mail("leaves@example.org", "a@example.org", "Will be deleted", 24*time.Hour)
+	seenAgain.FolderRef = "g:Receipts"
+	if _, _, err := f.UpsertMessage(ctx, f.gmail.ID, seenAgain, "", t0); err != nil {
+		t.Fatal(err)
+	}
+	if got := queued(); !slices.Equal(got, []int64{stays, leaves}) {
+		t.Errorf("waiting for a vector after it was found again: %v, want %v", got, []int64{stays, leaves})
+	}
+	if got := stats(); got["a@example.org"] != "count 2, 5 Dec 09:00 to 6 Dec 09:00, every 1 days, replied 1" {
+		t.Errorf("sender_stats after it was found again = %v", got)
+	}
+}

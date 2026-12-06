@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/agentic-incubator/sully/internal/store"
 )
 
 func TestLooksLikeReceipt(t *testing.T) {
@@ -83,5 +85,53 @@ func TestCandidates(t *testing.T) {
 	}
 	if _, err := Candidates(ctx, nil, 2025, nil); err == nil {
 		t.Error("Candidates without an index must fail")
+	}
+}
+
+// Mail that left its folder and was put aside in the index is not shown to the model and not counted as
+// received, as a brief does not count it either. A purchase already read from it still counts.
+func TestMailThatLeftItsFolderIsNoCandidate(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	shop := addr("Northwind Market", "orders@northwind.example")
+	kept := w.deliver(letter{ID: "kept@northwind.example", From: shop, Subject: "Your receipt NW-1", At: on(2025, time.March, 3)})
+	w.deliver(letter{ID: "left@northwind.example", From: shop, Subject: "Your receipt NW-2", At: on(2025, time.March, 4)})
+	read := w.deliver(letter{ID: "read@northwind.example", From: shop, Subject: "Your receipt NW-3", At: on(2025, time.March, 5)})
+	bought := []store.Purchase{{Kind: "purchase", OccurredAt: on(2025, time.March, 5), Merchant: "Northwind Market", AmountMinor: 1250, Currency: "USD", Category: "Groceries"}}
+	if err := w.db.PutPurchases(ctx, read, bought, testNow); err != nil {
+		t.Fatal(err)
+	}
+	start, end := yearSpan(2025, time.UTC)
+	received := func() int {
+		t.Helper()
+		var n int
+		if err := w.db.Reader().QueryRow(`SELECT count(*)`+receivedSQL, start.Unix(), end.Unix()).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if got, err := Candidates(ctx, w.db.Reader(), 2025, time.UTC); err != nil || len(got) != 2 || received() != 3 {
+		t.Fatalf("before anything left: %d candidates, %v, %d received; want 2 and 3", len(got), err, received())
+	}
+
+	// The Inbox now lists the first mail only.
+	acct := w.accounts["g"]
+	inbox, err := w.db.FolderByPath(ctx, acct.ID, "INBOX")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := w.db.MarkLeftFolder(ctx, acct.ID, inbox.ID, []string{"kept@northwind.example"}); err != nil || n != 2 {
+		t.Fatalf("MarkLeftFolder = %d, %v; want 2", n, err)
+	}
+	got, err := Candidates(ctx, w.db.Reader(), 2025, time.UTC)
+	if err != nil || len(got) != 1 || got[0].MessageID != kept {
+		t.Errorf("Candidates = %+v, %v; want only the mail that stayed", got, err)
+	}
+	if n := received(); n != 1 {
+		t.Errorf("%d mails counted as received, want 1", n)
+	}
+	rows, err := Rows(ctx, w.db.Reader(), 2025, time.UTC)
+	if err != nil || len(rows) != 1 || rows[0].MessageID != read || rows[0].AmountMinor != 1250 {
+		t.Errorf("Rows = %+v, %v; want the purchase read before its mail left", rows, err)
 	}
 }

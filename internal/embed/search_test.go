@@ -277,3 +277,60 @@ func BenchmarkSearch100k(b *testing.B) {
 	}
 	b.ReportMetric(float64(b.Elapsed().Milliseconds())/float64(b.N), "ms/search")
 }
+
+// Mail that left its folder and was put aside is never a hit, with or without a filter of the caller's.
+func TestSearchSkipsMailThatWasPutAside(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	const dims = 32
+	vectors := seedVectors(t, w, 40, dims, testModel)
+	rng := rand.New(rand.NewPCG(11, 11)) //nolint:gosec // seeded on purpose: the test must repeat exactly
+	q, qnorm := Quantize(randomVector(rng, dims))
+	best := bruteForce(vectors, q, qnorm, nil)
+
+	// The three best hits leave their folder: the folder's listing no longer holds them.
+	gone := map[int64]bool{best[0].MessageID: true, best[1].MessageID: true, best[2].MessageID: true}
+	var folderID, accountID int64
+	if err := w.db.Reader().QueryRow(`SELECT folder_id, account_id FROM message WHERE id = ?`, best[0].MessageID).Scan(&folderID, &accountID); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := w.db.Reader().Query(`SELECT id, message_id_hdr FROM message WHERE folder_id = ?`, folderID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var still []string
+	for rows.Next() {
+		var id int64
+		var key string
+		if err := rows.Scan(&id, &key); err != nil {
+			t.Fatal(err)
+		}
+		if !gone[id] {
+			still = append(still, key)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	_ = rows.Close()
+	if n, err := w.db.MarkLeftFolder(ctx, accountID, folderID, still); err != nil || n != 3 {
+		t.Fatalf("MarkLeftFolder = %d, %v; want 3", n, err)
+	}
+
+	present := func(id int64) bool { return !gone[id] }
+	want := bruteForce(vectors, q, qnorm, present)
+	for name, allow := range map[string]func(int64) bool{"no filter": nil, "a filter that allows everything": func(int64) bool { return true }} {
+		got, err := Search(ctx, w.db.Reader(), testModel, q, qnorm, 1000, allow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 37 {
+			t.Fatalf("%s: %d hits, want the 37 that stayed", name, len(got))
+		}
+		for i := range got {
+			if gone[got[i].MessageID] || got[i].MessageID != want[i].MessageID {
+				t.Fatalf("%s: hit %d = %+v, want %+v", name, i, got[i], want[i])
+			}
+		}
+	}
+}

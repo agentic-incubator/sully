@@ -8,12 +8,15 @@ import (
 	"strings"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 // ElsewherePath is the path of the placeholder folder, one per account, for mail that left the folder
 // the index had it in and has not been seen anywhere else yet. It is not a folder of the mail client:
-// it has no client ref and the role "other", so nothing in it is ever a filing candidate.
-const ElsewherePath = "(elsewhere)"
+// it has no client ref and the role "other", so nothing in it is ever a filing candidate. Mail in it is
+// kept but not shown: the embedding queue, sender_stats and every search and list of the query package
+// leave it out (schema.Present) until a sync finds it in a real folder again.
+const ElsewherePath = schema.ElsewherePath
 
 // EmptyListingGuard protects against a mail client that is still loading: when a folder's listing comes
 // back empty while the index holds more than this many messages there, MarkLeftFolder changes nothing.

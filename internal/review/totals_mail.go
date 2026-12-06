@@ -154,13 +154,15 @@ func fromPerson(email string) bool {
 }
 
 // receivedSQL is the FROM and WHERE every count of received mail here shares: mail from other people,
-// in accounts that are turned on, outside the trash, junk and drafts, in a span of time.
-const receivedSQL = `
+// in accounts that are turned on, outside the trash, junk and drafts, in a span of time. Mail that left
+// its folder and was put aside is not counted, as the year's window (query.Window) does not count it
+// either, so the shares worked out from the two fit together.
+var receivedSQL = `
 FROM message m
 JOIN account ac ON ac.id = m.account_id
 JOIN folder f ON f.id = m.folder_id
 JOIN address fa ON fa.id = m.from_address_id
-WHERE ac.enabled = 1 AND fa.is_me = 0 AND f.role NOT IN ('trash', 'junk', 'drafts')
+WHERE ac.enabled = 1 AND fa.is_me = 0 AND f.role NOT IN ('trash', 'junk', 'drafts') AND ` + presentSQL + `
   AND m.received_at >= ? AND m.received_at < ?`
 
 // mail fills in the sections that count mail. rows are the year's purchase rows that count. It also

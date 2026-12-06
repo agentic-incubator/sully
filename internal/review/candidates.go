@@ -190,8 +190,13 @@ func LooksLikeReceipt(m Mail) (why string, ok bool) {
 // the query package and this one share.
 var bulkSQL = schema.HeaderBulk("m")
 
+// presentSQL is true for mail that sits in a folder of the mail client. Mail that left its folder and
+// was put aside is not shown or counted here, as nowhere else (schema.Present).
+var presentSQL = schema.Present("m")
+
 // candidateSQL lists received mail that has not been read for purchases yet. Mail the person wrote,
-// and mail in the trash, in junk and in drafts, is left out.
+// mail in the trash, in junk and in drafts, and mail that was put aside because it left its folder (the
+// mail client could not hand over its text) is left out.
 var candidateSQL = `
 SELECT m.id, m.received_at, m.subject, coalesce(fa.display_name, ''), coalesce(fa.email, ''), ` + bulkSQL + `,
   coalesce((SELECT group_concat(CASE WHEN at.filename = '' THEN 'attachment.pdf' ELSE at.filename END, char(10))
@@ -202,7 +207,7 @@ JOIN account ac ON ac.id = m.account_id
 JOIN folder f ON f.id = m.folder_id
 LEFT JOIN address fa ON fa.id = m.from_address_id
 WHERE ac.enabled = 1 AND m.extracted_at = 0 AND coalesce(fa.is_me, 0) = 0
-  AND f.role NOT IN ('trash', 'junk', 'drafts', 'sent')`
+  AND f.role NOT IN ('trash', 'junk', 'drafts', 'sent') AND ` + presentSQL
 
 var errNoIndex = errors.New("no index was given")
 

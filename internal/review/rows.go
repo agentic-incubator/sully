@@ -49,6 +49,9 @@ const dupMargin = 10 * 24 * time.Hour
 // are loaded too, whenever they are dated, so that a booking and its reminder months later are seen
 // together, and a mail's rows always come all together. Callers that want one span only filter by
 // Date afterwards.
+//
+// A purchase counts whatever became of its mail: a receipt that was deleted since (and put aside in the
+// index) is still money spent.
 func loadRows(ctx context.Context, ro *sql.DB, start, end time.Time) ([]Row, error) {
 	if ro == nil {
 		return nil, errNoIndex

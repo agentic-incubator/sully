@@ -16,22 +16,26 @@ func VectorBlob(v []int8) []byte { return schema.VectorBlob(v) }
 // BlobVector is the reverse of VectorBlob.
 func BlobVector(b []byte) []int8 { return schema.BlobVector(b) }
 
+// embedQueueSQL lists what is waiting for a vector. Mail put aside under ElsewherePath is not: the mail
+// client no longer has it where the index thinks, so its body could not be read anyway.
+var embedQueueSQL = stmt(`
+	SELECT m.id, a.client_account_ref, f.client_ref, m.client_ref, m.message_id_hdr, m.subject
+	FROM message m
+	JOIN account a ON a.id = m.account_id
+	JOIN folder f ON f.id = m.folder_id
+	LEFT JOIN embedding e ON e.message_id = m.id
+	WHERE a.enabled = 1 AND`, schema.Present("m"), `AND (e.message_id IS NULL OR e.model <> ?)
+	ORDER BY m.received_at DESC, m.id DESC
+	LIMIT ?`)
+
 // EmbedQueue lists messages of accounts that are turned on which have no embedding made by model (none
 // at all, or one from another model). Newest first, so fresh mail becomes searchable first. limit 0
-// means no limit.
+// means no limit. Mail that left its folder and was put aside (ElsewherePath) is not listed.
 func (d *DB) EmbedQueue(ctx context.Context, model string, limit int) ([]EmbedJob, error) {
 	if limit <= 0 {
 		limit = -1
 	}
-	rows, err := d.ro.QueryContext(ctx, `
-		SELECT m.id, a.client_account_ref, f.client_ref, m.client_ref, m.message_id_hdr, m.subject
-		FROM message m
-		JOIN account a ON a.id = m.account_id
-		JOIN folder f ON f.id = m.folder_id
-		LEFT JOIN embedding e ON e.message_id = m.id
-		WHERE a.enabled = 1 AND (e.message_id IS NULL OR e.model <> ?)
-		ORDER BY m.received_at DESC, m.id DESC
-		LIMIT ?`, model, limit)
+	rows, err := d.ro.QueryContext(ctx, embedQueueSQL, model, limit)
 	if err != nil {
 		return nil, err
 	}

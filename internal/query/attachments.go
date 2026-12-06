@@ -45,7 +45,7 @@ type AttachmentHit struct {
 // images (logos in signatures) are left out.
 func (e *Engine) Attachments(ctx context.Context, f AttachmentFilters) ([]AttachmentHit, error) {
 	w := &where{}
-	w.add(`ac.enabled = 1`)
+	w.add(visible)
 	w.add(`at.is_inline = 0`)
 	if name := strings.TrimSpace(f.Name); name != "" {
 		if strings.Contains(name, "*") {

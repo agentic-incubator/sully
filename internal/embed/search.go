@@ -5,6 +5,9 @@ import (
 	"context"
 	"database/sql"
 	"sort"
+	"strings"
+
+	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
 // Hit is one message found by vector search. Score is the cosine similarity with the query: 1 means the
@@ -20,10 +23,15 @@ type Hit struct {
 //
 // q and qnorm come from Quantize (or Client.EmbedQuery). Only vectors made by model with the same
 // number of dimensions as q are compared. allow, when not nil, is asked for each message id and can
-// leave a message out (for a sender, folder or date filter).
+// leave a message out (for a sender, folder or date filter). Mail that left its folder and was put aside
+// (store.ElsewherePath) is never returned, whatever allow says.
 func Search(ctx context.Context, ro *sql.DB, model string, q []int8, qnorm float64, limit int, allow func(id int64) bool) ([]Hit, error) {
 	if limit <= 0 || len(q) == 0 || qnorm == 0 {
 		return nil, nil
+	}
+	aside, err := putAside(ctx, ro)
+	if err != nil {
+		return nil, err
 	}
 	rows, err := ro.QueryContext(ctx, `SELECT message_id, vector, norm FROM embedding WHERE model = ? AND dims = ?`, model, len(q))
 	if err != nil {
@@ -40,7 +48,7 @@ func Search(ctx context.Context, ro *sql.DB, model string, q []int8, qnorm float
 		if err := rows.Scan(&id, &blob, &norm); err != nil {
 			return nil, err
 		}
-		if len(blob) != len(q) || norm == 0 {
+		if len(blob) != len(q) || norm == 0 || aside[id] {
 			continue
 		}
 		if allow != nil && !allow(id) {
@@ -60,6 +68,31 @@ func Search(ctx context.Context, ro *sql.DB, model string, q []int8, qnorm float
 	out := []Hit(top)
 	sort.Slice(out, func(i, j int) bool { return better(out[i], out[j]) })
 	return out, nil
+}
+
+// putAsideSQL lists the messages under store.ElsewherePath. They are few (mail that left its folder and
+// was not seen again), and the list is read through the index on message.folder_id.
+var putAsideSQL = strings.Join([]string{`SELECT id FROM message WHERE`, schema.PutAside("")}, " ")
+
+// putAside returns the ids of the messages that were put aside; nil when there are none.
+func putAside(ctx context.Context, ro *sql.DB) (map[int64]bool, error) {
+	rows, err := ro.QueryContext(ctx, putAsideSQL)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out map[int64]bool
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		if out == nil {
+			out = map[int64]bool{}
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
 }
 
 // dot is the dot product of an int8 vector and a stored one (one signed byte per dimension). Each

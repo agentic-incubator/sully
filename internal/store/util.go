@@ -122,3 +122,8 @@ func (d *DB) changed(ctx context.Context, query string, args ...any) error {
 	}
 	return nil
 }
+
+// stmt joins the pieces of a statement, each on a line of its own. Every piece is fixed text from
+// sully's own source (a constant, or a condition from package schema); what a person or a mail supplied
+// is bound to a "?" and never part of the text.
+func stmt(parts ...string) string { return strings.Join(parts, "\n") }

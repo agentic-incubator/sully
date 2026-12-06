@@ -29,7 +29,8 @@ const (
 // Options.SQLTimeout, and binary values are returned as "(N bytes)".
 //
 // Unlike every other method, a free-form query sees all of the index's tables as they are: it is not
-// limited to accounts that are turned on. The index never holds body text, so neither can a result.
+// limited to accounts that are turned on, and it also sees mail that left its folder and was put aside
+// under "(elsewhere)". The index never holds body text, so neither can a result.
 func (e *Engine) SQL(ctx context.Context, selectStmt string, maxRows int) (cols []string, rows [][]any, err error) {
 	if !e.opts.AllowSQL {
 		return nil, nil, ErrSQLOff

@@ -1,6 +1,7 @@
 // Package schema holds what the writer and every reader of sully's index must agree on about how mail
 // is kept there: the key a message without a Message-ID is stored under, how a vector is laid out in its
-// column, and which words at the start of a subject mean "reply".
+// column, which words at the start of a subject mean "reply", which mail is list mail, and which mail
+// was put aside because it left its folder.
 //
 // It exists so that these rules have one home. Package store writes the index and package query reads
 // it, and query must not be able to reach the writer (it does not import store, and a test holds it to
@@ -83,6 +84,31 @@ func HeaderBulk(alias string) string {
 	m := columnPrefix(alias)
 	return `(` + m + `list_id <> '' OR ` + m + `list_unsubscribe <> '' OR lower(` + m + `precedence) IN ('bulk', 'list', 'junk')
   OR (` + m + `auto_submitted <> '' AND lower(` + m + `auto_submitted) <> 'no'))`
+}
+
+// ElsewherePath is the path of the placeholder folder, one per account, for mail that left the folder
+// the index had it in and has not been seen anywhere else yet: deleted for good, most often, or moved by
+// hand to a folder the next sync has not read yet. It is not a folder of the mail client: it has no
+// client ref and the role "other".
+const ElsewherePath = "(elsewhere)"
+
+// elsewhereFolders lists the placeholder folders, one per account at most.
+const elsewhereFolders = `(SELECT id FROM folder WHERE path = '` + ElsewherePath + `')`
+
+// Present returns the SQL condition that is true for a message that sits in a folder of the mail
+// client, and false for one that was put aside under ElsewherePath. alias is the name the query gives
+// the message table ("m"), or "" where the columns are written bare.
+//
+// It is the one definition of "mail sully still shows". Mail that was put aside is kept (a later sync
+// that finds it in a real folder puts it right) but nothing lists, counts, searches or embeds it
+// meanwhile: the index no longer knows where it is, and most of it was deleted.
+func Present(alias string) string {
+	return columnPrefix(alias) + `folder_id NOT IN ` + elsewhereFolders
+}
+
+// PutAside is the reverse of Present: true for a message under ElsewherePath.
+func PutAside(alias string) string {
+	return columnPrefix(alias) + `folder_id IN ` + elsewhereFolders
 }
 
 // columnPrefix returns "alias." for a table alias, or "" for none. An alias is a name written in sully's

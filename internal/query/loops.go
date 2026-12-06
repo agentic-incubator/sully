@@ -57,7 +57,8 @@ type lastMessage struct {
 
 // lastMessages returns the latest mail of every conversation that had mail at or after since, newest
 // first. Mail in the trash, in junk and in drafts is not part of any conversation here: a thrown-away
-// mail needs no answer and a draft was never sent.
+// mail needs no answer and a draft was never sent. Nor is mail that left its folder and was put aside.
+// (A reply of the person's own still counts as a reply after it was put aside: it was written.)
 func (e *Engine) lastMessages(ctx context.Context, since time.Time) ([]lastMessage, error) {
 	seen := map[int64]bool{}
 	var out []lastMessage
@@ -73,7 +74,7 @@ func (e *Engine) lastMessages(ctx context.Context, since time.Time) ([]lastMessa
 		  coalesce(t.message_count, 1)`,
 		messageFrom, `
 		LEFT JOIN thread t ON t.id = m.thread_id
-		WHERE ac.enabled = 1 AND f.role NOT IN ('trash', 'junk', 'drafts') AND m.received_at >= ?
+		WHERE`, visible, `AND f.role NOT IN ('trash', 'junk', 'drafts') AND m.received_at >= ?
 		ORDER BY m.received_at DESC, m.id DESC`), []any{since.Unix()},
 		func(scan func(...any) error) error {
 			var l lastMessage

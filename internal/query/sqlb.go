@@ -23,6 +23,13 @@ LEFT JOIN address fa ON fa.id = m.from_address_id`
 // mail from an address nobody writes from by hand (see IsBulk), which no header reveals.
 var bulkExpr = schema.HeaderBulk("m")
 
+// visible is where every search, list and count of mail starts (aliases m and ac of messageFrom): the
+// account is turned on, and the mail sits in a folder of the mail client. Mail that left its folder and
+// was put aside under "(elsewhere)" is not shown (schema.Present, the rule the embedding queue and
+// sender_stats follow too) until a sync finds it in a real folder again. Message and Ref, which answer
+// for one id the caller already holds, are the only readers that do not use it.
+var visible = lines(`ac.enabled = 1`, `AND`, schema.Present("m"))
+
 // realAttachment is true for a message with at least one attachment that is not an inline image.
 const realAttachment = `EXISTS (SELECT 1 FROM attachment at WHERE at.message_id = m.id AND at.is_inline = 0)`
 
