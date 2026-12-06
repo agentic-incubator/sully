@@ -1,0 +1,134 @@
+# 2025 in mail
+281 messages received, 22 sent, across 2 accounts. 145 receipts from 18 merchants.
+265 messages filed into 12 month folders.
+
+Only purchases that sent an email are counted here. Card payments in a shop, cash and bank transfers leave no receipt in the mail, so the real totals are higher. Amounts stay in the currency they were paid in; nothing is converted. 2 mails were left out because an earlier mail had already reported the same purchase.
+
+## Money
+You spent **$13,004.51** that came with an email receipt, and got **$220.39** back in 3 refunds: **$12,784.12** net, about $1,065 a month. March and November were the big months; July was the quietest. March carried the home insurance, a desk chair and the Denver bookings, and November the new laptop.
+
+In EUR you spent **€1,654.65**, and got **€140.00** back in 1 refund: **€1,514.65** net.
+
+### By month
+| Month |     Spent |                      | What drove it                           |
+|-------|----------:|----------------------|-----------------------------------------|
+| Jan   |   $765.31 | ██████               | Winter coats and a rain jacket          |
+| Feb   |   $471.74 | ████                 | Dentist, groceries and subscriptions    |
+| Mar   | $2,566.17 | ████████████████████ | Home insurance, Denver trip, desk chair |
+| Apr   | $1,976.10 | ███████████████      | Flight to Lisbon booked                 |
+| May   |   $441.52 | ███                  | Garden supplies                         |
+| Jun   |   $518.45 | ████                 | Dentist, summer shirts                  |
+| Jul   |   $329.88 | ███                  | Groceries and subscriptions only        |
+| Aug   |   $544.31 | ████                 | Back-to-school clothes                  |
+| Sep   | $1,902.74 | ███████████████      | Phone upgrade, Chicago trip booked      |
+| Oct   |   $413.17 | ███                  | Dentist and the usual bills             |
+| Nov   | $2,333.59 | ██████████████████   | Fabrikam laptop                         |
+| Dec   |   $741.53 | ██████               | Bookshelf, gift scarves, a donation     |
+
+### By month (EUR)
+| Month |     Spent |                      | What drove it                             |
+|-------|----------:|----------------------|-------------------------------------------|
+| Jul   | €1,654.65 | ████████████████████ | Hotel in Lisbon, 7 nights, Tour in Lisbon |
+
+### By category
+| Category                   |     Spent | Share |                      | Change from 2024 |
+|----------------------------|----------:|------:|----------------------|-----------------:|
+| Travel                     | $2,925.00 |   23% | ████████████████████ |        up $2,285 |
+| Electronics                | $2,698.99 |   21% | ██████████████████   |              new |
+| Groceries                  | $2,601.16 |   20% | ██████████████████   |        up $2,045 |
+| Home                       | $1,793.50 |   14% | ████████████         |        up $1,004 |
+| Shopping                   |   $788.00 |    6% | █████                |          up $478 |
+| Utilities and phone        |   $768.00 |    6% | █████                |              new |
+| Subscriptions and software |   $399.68 |    3% | ███                  |          up $335 |
+| Dining and takeout         |   $390.18 |    3% | ███                  |              new |
+| Gifts and donations        |   $350.00 |    3% | ██                   |              new |
+| Health                     |   $290.00 |    2% | ██                   |              new |
+
+### By category (EUR)
+| Category           |     Spent | Share |                      |
+|--------------------|----------:|------:|----------------------|
+| Travel             | €1,400.00 |   85% | ████████████████████ |
+| Dining and takeout |   €254.65 |   15% | ████                 |
+
+### Where it went
+- **Fabrikam Electronics** $2,698.99 (2 orders)
+- **Northwind Market** $2,365.16 (48 orders)
+- **Contoso Air** $2,150.00 (3 orders)
+- **Litware Home** $951.50 (5 orders)
+- **Fabrikam Insurance** $842.00 (1 order)
+
+### Where it went (EUR)
+- **Tailspin Hotels** €1,260.00 (1 order)
+- **Tasca Alfama** €254.65 (5 orders)
+- **Lisboa Tours** €140.00 (1 order)
+
+### Biggest single purchases
+1. **Fabrikam Electronics**: Fabrikam laptop, $1,899.99, 28 Nov [receipt](message://%3Cm0123@mail.example%3E)
+2. **Contoso Air**: Flight to Lisbon, $1,420.00, 3 Apr [receipt](message://%3Cm0134@mail.example%3E)
+3. **Fabrikam Insurance**: Home insurance, $842.00, 14 Mar [receipt](message://%3Cm0110@mail.example%3E)
+
+### Biggest single purchases (EUR)
+1. **Tailspin Hotels**: Hotel in Lisbon, 7 nights, €1,260.00, 9 Jul [receipt](message://%3Cm0135@mail.example%3E)
+2. **Lisboa Tours**: Tour in Lisbon, €140.00, 9 Jul [receipt](message://%3Cm0136@mail.example%3E)
+3. **Tasca Alfama**: Dinner in Alfama, €88.40, 12 Jul [receipt](message://%3Cm0142@mail.example%3E)
+
+### Refunds and returns
+3 refunds, **$220.39** back.
+- **Woodgrove Outfitters**: Returned rain jacket, $189.00, 12 Feb [receipt](message://%3Cm0144@mail.example%3E)
+- **Tailspin Pizza**: Late delivery, $18.99, 18 Dec [receipt](message://%3Cm0147@mail.example%3E)
+- **Northwind Market**: Missing item, $12.40, 4 Aug [receipt](message://%3Cm0146@mail.example%3E)
+
+1 refund, **€140.00** back.
+- **Lisboa Tours**: Cancelled tour, €140.00, 11 Jul [receipt](message://%3Cm0145@mail.example%3E)
+
+1 return was started and no refund has arrived since:
+- **Litware Home**, 12 Sep [open](message://%3Cm0326@mail.example%3E)
+
+## Subscriptions
+5 active at year end, costing **$1,303.64** a year at today's prices.
+- Active: Fabrikam Insurance $842.00 a year, StreamCo $15.99 a month, CloudBox $11.99 a month, Lingo $8.99 a month, Litware Domains $18.00 a year
+- Started: 1 (Lingo)
+- Cancelled: 1 (Contoso Kitchen)
+- Price rises: Litware Domains $17.00 to $18.00 (Feb), Fabrikam Insurance $790.00 to $842.00 (Mar), StreamCo $13.99 to $15.99 (Jun), and 1 more
+
+## Travel
+3 trips, 3 flights, 12 hotel nights.
+- **Denver**, 18 to 21 Apr: 2 bookings, $960.00
+- **Lisbon**, 8 to 15 Jul: 3 bookings, $1,420.00 and €1,400.00
+- **Chicago**, 2 to 4 Oct: 2 bookings, $545.00
+
+## Deliveries
+- 6 shipping and delivery notices
+- 2 returns started; 1 still without a refund
+
+## People
+- Wrote to you most: Sam Okafor (25), Riley Chen (12), Priya Nair (10)
+- You replied fastest to: Priya Nair (usually within 30 minutes)
+- New in 2025: 1 person you wrote back to, who became a regular
+- Still waiting on your reply at year end: 5 conversations, the oldest from 24 Nov
+
+## Work
+- 53 messages from acme.example and 2 other domains you write back to; busiest month December
+- 23 attachments received: 11 images, 6 PDFs, 6 spreadsheets
+- Signed: 2 documents (signature notices); 1 waiting for a signature since 2 Dec
+
+## Your inbox
+- Busiest month: March, 29 messages. Quietest: January, 22.
+- 26% was bulk: newsletters, offers and notifications from 2 senders
+- 1 newsletter was never opened all year: The Daily Fable. Unsubscribing would cut about 48 emails.
+- Filing kept the Inbox under 20 messages on 334 of 365 days
+
+## For your accountant
+Not tax advice: a list of receipts that may matter.
+- Donations: 3 receipts, $350.00
+- Health: 3 receipts, $290.00
+- Possible business costs: 37 receipts, $1,904.68 (software and subscriptions, and receipts that arrived in a work account)
+- Export: `sully review --year 2025 --csv` gives every purchase row with links
+
+## Looking ahead to 2026
+- 2 renewals expected between January and March, $860.00 in total last time
+- **Litware Domains** around 2 Feb (last time $18.00)
+- **Fabrikam Insurance** around 14 Mar (last time $842.00)
+- 3 subscriptions charge more often than once a year and carry on, about $36.97 a month
+
+*Every number here was added up by sully from the receipts it found. A model wrote only the short remarks about the months.*
