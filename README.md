@@ -10,13 +10,11 @@ by default. sully needs no mail password, and it never sends a message.
 The picture version, with Jot, Moxie and their friend Sully at the post office, is the
 [explainer](docs/index.html). It will be on GitHub Pages later.
 
-> **Status: private preview, not yet tried for real.** Everything in the design's first three phases
-> is built and tested: filing through Apple Mail (0.1); search, questions, the brief, the receipts and
-> the yearly review (0.2); Thunderbird and Linux (0.3). **Nothing has been tried yet against a real
-> Apple Mail, a real Thunderbird, a live model, a live MCP client or Notion**: every test uses made-up
-> mail and stand-ins. The repository is private, so for now you install sully by
-> [building it from source](#while-sully-is-in-private-preview). Try it on mail you can afford to have
-> moved, and keep `sully unfile` in mind.
+> **Status: preview, not yet tried for real.** Everything in the design's first three phases is built
+> and tested: filing through Apple Mail (0.1); search, questions, the brief, the receipts and the
+> yearly review (0.2); Thunderbird and Linux (0.3). **Nothing has been tried yet against a real Apple
+> Mail, a real Thunderbird, a live model, a live MCP client or Notion**: every test uses made-up mail
+> and stand-ins. Try it on mail you can afford to have moved, and keep `sully unfile` in mind.
 
 ## The rules
 
@@ -96,25 +94,10 @@ You need:
 
 The agent does the work. You answer its questions. It asks before it installs anything.
 
-### While sully is in private preview
+### Install
 
-Nothing is published to Homebrew yet, so sully has to be built from its source. You need access to
-this repository and [Go](https://go.dev/dl/) 1.26 or newer.
-
-```sh
-git clone https://github.com/agentic-incubator/sully.git
-cd sully
-go build ./cmd/sully                              # makes a program named "sully" in this folder
-mkdir -p ~/.local/bin && mv sully ~/.local/bin/   # or any folder on your PATH
-sully skills install --agent all                  # gives your agents the sully skills
-```
-
-Then tell your agent: **"set up sully"**.
-
-### Once sully is public
-
-Each release already builds a Homebrew cask, but the cask is published to the tap only when the
-repository is public. From then on, pick the line for your agent.
+Each release comes ready to run on a Mac (Apple chip or Intel) and on Linux (x64 or arm64), so there
+is nothing to build. Pick the line for your agent.
 
 - **Claude Code**: in Claude Code, type
 
@@ -139,6 +122,37 @@ Setup checks what is on your computer, installs only what is missing, finds your
 your mail program (two permissions in System Settings for Apple Mail, a small add-on for Thunderbird),
 shows you what filing would do before anything moves, lets you shape the brief, tests the model, and
 writes a sample brief from a made-up mailbox before a real one.
+
+Later, `brew upgrade sully` brings the newest release. Your settings and index stay.
+
+### Without Homebrew
+
+Each [release](https://github.com/agentic-incubator/sully/releases/latest) has one file for each kind
+of computer: `darwin_arm64` for a Mac with an Apple chip, `darwin_amd64` for an Intel Mac,
+`linux_amd64` and `linux_arm64` for Linux. In a terminal, set `f` to yours, then run the rest:
+
+<!-- x-release-please-start-version -->
+```sh
+v=0.1.0
+f=sully_${v}_darwin_arm64.tar.gz
+cd "$(mktemp -d)"
+curl -fsSLO "https://github.com/agentic-incubator/sully/releases/download/v$v/$f"
+curl -fsSLO "https://github.com/agentic-incubator/sully/releases/download/v$v/checksums.txt"
+grep " $f\$" checksums.txt | shasum -a 256 -c     # prints "OK"; on Linux use sha256sum -c
+mkdir -p ~/.local/bin && tar xzf "$f" -C ~/.local/bin sully
+sully version
+```
+<!-- x-release-please-end -->
+
+`~/.local/bin` has to be on your PATH; any folder that is works too. sully is not signed by Apple yet.
+A file fetched with `curl` runs as it is, but one downloaded with a browser carries a mark that makes
+macOS refuse to start it. Clear that mark with `xattr -d com.apple.quarantine ~/.local/bin/sully`.
+Homebrew does this for you.
+
+### Building it yourself
+
+Only needed to work on sully: [Go](https://go.dev/dl/) 1.26 or newer, a copy of this repository, then
+`go build ./cmd/sully` in it.
 
 ### Where the skills go
 

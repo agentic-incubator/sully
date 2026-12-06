@@ -6,7 +6,7 @@
   "include-component-in-tag": false,
   "include-v-in-tag": true,
   "pull-request-title-pattern": "chore: release ${version}",
-  "pull-request-header": ":rocket: Merging this PR releases sully. It builds macOS and Linux binaries, publishes the GitHub release and, once the repository is public and the tap token is set, updates the Homebrew cask.",
+  "pull-request-header": ":rocket: Merging this PR releases sully. It builds macOS and Linux binaries, publishes the GitHub release and, when the HOMEBREW_TAP_TOKEN secret is set, updates the Homebrew cask.",
   "changelog-sections": [
     { "type": "feat", "section": "✨ Features" },
     { "type": "fix", "section": "🐛 Bug fixes" },
@@ -28,7 +28,8 @@
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
         { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },
-        { "type": "json", "path": "bridges/thunderbird/manifest.json", "jsonpath": "$.version" }
+        { "type": "json", "path": "bridges/thunderbird/manifest.json", "jsonpath": "$.version" },
+        { "type": "generic", "path": "README.md" }
       ]
     }
   }

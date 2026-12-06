@@ -13,7 +13,7 @@ The short version:
   cannot send, reply, forward, delete, flag or mark anything.
 - `sully forget` removes what sully wrote down.
 
-> **Where sully stands today (5 December 2026).** sully is in private preview. Every part this page
+> **Where sully stands today (5 December 2026).** sully is a public preview. Every part this page
 > describes is built and has a command: the index, filing, search, questions, subscriptions, the
 > brief, the receipts and the yearly review, the connection for other agents, and both mail programs
 > (Apple Mail on a Mac, Thunderbird on a Mac or on Linux). Everything was tested against made-up mail

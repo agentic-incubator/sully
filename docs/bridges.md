@@ -444,7 +444,8 @@ accepts them.
   been run on a Linux computer. The same goes for reading the battery state on a Linux laptop, and
   for opening a `mid:` link with `xdg-open`.
 - Publishing to Homebrew has only been rehearsed with a practice build. A real publish has never
-  run, and it stays switched off while the repository is private.
+  run; the first release is the first try, and its install check then installs sully on macOS and
+  Linux the way a person would.
 
 ## For developers: testing without Mail
 

@@ -1219,7 +1219,7 @@
     <header class="sec-head">
       <p class="eyebrow">Getting started</p>
       <h2 id="start-h">Bring Sully to your post office</h2>
-      <p class="lede">sully is in private preview, so for now it is built from its source. After that, your AI agent does the setting up and you answer its questions.</p>
+      <p class="lede">Each release comes ready to run on a Mac or on Linux, so there is nothing to build. Install it with one line. Then your AI agent does the setting up and you answer its questions.</p>
     </header>
 
     <div class="need">
@@ -1227,28 +1227,22 @@
       <ul>
         <li><strong>Apple Mail</strong> on a Mac with macOS 15, 26 or 27, <strong>or Thunderbird</strong> 153 or newer on a Mac or on Linux. Either one signed in to your Gmail or Outlook account.</li>
         <li>An AI agent that can run commands on your computer: Claude Code, Codex or the ChatGPT desktop app, OpenCode, Grok Build, Antigravity or Hermes Agent.</li>
-        <li>For now: access to the sully repository, and <a href="https://go.dev/dl/">Go</a> 1.26 or newer to build it.</li>
+        <li><a href="https://brew.sh">Homebrew</a>, to install sully with one line. No Homebrew? Download the file for your computer from the <a href="https://github.com/agentic-incubator/sully/releases/latest">latest release</a>; the <a href="https://github.com/agentic-incubator/sully">README</a> says how.</li>
       </ul>
     </div>
 
     <div class="ways">
       <article class="way way-easy">
         <p class="ribbon">Easiest</p>
-        <h3>Build it, then ask your agent</h3>
+        <h3>Install it, then ask your agent</h3>
         <p>In a terminal, one line at a time:</p>
-        <div class="code" data-copy="git clone https://github.com/agentic-incubator/sully.git
-cd sully
-go build ./cmd/sully
-mkdir -p ~/.local/bin &amp;&amp; mv sully ~/.local/bin/
+        <div class="code" data-copy="brew install --cask agentic-incubator/tap/sully
 sully skills install --agent all">
-          <pre><code>git clone https://github.com/agentic-incubator/sully.git
-cd sully
-go build ./cmd/sully
-mkdir -p ~/.local/bin &amp;&amp; mv sully ~/.local/bin/
+          <pre><code>brew install --cask agentic-incubator/tap/sully
 sully skills install --agent all</code></pre>
           <button type="button" class="copy" hidden>Copy</button>
         </div>
-        <p class="aside">The last line gives your agents sully&rsquo;s skills. Then tell your agent: <strong>&ldquo;set up sully&rdquo;</strong>.</p>
+        <p class="aside">The first line installs the sully made for your computer. The second gives your agents sully&rsquo;s skills. Then tell your agent: <strong>&ldquo;set up sully&rdquo;</strong>. Rather not use a terminal? Tell your agent: <strong>&ldquo;Install sully from github.com/agentic-incubator/sully and set it up.&rdquo;</strong> Later, <code>brew upgrade sully</code> brings the newest release.</p>
         <h4>What happens next</h4>
         <ol class="next">
           <li><strong>It looks first.</strong> Setup checks what is on your computer and installs only what is missing, asking before each change.</li>
@@ -1262,7 +1256,7 @@ sully skills install --agent all</code></pre>
       <article class="way way-hand">
         <p class="ribbon ribbon-alt">By hand</p>
         <h3>Type it yourself</h3>
-        <p>Once <code>sully</code> is built, these do the same steps one at a time.</p>
+        <p>Once <code>sully</code> is installed, these do the same steps one at a time.</p>
         <ol class="cmds">
           <li><div class="code" data-copy="sully doctor"><pre><code>sully doctor</code></pre><button type="button" class="copy" hidden>Copy</button></div><span>Checks every part of sully and says what to fix.</span></li>
           <li><div class="code" data-copy="sully accounts"><pre><code>sully accounts</code></pre><button type="button" class="copy" hidden>Copy</button></div><span>Lists the mail accounts sully found. <code>sully accounts use</code> chooses which ones it works with.</span></li>
@@ -1305,7 +1299,7 @@ sully skills install --agent all</code></pre>
     </header>
     <ul class="notyet-list">
       <li><strong>A run on real mail</strong>No real Apple Mail, Thunderbird, model server, MCP client or Notion has been used yet. Only made-up mail and stand-ins.</li>
-      <li><strong>A one-line install</strong>Each release builds a Homebrew cask, but it is published only once the repository is public. Until then, build from source.</li>
+      <li><strong>Apple&rsquo;s signature</strong>sully is not signed by Apple yet. Homebrew clears the mark that makes a Mac refuse a downloaded program; a file you download with a browser needs one command to clear it (the README has it).</li>
       <li><strong>A yearly review that runs by itself</strong>No job writes it for you. Run <code>sully review --year 2025</code> when you want it.</li>
       <li><strong>Thunderbird from Flatpak or Snap</strong>Not supported: there the add-on cannot reach sully. Install Thunderbird another way.</li>
       <li><strong>Folders inside the Inbox</strong>Some mail servers only allow folders inside the Inbox. There, making a month folder fails with a message that says so; sully does not yet make it inside the Inbox instead.</li>
