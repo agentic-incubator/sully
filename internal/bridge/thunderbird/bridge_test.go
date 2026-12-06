@@ -633,6 +633,22 @@ func TestMove(t *testing.T) {
 		if !errors.Is(res[0].Err, thunderbird.ErrCopiedNotMoved) || res[0].NewRef != "" {
 			t.Errorf("res = %+v, want ErrCopiedNotMoved", res[0])
 		}
+		// It is in both folders now, and a second try would not change that: the filer, which
+		// knows only package bridge, is told so by bridge.ErrUnsupported and does not ask again.
+		if got := f.addon.Where(gmail, "g4.reply@example.com"); !reflect.DeepEqual(got, []string{"2026/12", "[Gmail]/All Mail", "[Gmail]/Sent Mail"}) {
+			t.Errorf("g4 is now in %v, want it in the month folder and still in Sent", got)
+		}
+		if !errors.Is(res[0].Err, bridge.ErrUnsupported) {
+			t.Errorf("%v is not a bridge.ErrUnsupported", res[0].Err)
+		}
+		if !strings.Contains(res[0].Err.Error(), "it is now in both folders") || strings.Contains(res[0].Err.Error(), bridge.ErrUnsupported.Error()) {
+			t.Errorf("the error does not say what happened in its own words: %v", res[0].Err)
+		}
+		for _, other := range []error{bridge.ErrClientNotRunning, bridge.ErrPermission, bridge.ErrNotFound, thunderbird.ErrRefused} {
+			if errors.Is(res[0].Err, other) {
+				t.Errorf("%v is also %v", res[0].Err, other)
+			}
+		}
 	})
 
 	t.Run("each way a move can go wrong is reported for its message", func(t *testing.T) {
@@ -666,8 +682,17 @@ func TestMove(t *testing.T) {
 		if res[2].Err == nil || !strings.Contains(res[2].Err.Error(), "not shown up") {
 			t.Errorf("the one that got lost: %v", res[2].Err)
 		}
-		if !errors.Is(res[3].Err, thunderbird.ErrCopiedNotMoved) {
+		if !errors.Is(res[3].Err, thunderbird.ErrCopiedNotMoved) || !errors.Is(res[3].Err, bridge.ErrUnsupported) {
 			t.Errorf("the one that was copied: %v", res[3].Err)
+		}
+		if got := f.addon.Where(gmail, "x.copied@example.org"); !reflect.DeepEqual(got, []string{"2026/12", "INBOX"}) {
+			t.Errorf("the one that was copied is in %v, want both folders", got)
+		}
+		// The other two may go better another time, so they are ordinary failures: worth a later try.
+		for _, i := range []int{1, 2} {
+			if errors.Is(res[i].Err, bridge.ErrUnsupported) {
+				t.Errorf("result %d (%v) says another try can never help", i, res[i].Err)
+			}
 		}
 		for i := 1; i < 4; i++ {
 			if res[i].NewRef != "" {
@@ -734,6 +759,11 @@ func TestMoveGuardRails(t *testing.T) {
 			}
 			if !errors.Is(res[0].Err, thunderbird.ErrRefused) {
 				t.Errorf("into %s: %v, want ErrRefused", path, res[0].Err)
+			}
+			// The rules are fixed, so the filer must not ask again; and a refusal is neither a
+			// closed Thunderbird nor a missing permission.
+			if !errors.Is(res[0].Err, bridge.ErrUnsupported) || errors.Is(res[0].Err, bridge.ErrClientNotRunning) || errors.Is(res[0].Err, bridge.ErrPermission) {
+				t.Errorf("into %s: %v, want a bridge.ErrUnsupported and nothing about the client as a whole", path, res[0].Err)
 			}
 		}
 		if got := f.addon.Where(gmail, "g1.invoice@mail.acme.example"); !reflect.DeepEqual(got, []string{"INBOX", "[Gmail]/All Mail"}) {

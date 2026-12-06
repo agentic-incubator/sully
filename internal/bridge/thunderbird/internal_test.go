@@ -382,6 +382,55 @@ func TestErrorsFromTheAddon(t *testing.T) {
 	}
 }
 
+// The two errors of this bridge are also bridge.ErrUnsupported, so that code which knows only package
+// bridge (the filer) treats them as "this cannot be done, do not ask again". They keep their own
+// words and stay apart from each other and from the errors about Thunderbird as a whole.
+func TestRefusedAndCopiedAreUnsupported(t *testing.T) {
+	cases := map[string]struct {
+		sentinel error
+		reported []error // the ways the bridge reports it
+	}{
+		"refused": {ErrRefused, []error{
+			ErrRefused,
+			mapError(&wire.Error{Code: wire.CodeRefused, Message: "Not there."}),
+			errors.Join(errors.New("move"), ErrRefused),
+		}},
+		"copied, not moved": {ErrCopiedNotMoved, []error{
+			ErrCopiedNotMoved,
+			moveError(wire.MoveItem{Code: wire.MoveCopiedNotMoved, Message: "The server kept the original."}),
+			moveError(wire.MoveItem{Code: wire.MoveCopiedNotMoved}),
+		}},
+	}
+	for name, tc := range cases {
+		for _, err := range tc.reported {
+			if !errors.Is(err, tc.sentinel) || !errors.Is(err, bridge.ErrUnsupported) {
+				t.Errorf("%s: %v must be both itself and bridge.ErrUnsupported", name, err)
+			}
+			if strings.Contains(err.Error(), bridge.ErrUnsupported.Error()) {
+				t.Errorf("%s: %q repeats the words of bridge.ErrUnsupported instead of its own", name, err)
+			}
+			for _, other := range []error{bridge.ErrClientNotRunning, bridge.ErrPermission, bridge.ErrNotFound, bridge.ErrBodyNotLocal} {
+				if errors.Is(err, other) {
+					t.Errorf("%s: %v is also %v", name, err, other)
+				}
+			}
+		}
+	}
+	if errors.Is(ErrRefused, ErrCopiedNotMoved) || errors.Is(ErrCopiedNotMoved, ErrRefused) {
+		t.Error("the two errors are taken for each other")
+	}
+	// It does not work the other way round, and the failures that may go better next time stay ordinary.
+	plain := errors.Join(errors.New("install"), bridge.ErrUnsupported)
+	if errors.Is(plain, ErrRefused) || errors.Is(plain, ErrCopiedNotMoved) {
+		t.Error("a plain bridge.ErrUnsupported is taken for one of the two")
+	}
+	for _, code := range []string{wire.MoveNotMoved, wire.MoveUnconfirmed, wire.MoveNotFound, ""} {
+		if err := moveError(wire.MoveItem{Code: code}); errors.Is(err, bridge.ErrUnsupported) {
+			t.Errorf("a move that ended as %q is reported as something another try can never fix: %v", code, err)
+		}
+	}
+}
+
 func TestRequestTimesOut(t *testing.T) {
 	socket := socketIn(t)
 	h := startHostAt(t, socket) // an add-on that never answers

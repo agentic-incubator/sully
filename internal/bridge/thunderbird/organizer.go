@@ -159,6 +159,9 @@ func moveID(ref bridge.MessageRef) string {
 func moveError(item wire.MoveItem) error {
 	message := item.Message
 	if message == "" {
+		if item.Code == wire.MoveCopiedNotMoved {
+			return ErrCopiedNotMoved // its own words say it all; "did not move" would be wrong here
+		}
 		message = "Thunderbird did not move this message."
 	}
 	switch item.Code {

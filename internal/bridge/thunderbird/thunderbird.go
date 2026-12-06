@@ -42,13 +42,28 @@ const (
 )
 
 // Errors of this bridge beyond the ones in package bridge.
+//
+// Both also count as bridge.ErrUnsupported (errors.Is says so): Thunderbird cannot do what was
+// asked, and asking again will not change that. Code that knows only package bridge, such as the
+// filer, goes by that: it does not ask again, and it does not take either for a closed Thunderbird
+// or a missing permission.
 var (
 	// ErrCopiedNotMoved means Thunderbird copied a message instead of moving it: it is now in both
-	// folders. Thunderbird does that when the server will not let the original go.
-	ErrCopiedNotMoved = errors.New("the message was copied instead of moved, so it is now in both folders")
+	// folders. Thunderbird does that when the server will not let the original go. Moving it again
+	// would only make another copy.
+	ErrCopiedNotMoved error = &cannotError{"the message was copied instead of moved, so it is now in both folders"}
 	// ErrRefused means the add-on's own rules refused the request: for example a move into Trash.
-	ErrRefused = errors.New("refused by sully's rules for Thunderbird")
+	// The rules are fixed, so the same request is refused every time.
+	ErrRefused error = &cannotError{"refused by sully's rules for Thunderbird"}
 )
+
+// cannotError is an error of this bridge that is also a bridge.ErrUnsupported, without that
+// error's words: the text says what happened here.
+type cannotError struct{ text string }
+
+func (e *cannotError) Error() string { return e.text }
+
+func (e *cannotError) Unwrap() error { return bridge.ErrUnsupported }
 
 // Options configures the bridge. The zero value works.
 type Options struct {
