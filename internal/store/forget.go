@@ -23,7 +23,8 @@ var ErrLogNotCleared = errors.New("the mail was forgotten, but another sully is 
 //
 // One thing is kept about mail the person had taken back out of a month folder: a keyed hash of its
 // account and Message-ID (see heldback.go), so that sully does not file it a second time after reading
-// it anew. Nothing about the mail can be read from it. It is kept with All as well.
+// it anew. Nothing about the mail can be read from it. All is the exception: it deletes these marks and
+// the key they are made with, so the index keeps nothing that came from mail.
 //
 // By sender it takes an exact address or "*@domain"; by folder, a folder path (in every account). With
 // All it also deletes briefs' records and the folder list, and resets each account's sync cursor; the
