@@ -9,7 +9,9 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/query"
+	"github.com/agentic-incubator/sully/internal/textcut"
 )
 
 var findCmd = command{
@@ -80,8 +82,8 @@ func runFind(ctx context.Context, a *app, args []string) error {
 		req.Filters.HasAttachment = hasAttachment
 	}
 	if *sinceText != "" {
-		if req.Filters.Since, err = parseSince(*sinceText, a.now(), a.zone); err != nil {
-			return usageError{msg: err.Error()}
+		if req.Filters.Since, err = config.ParseSince(*sinceText, a.now(), a.zone); err != nil {
+			return usagef("--since: %v", err)
 		}
 	}
 	if *untilText != "" {
@@ -178,7 +180,7 @@ func parseUntil(text string, now time.Time, zone *time.Location) (time.Time, err
 	if day, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(text), zone); err == nil {
 		return day.AddDate(0, 0, 1), nil
 	}
-	moment, err := parseSince(text, now, zone)
+	moment, err := config.ParseSince(text, now, zone)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("--until takes a date like 2026-12-01, or a length of time like 7d (that long ago); got %q", strings.TrimSpace(text))
 	}
@@ -224,9 +226,9 @@ func plain(s string) string {
 
 // clip shortens text to at most n characters, ending in "..." when something was cut.
 func clip(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
+	if _, long := textcut.Runes(s, n); !long {
 		return s
 	}
-	return string(r[:n-3]) + "..."
+	head, _ := textcut.Runes(s, n-3)
+	return head + "..."
 }

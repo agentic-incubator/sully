@@ -22,6 +22,8 @@ func TestFriendlyErrors(t *testing.T) {
 		{fmt.Errorf("move: %w", bridge.ErrPermission), []string{"needs a permission", "What to do: run `sully doctor`"}},
 		{fmt.Errorf("move: %w", bridge.ErrClientNotRunning), []string{"your mail app is not open", "open your mail app and run the same command again", "`sully doctor`"}},
 		{fmt.Errorf("%w: no Apple Mail here", bridge.ErrUnsupported), []string{"your mail app can't do what sully asked for", "run `sully doctor`", "`sully file --dry-run` shows what is held back"}},
+		{fmt.Errorf("move: %w", errors.Join(bridge.ErrRefused, bridge.ErrUnsupported)), []string{"your mail app's rules don't allow this move", "sully will not try this move again"}},
+		{fmt.Errorf("move: %w", errors.Join(bridge.ErrCopiedNotMoved, bridge.ErrUnsupported)), []string{"copied this message instead of moving it, so it is in both folders; sully will not try again"}},
 	} {
 		got := explain(tc.err)
 		for _, want := range tc.want {

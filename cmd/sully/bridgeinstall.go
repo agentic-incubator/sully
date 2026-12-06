@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"runtime"
 	"slices"
 
+	"github.com/agentic-incubator/sully/internal/atomicfile"
 	"github.com/agentic-incubator/sully/internal/bridge/thunderbird"
 	"github.com/agentic-incubator/sully/internal/config"
 )
@@ -99,18 +101,13 @@ func installThunderbird(a *app, dryRun bool) error {
 	return nil
 }
 
-// writeAddon saves the add-on file, replacing one from an earlier run.
-func writeAddon(path string) (err error) {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) // #nosec G304 -- the Downloads or home folder plus a fixed name
-	if err != nil {
-		return fmt.Errorf("could not save the add-on to %s: %w", path, err)
+// writeAddon saves the add-on file, replacing one from an earlier run. It appears whole or not at all.
+func writeAddon(path string) error {
+	var xpi bytes.Buffer
+	if err := thunderbird.WriteXPI(&xpi); err != nil {
+		return fmt.Errorf("could not make the add-on file: %w", err)
 	}
-	defer func() {
-		if cerr := f.Close(); err == nil && cerr != nil {
-			err = fmt.Errorf("could not save the add-on to %s: %w", path, cerr)
-		}
-	}()
-	if err := thunderbird.WriteXPI(f); err != nil {
+	if err := atomicfile.Write(path, xpi.Bytes(), 0o600); err != nil {
 		return fmt.Errorf("could not save the add-on to %s: %w", path, err)
 	}
 	return nil

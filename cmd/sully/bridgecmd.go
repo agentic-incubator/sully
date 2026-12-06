@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/agentic-incubator/sully/internal/atomicfile"
 	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/bridge/applemail"
 	"github.com/agentic-incubator/sully/internal/config"
@@ -129,7 +130,7 @@ func bridgeProbe(ctx context.Context, a *app, out string) error {
 		}
 		out = filepath.Join(home, "sully-probe.txt")
 	}
-	if err := os.WriteFile(out, []byte(probeText(mail.Client(), report)), 0o600); err != nil {
+	if err := atomicfile.Write(out, []byte(probeText(mail.Client(), report)), 0o600); err != nil {
 		return fmt.Errorf("could not write the report: %w. Choose another place with --out FILE", err)
 	}
 	a.out("Wrote the layout report to %s\nIt contains table and column names only: no messages, names, addresses or subjects.\n", out)

@@ -4,13 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
 
+	"github.com/agentic-incubator/sully/internal/atomicfile"
 	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/deliver"
 	"github.com/agentic-incubator/sully/internal/render"
@@ -356,7 +355,7 @@ func runReview(ctx context.Context, a *app, args []string) error {
 			}
 		}
 		if view.CSVFile != "" {
-			if err := writePrivate(view.CSVFile, sheet.String()); err != nil {
+			if err := atomicfile.Write(view.CSVFile, []byte(sheet.String()), 0o600); err != nil {
 				return fmt.Errorf("the review was written, but the spreadsheet was not: %w", err)
 			}
 		}
@@ -392,23 +391,6 @@ func reviewProblem(err error) error {
 func oneSentence(err error) string {
 	text, _, _ := strings.Cut(err.Error(), "\n")
 	return strings.TrimSuffix(strings.TrimSpace(text), ".") + "."
-}
-
-// writePrivate writes a file only its owner can read.
-func writePrivate(path, content string) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) // #nosec G304 -- the file the person named with --csv
-	if err != nil {
-		return err
-	}
-	if _, err := io.WriteString(f, content); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Chmod(0o600); err != nil { // a file that was already there keeps its old mode otherwise
-		_ = f.Close()
-		return err
-	}
-	return f.Close()
 }
 
 func fillReview(v *reviewView, res review.Result, note string) {

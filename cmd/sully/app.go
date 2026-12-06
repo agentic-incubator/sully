@@ -168,10 +168,21 @@ func (a *app) readIndex() (*store.DB, error) {
 	return db, nil
 }
 
-// explain turns an error into what the person reads. The three things that go wrong most often with a
-// mail app get their own plain explanation, each pointing at `sully doctor`.
+// explain turns an error into what the person reads. The things that go wrong most often with a mail
+// app get their own plain explanation, each saying what to do next.
 func explain(err error) string {
 	switch {
+	// These two also count as "can't do it" (bridge.ErrUnsupported), so they are asked about first.
+	case errors.Is(err, bridge.ErrRefused):
+		return "your mail app's rules don't allow this move, so the mail stays where it is.\n" +
+			"  What happened: " + err.Error() + "\n" +
+			"  What to do: nothing has to be done. sully will not try this move again, and\n" +
+			"  `sully file --dry-run` shows the mail that is held back and why."
+	case errors.Is(err, bridge.ErrCopiedNotMoved):
+		return "your mail app copied this message instead of moving it, so it is in both folders; sully will not try again.\n" +
+			"  What happened: " + err.Error() + "\n" +
+			"  What to do: nothing has to be done. If you want it in one place only, take one of the two away\n" +
+			"  in your mail app. `sully file --dry-run` shows the mail that is held back and why."
 	case errors.Is(err, bridge.ErrPermission):
 		return "sully needs a permission it does not have yet.\n" +
 			"  What happened: " + err.Error() + "\n" +

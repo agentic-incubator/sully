@@ -130,17 +130,15 @@ func runBrief(ctx context.Context, a *app, args []string) error {
 	return usagef("`sully brief` takes sections, preview, or nothing: got %q", strings.Join(words, " "))
 }
 
-// briefRecords notes a finished brief in sully's index, and says whether it ran on the schedule: the
-// day the next scheduled brief is due is worked out from the scheduled ones only, so a brief written
-// by hand in between does not shift it.
-type briefRecords struct {
-	db        *store.DB
-	scheduled bool
-}
-
-func (r briefRecords) RecordBrief(ctx context.Context, b store.BriefRecord) (int64, error) {
-	b.Scheduled = r.scheduled
-	return r.db.RecordBrief(ctx, b)
+// lastTimersBrief says where the window of the last brief the timer wrote ended, for working out when
+// the next one is due. Until the timer's first brief is noted it is the last brief of any kind, which
+// is the rule brief.Run goes by. The zero time means there was no brief at all.
+func lastTimersBrief(ctx context.Context, db *store.DB) (time.Time, error) {
+	last, err := lastBriefEnd(ctx, db, true)
+	if err != nil || !last.IsZero() {
+		return last, err
+	}
+	return lastBriefEnd(ctx, db, false)
 }
 
 // lastBriefEnd says where the last brief's window ended: the last of all, or the last that ran on the
@@ -196,29 +194,21 @@ func briefNow(ctx context.Context, a *app, f briefFlags) error {
 	view := briefView{Scheduled: f.scheduled, DryRun: f.dryRun, Deliveries: []deliveryView{}, ReadsMessageText: cfg.Engine.MayReadBodies()}
 	opts := brief.Options{Now: now, DryRun: f.dryRun, Scheduled: f.scheduled}
 
-	lastOfAll, err := lastBriefEnd(ctx, db, false)
-	if err != nil {
-		return err
-	}
-	last := lastOfAll
 	if f.scheduled {
-		// When a brief is due is counted from the scheduled ones. What it covers still starts where
-		// the last brief of any kind ended, so no mail is told twice.
-		if last, err = lastBriefEnd(ctx, db, true); err != nil {
+		// A run that is not due stops here: it asks the mail app and the engine for nothing. brief.Run
+		// asks the same question again, from the same two rows of the index.
+		last, err := lastTimersBrief(ctx, db)
+		if err != nil {
 			return err
 		}
-		// A run that is not due stops here: it asks the mail app and the engine for nothing.
 		if due, reason := brief.Due(now, last, cfg.Brief); !due {
 			view.Skipped, view.Reason = true, reason
 			return a.briefDone(view, f)
 		}
-		if lastOfAll.After(last) && lastOfAll.Before(now) {
-			opts.Since = lastOfAll
-		}
 	}
 	if f.since != "" {
-		if opts.Since, err = parseSince(f.since, now, a.zone); err != nil {
-			return usagef("%v", err)
+		if opts.Since, err = config.ParseSince(f.since, now, a.zone); err != nil {
+			return usagef("--since: %v", err)
 		}
 	}
 
@@ -236,10 +226,14 @@ func briefNow(ctx context.Context, a *app, f briefFlags) error {
 	}
 	deps := brief.Deps{
 		Config: cfg, Index: l.q, Model: eng,
-		Records:   briefRecords{db: db, scheduled: f.scheduled},
-		LastBrief: func(context.Context) (time.Time, error) { return last, nil },
-		Purchases: db.PurchasesBetween,
-		Logf:      func(format string, args ...any) { a.errf(format+"\n", args...) },
+		Records: db,
+		// What a brief covers starts where the last brief of any kind ended, so no mail is told twice.
+		// When a scheduled one is due is counted from the briefs the timer wrote, so a brief written by
+		// hand in between does not move the day of a weekly one.
+		LastBrief:     func(ctx context.Context) (time.Time, error) { return lastBriefEnd(ctx, db, false) },
+		LastScheduled: func(ctx context.Context) (time.Time, error) { return lastBriefEnd(ctx, db, true) },
+		Purchases:     db.PurchasesBetween,
+		Logf:          func(format string, args ...any) { a.errf(format+"\n", args...) },
 		// Kept (what each filing rule kept in the Inbox in the window) is left out: the filer counts what
 		// its rules keep in the whole Inbox, not in a span of time, so there is no honest number to give.
 	}

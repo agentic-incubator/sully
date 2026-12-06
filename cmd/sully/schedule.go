@@ -244,7 +244,7 @@ func briefScheduleNow(ctx context.Context, a *app, cfg config.Config) briefSched
 	view := briefSchedule{Every: cfg.Brief.Every.String(), At: cfg.Brief.At, Days: cfg.Brief.Days, Quiet: cfg.Brief.Quiet}
 	var last time.Time
 	if db, err := a.readIndex(); err == nil {
-		if last, err = lastBriefEnd(ctx, db, true); err != nil {
+		if last, err = lastTimersBrief(ctx, db); err != nil {
 			last = time.Time{}
 		}
 	} else if !errors.Is(err, errNoIndex) {

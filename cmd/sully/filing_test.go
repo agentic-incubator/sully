@@ -386,28 +386,6 @@ func TestAStoppedBackfillIsPaused(t *testing.T) {
 	}
 }
 
-func TestParseSince(t *testing.T) {
-	now := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
-	zone := time.FixedZone("made-up", -5*3600)
-	for text, want := range map[string]time.Time{
-		"7d":                   now.Add(-7 * 24 * time.Hour),
-		"24h":                  now.Add(-24 * time.Hour),
-		" 90m ":                now.Add(-90 * time.Minute),
-		"2026-12-01":           time.Date(2026, 12, 1, 0, 0, 0, 0, zone),
-		"2026-12-01T08:30:00Z": time.Date(2026, 12, 1, 8, 30, 0, 0, time.UTC),
-	} {
-		got, err := parseSince(text, now, zone)
-		if err != nil || !got.Equal(want) {
-			t.Errorf("parseSince(%q) = %v, %v; want %v", text, got, err, want)
-		}
-	}
-	for _, text := range []string{"", "0", "yesterday", "2026-13-01", "-3h", "12/01/2026"} {
-		if got, err := parseSince(text, now, zone); err == nil {
-			t.Errorf("parseSince(%q) = %v, want an error", text, got)
-		}
-	}
-}
-
 func TestFileHelp(t *testing.T) {
 	w := newWorld(t)
 	for _, args := range [][]string{{"help", "file"}, {"file", "--help"}, {"file", "-h"}} {
