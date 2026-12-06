@@ -112,6 +112,9 @@ func runSync(ctx context.Context, a *app, args []string) error {
 		if err != nil && ctx.Err() == nil {
 			a.errf("Search by meaning: %s.\n", prepareProblem(err, cfg))
 		}
+		if search.StartedOver {
+			a.errf("Note: %s. `sully embed` does it in one go.\n", startedOverNote)
+		}
 	}
 
 	if *asJSON {

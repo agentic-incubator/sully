@@ -176,6 +176,9 @@ func (w *watcher) prepare(ctx context.Context) error {
 		return nil
 	}
 	got, err := w.a.prepareForSearch(ctx, w.db, w.mail, w.cfg, watchEmbedRound, nil)
+	if got.StartedOver {
+		w.logf("%s (`sully embed` does it in one go)", startedOverNote)
+	}
 	if got.Done > 0 {
 		if got.Waiting > 0 {
 			w.logf("prepared %s for search by meaning; %s waiting", count(got.Done, "message"), countAre(got.Waiting, "more message"))

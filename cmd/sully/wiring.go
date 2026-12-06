@@ -368,7 +368,13 @@ func mcpMayReadBodies(e config.Engine) bool {
 type prepared struct {
 	Done    int // messages made searchable in this round
 	Waiting int // messages still waiting afterwards
+	// StartedOver is true when the search model or its settings had changed, so that what was prepared
+	// the earlier way was dropped and all mail waits again.
+	StartedOver bool
 }
+
+// startedOverNote is what a person is told when StartedOver is true.
+const startedOverNote = "the model for search by meaning, or its settings, changed: what was prepared the earlier way was dropped, and all your mail is prepared again"
 
 // errSearchOff means search by meaning is switched off in the settings.
 var errSearchOff = errors.New("search by meaning is switched off (embed.enabled is false)")
@@ -389,7 +395,12 @@ func (a *app) prepareForSearch(ctx context.Context, db *store.DB, src embed.Body
 		return prepared{}, fmt.Errorf("could not list the mail waiting to be prepared for search: %w", err)
 	}
 	out := prepared{Waiting: len(waiting)}
-	if out.Waiting == 0 {
+	// The index says how its numbers were made. When the settings now ask for another model, other
+	// labels or another size, the first step below drops them all (embed.Indexer does), and every
+	// message waits again: also when nothing was waiting a moment ago.
+	made, recorded, err := embed.ReadScheme(ctx, db.Reader())
+	stale := err == nil && recorded && !made.MadeFor(cfg.Embed.Model, cfg.Embed.Dims)
+	if out.Waiting == 0 && !stale {
 		return out, nil
 	}
 	if _, err := modelsAt(ctx, cfg.Embed.BaseURL, cfg.Engine.LocalOnly, keyEnvFor(cfg)); err != nil && (isDialError(err) || errors.Is(err, context.DeadlineExceeded)) {
@@ -399,15 +410,31 @@ func (a *app) prepareForSearch(ctx context.Context, db *store.DB, src embed.Body
 		Store: db, Source: src, Client: client, Model: cfg.Embed.Model,
 		MaxChars: cfg.Embed.MaxChars, Batch: cfg.Embed.Batch, Now: a.now,
 	}
+	step := max(cfg.Embed.Batch, 1) * 4
 	want := out.Waiting
+	if stale {
+		want = step // how much waits is known only after the first step
+	}
 	if limit > 0 && limit < want {
 		want = limit
 	}
-	step := max(cfg.Embed.Batch, 1) * 4
 	for out.Done < want {
 		n, err := ix.Run(ctx, min(step, want-out.Done))
 		out.Done += n
 		out.Waiting -= n
+		if stale && err == nil {
+			// The old numbers are gone. Count again what waits, and how far this round may go.
+			stale, out.StartedOver = false, true
+			again, listErr := db.EmbedQueue(ctx, cfg.Embed.Model, 0)
+			if listErr != nil {
+				return out, fmt.Errorf("could not list the mail waiting to be prepared for search: %w", listErr)
+			}
+			out.Waiting = len(again)
+			want = out.Done + out.Waiting
+			if limit > 0 && limit < want {
+				want = limit
+			}
+		}
 		if each != nil && n > 0 {
 			each(out.Done)
 		}

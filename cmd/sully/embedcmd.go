@@ -31,6 +31,9 @@ type embedView struct {
 	Waiting  int    `json:"waiting"`  // messages still waiting afterwards
 	Model    string `json:"model"`
 	Problem  string `json:"problem"` // why it stopped early, or ""
+	// StartedOver is true when the model or its settings had changed: what was prepared the earlier way
+	// was dropped, and all mail waits again.
+	StartedOver bool `json:"started_over"`
 }
 
 func runEmbed(ctx context.Context, a *app, args []string) error {
@@ -68,7 +71,10 @@ func runEmbed(ctx context.Context, a *app, args []string) error {
 	got, runErr := a.prepareForSearch(ctx, db, mail, cfg, *limit, func(done int) {
 		a.errf("prepared %d of %d\n", done, max(total, done))
 	})
-	view := embedView{Prepared: got.Done, Waiting: got.Waiting, Model: cfg.Embed.Model}
+	view := embedView{Prepared: got.Done, Waiting: got.Waiting, Model: cfg.Embed.Model, StartedOver: got.StartedOver}
+	if got.StartedOver && !*asJSON {
+		a.out("Note: %s.\n", startedOverNote)
+	}
 	if runErr != nil {
 		if ctx.Err() != nil {
 			view.Problem = "stopped"
