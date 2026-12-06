@@ -75,3 +75,35 @@ func (d *DB) PutEmbedding(ctx context.Context, messageID int64, model string, ve
 		return err
 	})
 }
+
+// ResetEmbeddings drops every vector in the index and records how vectors are made from now on, in one
+// step, so the index never holds vectors of two kinds or a note that does not fit its vectors. scheme is
+// the new value of the MetaEmbedScheme setting; "" removes the setting (the next vector stored writes it
+// again). The messages stay, are no longer marked as embedded, and so are listed by EmbedQueue again.
+// It returns how many vectors were dropped.
+func (d *DB) ResetEmbeddings(ctx context.Context, scheme string) (dropped int64, err error) {
+	err = d.inTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM embedding`)
+		if err != nil {
+			return err
+		}
+		if dropped, err = res.RowsAffected(); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE message SET embedded_at = 0, embed_model = '' WHERE embedded_at <> 0 OR embed_model <> ''`); err != nil {
+			return err
+		}
+		if scheme == "" {
+			_, err = tx.ExecContext(ctx, `DELETE FROM meta WHERE key = ?`, MetaEmbedScheme)
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `
+			INSERT INTO meta (key, value) VALUES (?, ?)
+			ON CONFLICT (key) DO UPDATE SET value = excluded.value`, MetaEmbedScheme, scheme)
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return dropped, nil
+}

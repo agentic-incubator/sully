@@ -27,7 +27,9 @@ type SearchRequest struct {
 // (https://github.com/kenn-io/msgvault, MIT); the code here is sully's own.
 //
 // Filters apply to both rankings. If the embedding model cannot be reached the search still answers,
-// from keywords alone.
+// from keywords alone. It does the same, and says so once, when the index's vectors were made by another
+// model, in another size or with other labels than the settings now name (embed.Scheme): such vectors
+// cannot be compared with the query's. `sully sync` or the watcher then embeds the mail again.
 func (e *Engine) Search(ctx context.Context, req SearchRequest) ([]MessageSummary, error) {
 	limit := e.limit(req.Limit)
 	query := strings.TrimSpace(req.Query)
@@ -123,11 +125,25 @@ func (e *Engine) keywordRanking(ctx context.Context, query string, w *where, n i
 	return out, nil
 }
 
-// vectorRanking returns message ids by similarity of meaning, best first.
+// vectorRanking returns message ids by similarity of meaning, best first. It returns none when the
+// index's vectors were not made the way the query's is.
 func (e *Engine) vectorRanking(ctx context.Context, query string, f Filters, w *where, n int) ([]int64, error) {
+	model := e.opts.EmbedModel
+	made, recorded, err := embed.ReadScheme(ctx, e.ro)
+	if err != nil {
+		return nil, err
+	}
+	if recorded && (made.Model != model || made.Text != embed.TextScheme(model)) {
+		e.noteOtherScheme(made)
+		return nil, nil // before asking the model for anything
+	}
 	q, norm, err := e.opts.Embedder.EmbedQuery(ctx, query)
 	if err != nil {
 		return nil, err
+	}
+	if recorded && !made.Comparable(model, len(q)) {
+		e.noteOtherScheme(made)
+		return nil, nil
 	}
 	var allow func(int64) bool
 	if !f.empty() {
@@ -152,6 +168,18 @@ func (e *Engine) vectorRanking(ctx context.Context, query string, f Filters, w *
 		}
 	}
 	return out, nil
+}
+
+// noteOtherScheme says, once, why searches are by keywords only. made is how the index's vectors were made.
+func (e *Engine) noteOtherScheme(made embed.Scheme) {
+	e.schemeNote.Do(func() {
+		if made.Model == "" {
+			e.logf("sully cannot tell how the mail in its index was prepared for searching by meaning, so searches are by keywords only until `sully sync` has indexed the mail again")
+			return
+		}
+		e.logf("the mail in sully's index was prepared for searching by meaning with the model %q (%d numbers per mail), and the settings now name %q or another size. Searches are by keywords only until `sully sync` has indexed the mail again",
+			made.Model, made.Dims, e.opts.EmbedModel)
+	})
 }
 
 // maxQueryWords caps how many words of a query are searched for.

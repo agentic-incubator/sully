@@ -11,6 +11,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	sqlite "modernc.org/sqlite"
@@ -59,6 +60,8 @@ type Options struct {
 type Engine struct {
 	ro   *sql.DB
 	opts Options
+
+	schemeNote sync.Once // the note that searching by meaning is off is given once, not on every search
 }
 
 // New returns an Engine over the index's read-only handle (store.DB.Reader()). It checks that the

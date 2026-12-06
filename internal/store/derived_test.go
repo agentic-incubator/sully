@@ -488,3 +488,62 @@ func TestRecordBrief(t *testing.T) {
 		t.Errorf("created_at = %d, want the time given", got)
 	}
 }
+
+// ResetEmbeddings drops the vectors and changes the note about how they are made together.
+func TestResetEmbeddings(t *testing.T) {
+	f := newFixture(t)
+	a := f.put(t, mail("a@example.org", "sam@acme.example", "First", 0))
+	b := f.put(t, mail("b@example.org", "sam@acme.example", "Second", time.Minute))
+	c := f.put(t, mail("c@example.org", "sam@acme.example", "Never embedded", 2*time.Minute))
+	for _, id := range []int64{a, b} {
+		if err := f.PutEmbedding(ctx, id, "old-model", []int8{1, 2, 3}, 3.7, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.SetMeta(ctx, MetaFilingSince, "2026-12-05T09:00:00Z"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.SetMeta(ctx, MetaEmbedScheme, "old"); err != nil {
+		t.Fatal(err)
+	}
+	if jobs, _ := f.EmbedQueue(ctx, "old-model", 0); len(jobs) != 1 || jobs[0].MessageID != c {
+		t.Fatalf("before: %d messages wait, want the one never embedded", len(jobs))
+	}
+
+	dropped, err := f.ResetEmbeddings(ctx, "new")
+	if err != nil || dropped != 2 {
+		t.Fatalf("ResetEmbeddings = %d, %v; want 2 dropped", dropped, err)
+	}
+	if n := one[int](t, f.DB, `SELECT count(*) FROM embedding`); n != 0 {
+		t.Errorf("%d vectors left", n)
+	}
+	if n := one[int](t, f.DB, `SELECT count(*) FROM message WHERE embedded_at <> 0 OR embed_model <> ''`); n != 0 {
+		t.Errorf("%d messages still say they were embedded", n)
+	}
+	if n := one[int](t, f.DB, `SELECT count(*) FROM message`); n != 3 {
+		t.Errorf("%d messages left, want all 3", n)
+	}
+	if got, _ := f.Meta(ctx, MetaEmbedScheme); got != "new" {
+		t.Errorf("the scheme is %q, want it replaced", got)
+	}
+	if got, _ := f.Meta(ctx, MetaFilingSince); got != "2026-12-05T09:00:00Z" {
+		t.Errorf("another setting changed to %q", got)
+	}
+	// Every message waits again, for the old model's name too.
+	for _, model := range []string{"old-model", "new-model"} {
+		if jobs, err := f.EmbedQueue(ctx, model, 0); err != nil || len(jobs) != 3 {
+			t.Errorf("EmbedQueue(%s) = %d jobs, %v; want all 3", model, len(jobs), err)
+		}
+	}
+
+	// An empty scheme removes the note; with nothing to drop it reports none.
+	if dropped, err := f.ResetEmbeddings(ctx, ""); err != nil || dropped != 0 {
+		t.Errorf("a second ResetEmbeddings = %d, %v", dropped, err)
+	}
+	if n := one[int](t, f.DB, `SELECT count(*) FROM meta WHERE key = ?`, MetaEmbedScheme); n != 0 {
+		t.Error("an empty scheme must remove the setting")
+	}
+	if got, _ := f.Meta(ctx, MetaFilingSince); got == "" {
+		t.Error("removing the scheme removed another setting")
+	}
+}

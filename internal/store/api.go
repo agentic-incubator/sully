@@ -183,6 +183,8 @@ type Writer interface {
 	// Embeddings.
 	EmbedQueue(ctx context.Context, model string, limit int) ([]EmbedJob, error)
 	PutEmbedding(ctx context.Context, messageID int64, model string, vector []int8, norm float64, at time.Time) error
+	// ResetEmbeddings drops every vector and sets the MetaEmbedScheme setting ("" removes it) in one step.
+	ResetEmbeddings(ctx context.Context, scheme string) (dropped int64, err error)
 
 	// Derived rows.
 	RebuildSenderStats(ctx context.Context) error

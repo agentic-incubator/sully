@@ -106,10 +106,14 @@ func writeCalls(f fixture, messageID, logID, inboxID, purchaseID int64) map[stri
 			_, err := d.LogFiling(ctx, messageID, "INBOX", "2026/12", t0)
 			return err
 		},
-		"ConfirmFiling":        func(d *DB) error { return d.ConfirmFiling(ctx, logID, t0) },
-		"FailFiling":           func(d *DB) error { return d.FailFiling(ctx, logID, "no") },
-		"MarkUndone":           func(d *DB) error { return d.MarkUndone(ctx, logID, t0) },
-		"PutEmbedding":         func(d *DB) error { return d.PutEmbedding(ctx, messageID, "m", []int8{1}, 1, t0) },
+		"ConfirmFiling": func(d *DB) error { return d.ConfirmFiling(ctx, logID, t0) },
+		"FailFiling":    func(d *DB) error { return d.FailFiling(ctx, logID, "no") },
+		"MarkUndone":    func(d *DB) error { return d.MarkUndone(ctx, logID, t0) },
+		"PutEmbedding":  func(d *DB) error { return d.PutEmbedding(ctx, messageID, "m", []int8{1}, 1, t0) },
+		"ResetEmbeddings": func(d *DB) error {
+			_, err := d.ResetEmbeddings(ctx, "")
+			return err
+		},
 		"RebuildSenderStats":   func(d *DB) error { return d.RebuildSenderStats(ctx) },
 		"PutPurchases":         func(d *DB) error { return d.PutPurchases(ctx, messageID, nil, t0) },
 		"SetPurchaseDuplicate": func(d *DB) error { return d.SetPurchaseDuplicate(ctx, purchaseID, 0) },

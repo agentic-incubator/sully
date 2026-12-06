@@ -56,6 +56,9 @@ type Indexer struct {
 	Batch    int                  // 0 = DefaultBatch
 	Now      func() time.Time     // nil = time.Now
 	Log      func(string, ...any) // nil = say nothing; it is only ever given counts and message numbers
+
+	// scheme is how the index's vectors are made, once this Indexer has checked it (see scheme.go).
+	scheme Scheme
 }
 
 // Run embeds up to limit waiting messages, newest first (0 = all of them), and returns how many it
@@ -65,9 +68,16 @@ type Indexer struct {
 // not asked for again on every run. A missing permission, a closed mail client, a stopped server or a
 // missing model stops the run with an error instead: stamping the whole mailbox with subject-only
 // vectors would be worse than waiting.
+//
+// When the Store remembers how its vectors were made (a SchemeStore, as *store.DB is), a run first
+// compares that with the model, the labels and the "dims" setting it was given. If they differ, the old
+// vectors are dropped and all mail is embedded again: vectors of two kinds cannot be compared.
 func (ix *Indexer) Run(ctx context.Context, limit int) (done int, err error) {
 	if ix.Store == nil || ix.Source == nil || ix.Client == nil || ix.Model == "" {
 		return 0, errors.New("the indexer needs an index, a mail client, an embedding model and its name")
+	}
+	if err := ix.checkScheme(ctx); err != nil {
+		return 0, err
 	}
 	batch := ix.Batch
 	if batch <= 0 {
@@ -155,6 +165,9 @@ func (ix *Indexer) embedBatch(ctx context.Context, jobs []store.EmbedJob) (int, 
 	// The model's work on this batch is done, so it is stored even when ctx was cancelled meanwhile;
 	// Run stops before the next batch.
 	storeCtx := context.WithoutCancel(ctx)
+	if err := ix.keepScheme(storeCtx, vecs); err != nil {
+		return 0, err
+	}
 	done := 0
 	for i, job := range jobs {
 		q, norm := Quantize(vecs[i])

@@ -7,7 +7,9 @@ import "strings"
 // that is not listed gets none. Servers are assumed not to add them, so sully does.
 //
 // Vectors made with different labels (or models) cannot be compared: after changing the embedding model
-// everything is embedded again, which the store's queue does by itself (it re-queues other models' rows).
+// everything is embedded again. The index remembers how its vectors were made (see scheme.go), and the
+// Indexer drops them when the model, the size or the labels change. Raise PrefixVersion when a label
+// below changes: that is what tells an existing index its vectors are of the old kind.
 type prefixScheme struct {
 	name     string // recorded by callers that want to say how a vector was made
 	match    string // part of the model name, lowercase
