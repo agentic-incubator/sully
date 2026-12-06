@@ -5,7 +5,7 @@ import "time"
 // checkResult is what the pacer needs to know about the check that just ran.
 type checkResult struct {
 	newMail   int           // messages that were new
-	failed    bool          // a step failed
+	failed    bool          // looking for mail or filing failed (embedding keeps its own time)
 	took      time.Duration // how long looking for new mail took
 	onBattery bool
 }

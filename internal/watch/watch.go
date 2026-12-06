@@ -1,11 +1,16 @@
 // Package watch is the loop behind `sully watch`, the background service: notice new mail, record it,
-// embed it, file what is due, wait, and go round again.
+// file what is due, embed what is new, wait, and go round again.
 //
 // It knows nothing about mail itself. The caller hands it the steps; this package decides when to run
 // them: every 15 seconds while mail is arriving, every 5 minutes when it is quiet, the computer is on
 // battery or a check runs long, and at once when the mail client says something arrived. A step that
 // fails is logged and tried again later, a little later each time. Nothing a step does can stop the
 // loop.
+//
+// Filing never waits for embedding. Embedding runs last in a check, and when it fails (the model that
+// does it is often a separate program that may be stopped) only embedding slows down: it is tried
+// again after 5 minutes, then 10, 20, 40, and from then on once an hour, while looking for mail and
+// filing carry on at their usual pace.
 package watch
 
 import (
@@ -15,19 +20,29 @@ import (
 	"time"
 )
 
-// Steps are what one check does, in this order.
+// Steps are what one check does. They run as Sync, then File, then Embed.
 type Steps struct {
 	// Sync records the metadata of mail that arrived since the last check and returns how many
 	// messages were new. It is the check that is timed: when it takes longer than Poll, the watcher
 	// slows down.
 	Sync func(ctx context.Context) (newMessages int, err error)
-	// Embed works through the mail still waiting for an embedding, all of it. It runs only when
-	// something is new or the last attempt failed. nil means there is nothing to embed.
+	// Embed works through the mail still waiting for an embedding, all of it. It runs last, and only
+	// when something is new or the last attempt failed. nil means there is nothing to embed.
+	//
+	// A failure here never holds up Sync or File. It is logged once, and Embed alone is tried again
+	// in the first check after a pause of its own: 5 minutes, doubling up to 1 hour, and back to no
+	// pause once it works.
 	Embed func(ctx context.Context) error
 	// File files the mail that is due. It runs on every check, because mail becomes due as its delay
 	// passes, not when it arrives.
 	File func(ctx context.Context) error
 }
+
+// How long Embed is left alone after it failed: the first pause, and the longest one.
+const (
+	embedFirstPause   = 5 * time.Minute
+	embedLongestPause = time.Hour
+)
 
 // Options sets the pace. The zero value gives the defaults of the settings file.
 type Options struct {
@@ -123,11 +138,16 @@ type watcher struct {
 	clock        Clock
 	pace         *pacer
 	embedPending bool              // something is new, or the last embedding attempt failed
+	embedPause   time.Duration     // how long Embed is left alone after its last failure; 0 while it works
+	embedAfter   time.Time         // Embed is not tried before this
 	lastError    map[string]string // by step: the failure last logged, so it is said once, not every check
 	lastWhy      string            // the pace last announced
 }
 
 // check runs the steps once. stopped is true when the watcher was told to stop meanwhile.
+//
+// Only Sync and File can make a check count as failed, which is what slows the whole watcher down.
+// Embed keeps its own time (see embed).
 func (w *watcher) check(ctx context.Context) (result checkResult, stopped bool) {
 	started := w.clock.Now()
 	var found int
@@ -146,18 +166,6 @@ func (w *watcher) check(ctx context.Context) (result checkResult, stopped bool) 
 		w.embedPending = w.steps.Embed != nil
 	}
 
-	if w.steps.Embed != nil && w.embedPending {
-		err := w.run(ctx, "prepare new mail for search", func() error { return w.steps.Embed(ctx) })
-		if ctx.Err() != nil {
-			return result, true
-		}
-		if err != nil {
-			result.failed = true
-		} else {
-			w.embedPending = false
-		}
-	}
-
 	err = w.run(ctx, "file mail", func() error { return w.steps.File(ctx) })
 	if ctx.Err() != nil {
 		return result, true
@@ -165,27 +173,65 @@ func (w *watcher) check(ctx context.Context) (result checkResult, stopped bool) 
 	if err != nil {
 		result.failed = true
 	}
-	return result, false
+
+	return result, w.embed(ctx)
 }
 
-// run runs one step. A panic in a step becomes an error, so no step can take the watcher down. A
-// failure is logged when it is new, and so is the recovery; the same failure is not repeated on every
-// check.
-func (w *watcher) run(ctx context.Context, doing string, step func() error) (err error) {
+// embed runs the Embed step when there is something to embed and its pause, if any, is over. stopped
+// is true when the watcher was told to stop meanwhile.
+//
+// The step is the one most likely to be down for hours: it needs a model, and the program that runs
+// the model may not be started. So a failure is told once, however long it lasts and whatever the
+// error says each time, and the tries thin out to one an hour. Each try happens inside an ordinary
+// check, the first one after the pause; the watcher does not wake up just for it.
+func (w *watcher) embed(ctx context.Context) (stopped bool) {
+	if w.steps.Embed == nil || !w.embedPending || w.clock.Now().Before(w.embedAfter) {
+		return false
+	}
+	err := try(func() error { return w.steps.Embed(ctx) })
+	if ctx.Err() != nil {
+		return true // being told to stop is not a failure
+	}
+	if err == nil {
+		if w.embedPause > 0 {
+			w.opts.Log("sully can prepare new mail for search again")
+		}
+		w.embedPending, w.embedPause, w.embedAfter = false, 0, time.Time{}
+		return false
+	}
+	if w.embedPause == 0 {
+		w.embedPause = embedFirstPause
+		w.opts.Log("could not prepare new mail for search: %v. Mail is still checked and filed as usual; sully will try this part again later", err)
+	} else {
+		w.embedPause = min(2*w.embedPause, embedLongestPause)
+	}
+	w.embedAfter = w.clock.Now().Add(w.embedPause)
+	return false
+}
+
+// run runs one step that the whole check depends on (Sync or File). A failure is logged when it is
+// new, and so is the recovery; the same failure is not repeated on every check.
+func (w *watcher) run(ctx context.Context, doing string, step func() error) error {
+	err := try(step)
+	if ctx.Err() != nil {
+		return err // being told to stop is not a failure
+	}
+	switch {
+	case err != nil && w.lastError[doing] != err.Error():
+		w.lastError[doing] = err.Error()
+		w.opts.Log("could not %s: %v. sully will keep trying", doing, err)
+	case err == nil && w.lastError[doing] != "":
+		delete(w.lastError, doing)
+		w.opts.Log("sully can %s again", doing)
+	}
+	return err
+}
+
+// try runs one step. A panic in a step becomes an error, so no step can take the watcher down.
+func try(step func() error) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("it stopped unexpectedly: %v", r)
-		}
-		if ctx.Err() != nil {
-			return // being told to stop is not a failure
-		}
-		switch {
-		case err != nil && w.lastError[doing] != err.Error():
-			w.lastError[doing] = err.Error()
-			w.opts.Log("could not %s: %v. sully will keep trying", doing, err)
-		case err == nil && w.lastError[doing] != "":
-			delete(w.lastError, doing)
-			w.opts.Log("sully can %s again", doing)
 		}
 	}()
 	return step()
