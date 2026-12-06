@@ -130,11 +130,8 @@ func TestMailSullyMovedBackIsStillHeldBackAfterForget(t *testing.T) {
 		t.Errorf("the same Message-ID in another account: UndoneAt %v (candidate: %v), want zero", got, ok)
 	}
 
-	// Forgetting it once more keeps the one mark, and so does forgetting everything.
+	// Forgetting it once more keeps the one mark.
 	if _, err := m.Forget(ctx, ForgetFilter{Sender: "*@northwind.example"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := m.Forget(ctx, ForgetFilter{All: true}); err != nil {
 		t.Fatal(err)
 	}
 	if got := marks(t, m.DB); got != 1 {
@@ -143,7 +140,7 @@ func TestMailSullyMovedBackIsStillHeldBackAfterForget(t *testing.T) {
 	mustFolder(t, m.DB, m.gmail.ID, bridge.Folder{Ref: inboxG, Path: "INBOX", Role: bridge.RoleInbox})
 	m.put(t, mail("filed@example.org", "sam@northwind.example", "Filed by sully", -time.Hour))
 	if got, ok := undoneAt(t, m.DB, m.gmail.ID, "filed@example.org"); !ok || got.IsZero() {
-		t.Errorf("after forgetting everything and reading anew: UndoneAt %v (candidate: %v), want it set", got, ok)
+		t.Errorf("after forgetting again and reading anew: UndoneAt %v (candidate: %v), want it set", got, ok)
 	}
 
 	// A key nobody can read any more makes the marks useless, not an error: the mail counts as new.
@@ -175,8 +172,9 @@ func TestMailMovedBackByHandIsStillHeldBackAfterForget(t *testing.T) {
 	}
 }
 
-// Forgetting everything writes the marks too, before the log goes.
-func TestForgetEverythingKeepsWhatWasMovedBack(t *testing.T) {
+// Forgetting everything leaves nothing that came from mail: no marks, and no key to make them with. Mail
+// the person had moved back then counts as new mail again, which `sully forget --all` says before it runs.
+func TestForgetEverythingLeavesNoMarks(t *testing.T) {
 	m := newMoved(t)
 	if err := m.MarkUndone(ctx, m.logID, t0.Add(time.Hour)); err != nil {
 		t.Fatal(err)
@@ -184,16 +182,29 @@ func TestForgetEverythingKeepsWhatWasMovedBack(t *testing.T) {
 	if err := m.MessageMoved(ctx, m.id, m.inbox.ID, "ref-back"); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := m.Forget(ctx, ForgetFilter{All: true}); err != nil || n != 1 {
-		t.Fatalf("Forget = %d, %v; want 1 message", n, err)
+	// A mark from an earlier, narrower forget goes as well.
+	if _, err := m.Forget(ctx, ForgetFilter{Sender: "*@northwind.example"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := marks(t, m.DB); got != 1 {
+		t.Fatalf("test setup: %d marks after forgetting one sender, want 1", got)
+	}
+	if _, err := m.Forget(ctx, ForgetFilter{All: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := marks(t, m.DB); got != 0 {
+		t.Errorf("%d marks after forgetting everything, want none", got)
+	}
+	if key, err := m.Meta(ctx, metaHeldBackKey); err != nil || key != "" {
+		t.Errorf("the key for the marks is still there after forgetting everything (%v)", err)
 	}
 	if onDisk(t, m.DB, "filed@example.org") || onDisk(t, m.DB, "northwind") {
 		t.Error("the forgotten mail can still be read in the index")
 	}
 	mustFolder(t, m.DB, m.gmail.ID, bridge.Folder{Ref: inboxG, Path: "INBOX", Role: bridge.RoleInbox})
 	m.put(t, mail("filed@example.org", "sam@northwind.example", "Filed by sully", -time.Hour))
-	if got, ok := undoneAt(t, m.DB, m.gmail.ID, "filed@example.org"); !ok || got.IsZero() {
-		t.Errorf("read anew: UndoneAt %v (candidate: %v); want it marked as moved back", got, ok)
+	if got, ok := undoneAt(t, m.DB, m.gmail.ID, "filed@example.org"); !ok || !got.IsZero() {
+		t.Errorf("read anew: UndoneAt %v (candidate: %v); want it to count as new mail", got, ok)
 	}
 }
 

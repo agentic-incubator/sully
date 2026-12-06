@@ -19,6 +19,9 @@ import (
 // the key kept in this index. Candidates looks the hashes up and reports such mail as moved back.
 //
 // Mail without a Message-ID cannot be told apart again once it is forgotten, so it gets no mark.
+//
+// Forgetting everything (ForgetFilter.All) is the exception: it deletes the marks and the key as well,
+// so that an emptied index holds nothing that came from mail.
 
 // metaHeldBackKey is the meta key for the random key the hashes are made with (64 hex digits). It is
 // made the first time a mark is written and never changes.

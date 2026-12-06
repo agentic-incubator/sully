@@ -165,9 +165,9 @@ func forgetAll(ctx context.Context, tx *sql.Tx) (int64, error) {
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM message`).Scan(&n); err != nil {
 		return 0, err
 	}
-	if err := rememberHeldBack(ctx, tx, takenBackSQL); err != nil {
-		return 0, err
-	}
+	// Forgetting everything means everything: the "moved back" marks and the key they were made with go
+	// too, so the index holds nothing that came from mail. The price is that mail the person moved back
+	// may be filed again after the next sync; the command says so before it runs.
 	// The search index is dropped and made again, so not even its word list survives.
 	var ftsSQL string
 	if err := tx.QueryRowContext(ctx, `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'message_fts'`).Scan(&ftsSQL); err != nil {
@@ -193,10 +193,14 @@ func forgetAll(ctx context.Context, tx *sql.Tx) (int64, error) {
 		`DELETE FROM brief`,
 		`DELETE FROM folder`,
 		`UPDATE account SET sync_cursor = ''`,
+		`DELETE FROM held_back`,
 	} {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return 0, err
 		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM meta WHERE key = ?`, metaHeldBackKey); err != nil {
+		return 0, err
 	}
 	return n, nil
 }
