@@ -58,7 +58,7 @@ Drafts, when they come, stay drafts: saved in the client for the person to revie
 | `skills/` | Agent Skills: sully-setup, -brief, -find, -subs, -file, -config, -doctor |
 | `scripts/detect.sh` | Read-only "what's installed" check used by setup |
 | `testdata/` | Made-up mailboxes |
-| `docs/` | bridges.md, engines.md, privacy.md |
+| `docs/` | bridges.md, engines.md, privacy.md, and the explainer page (`index.html` and `assets/`: Jot, Moxie and Sully at the post office, in willy's style) |
 
 ## Working
 
