@@ -187,6 +187,8 @@ type Writer interface {
 	// Derived rows.
 	RebuildSenderStats(ctx context.Context) error
 	PutPurchases(ctx context.Context, messageID int64, rows []Purchase, at time.Time) error
+	// SetPurchaseDuplicate marks one purchase row as a repeat of another (dupOf 0 clears the mark).
+	SetPurchaseDuplicate(ctx context.Context, purchaseID, dupOf int64) error
 	RecordBrief(ctx context.Context, b BriefRecord) (int64, error)
 
 	// Forget deletes metadata, embeddings and derived rows. It returns how many messages went.

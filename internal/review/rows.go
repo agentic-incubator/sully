@@ -31,9 +31,7 @@ type Row struct {
 	Account    string    // the account's own address
 	MailAt     time.Time // when the mail arrived
 
-	storedDup       int64  // purchase.dup_of as the index has it
-	model           string // purchase.model
-	mailExtractedAt int64  // message.extracted_at
+	storedDup int64 // purchase.dup_of as the index has it
 }
 
 // Counts reports whether the row is a purchase in its own right, not a repeat of another mail's row.
@@ -59,8 +57,8 @@ func loadRows(ctx context.Context, ro *sql.DB, start, end time.Time) ([]Row, err
 	from, to := start.Add(-dupMargin).Unix(), end.Add(dupMargin).Unix()
 	rows, err := ro.QueryContext(ctx, `
 		SELECT p.id, p.message_id, p.kind, p.occurred_at, p.merchant, p.amount_minor, p.currency, p.category,
-		  p.order_number, p.description, coalesce(p.dup_of, 0), p.model,
-		  m.received_at, m.extracted_at, m.client_link, m.web_link,
+		  p.order_number, p.description, coalesce(p.dup_of, 0),
+		  m.received_at, m.client_link, m.web_link,
 		  coalesce(fa.display_name, ''), coalesce(fa.email, ''), ac.email
 		FROM purchase p
 		JOIN message m ON m.id = p.message_id
@@ -80,8 +78,8 @@ func loadRows(ctx context.Context, ro *sql.DB, start, end time.Time) ([]Row, err
 		var r Row
 		var occurred, received int64
 		if err := rows.Scan(&r.ID, &r.MessageID, &r.Kind, &occurred, &r.Merchant, &r.AmountMinor, &r.Currency, &r.Category,
-			&r.OrderNumber, &r.Description, &r.storedDup, &r.model,
-			&received, &r.mailExtractedAt, &r.ClientLink, &r.WebLink, &r.FromName, &r.FromEmail, &r.Account); err != nil {
+			&r.OrderNumber, &r.Description, &r.storedDup,
+			&received, &r.ClientLink, &r.WebLink, &r.FromName, &r.FromEmail, &r.Account); err != nil {
 			return nil, err
 		}
 		r.Date = time.Unix(occurred, 0).In(loc)

@@ -79,7 +79,7 @@ func TestSchemaStoresNoBodyText(t *testing.T) {
 }
 
 // writeCalls is every write method of Writer, called with arguments that would succeed on a writable index.
-func writeCalls(f fixture, messageID, logID, inboxID int64) map[string]func(d *DB) error {
+func writeCalls(f fixture, messageID, logID, inboxID, purchaseID int64) map[string]func(d *DB) error {
 	return map[string]func(d *DB) error{
 		"UpsertAccount": func(d *DB) error {
 			_, err := d.UpsertAccount(ctx, bridge.Account{Ref: "g", Client: bridge.ClientAppleMail, Provider: bridge.ProviderGmail, Email: me})
@@ -106,12 +106,13 @@ func writeCalls(f fixture, messageID, logID, inboxID int64) map[string]func(d *D
 			_, err := d.LogFiling(ctx, messageID, "INBOX", "2026/12", t0)
 			return err
 		},
-		"ConfirmFiling":      func(d *DB) error { return d.ConfirmFiling(ctx, logID, t0) },
-		"FailFiling":         func(d *DB) error { return d.FailFiling(ctx, logID, "no") },
-		"MarkUndone":         func(d *DB) error { return d.MarkUndone(ctx, logID, t0) },
-		"PutEmbedding":       func(d *DB) error { return d.PutEmbedding(ctx, messageID, "m", []int8{1}, 1, t0) },
-		"RebuildSenderStats": func(d *DB) error { return d.RebuildSenderStats(ctx) },
-		"PutPurchases":       func(d *DB) error { return d.PutPurchases(ctx, messageID, nil, t0) },
+		"ConfirmFiling":        func(d *DB) error { return d.ConfirmFiling(ctx, logID, t0) },
+		"FailFiling":           func(d *DB) error { return d.FailFiling(ctx, logID, "no") },
+		"MarkUndone":           func(d *DB) error { return d.MarkUndone(ctx, logID, t0) },
+		"PutEmbedding":         func(d *DB) error { return d.PutEmbedding(ctx, messageID, "m", []int8{1}, 1, t0) },
+		"RebuildSenderStats":   func(d *DB) error { return d.RebuildSenderStats(ctx) },
+		"PutPurchases":         func(d *DB) error { return d.PutPurchases(ctx, messageID, nil, t0) },
+		"SetPurchaseDuplicate": func(d *DB) error { return d.SetPurchaseDuplicate(ctx, purchaseID, 0) },
 		"RecordBrief": func(d *DB) error {
 			_, err := d.RecordBrief(ctx, BriefRecord{WindowStart: t0, WindowEnd: t0})
 			return err
@@ -134,6 +135,10 @@ func TestOpenReadOnlyRefusesEveryWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := f.PutPurchases(ctx, messageID, []Purchase{{OccurredAt: t0, Merchant: "Northwind Market", AmountMinor: 6400, Currency: "USD"}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	purchaseID := one[int64](t, f.DB, `SELECT id FROM purchase`)
 	before := counts(t, f.DB)
 
 	ro, err := OpenReadOnly(f.Path())
@@ -147,7 +152,7 @@ func TestOpenReadOnlyRefusesEveryWrite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FolderByPath on a read-only index: %v", err)
 	}
-	calls := writeCalls(f, messageID, logID, inbox.ID)
+	calls := writeCalls(f, messageID, logID, inbox.ID, purchaseID)
 	for name, call := range calls {
 		if err := call(ro); !errors.Is(err, ErrReadOnly) {
 			t.Errorf("%s on a read-only index = %v, want ErrReadOnly", name, err)

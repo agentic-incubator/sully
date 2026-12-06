@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -69,6 +71,47 @@ func (d *DB) PutPurchases(ctx context.Context, messageID int64, rows []Purchase,
 				ScrubCardNumbers(p.OrderNumber), ScrubCardNumbers(p.Description), dup, p.Model, unix(at)); err != nil {
 				return err
 			}
+		}
+		return nil
+	})
+}
+
+// ErrDuplicateChain is returned by SetPurchaseDuplicate when the mark would make a purchase a repeat of
+// itself, or a repeat of a row that is itself a repeat.
+var ErrDuplicateChain = errors.New("a purchase can only repeat a purchase that counts in its own right")
+
+// SetPurchaseDuplicate marks the purchase row purchaseID as a repeat of the row dupOf: the same order
+// seen again in another mail (a shipping notice, a second receipt). dupOf 0 clears the mark, so the row
+// counts again. Nothing else about the row changes, and the mail it came from is not marked as read
+// again.
+//
+// A repeat always points at the row that counts. A row pointing at itself, or at a row that is itself
+// marked as a repeat, is refused with ErrDuplicateChain. A caller that re-marks several rows settles
+// each row before the rows that point at it. ErrNotFound means one of the two rows is not in the index.
+func (d *DB) SetPurchaseDuplicate(ctx context.Context, purchaseID, dupOf int64) error {
+	if dupOf != 0 && dupOf == purchaseID {
+		return fmt.Errorf("purchase %d as a repeat of itself: %w", purchaseID, ErrDuplicateChain)
+	}
+	return d.inTx(ctx, func(tx *sql.Tx) error {
+		target := sql.NullInt64{Int64: dupOf, Valid: dupOf != 0}
+		if target.Valid {
+			var targetDup sql.NullInt64
+			err := tx.QueryRowContext(ctx, `SELECT dup_of FROM purchase WHERE id = ?`, dupOf).Scan(&targetDup)
+			if errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("purchase %d: %w", dupOf, ErrNotFound)
+			} else if err != nil {
+				return err
+			}
+			if targetDup.Valid {
+				return fmt.Errorf("purchase %d as a repeat of %d, which repeats %d: %w", purchaseID, dupOf, targetDup.Int64, ErrDuplicateChain)
+			}
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE purchase SET dup_of = ? WHERE id = ?`, target, purchaseID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return fmt.Errorf("purchase %d: %w", purchaseID, ErrNotFound)
 		}
 		return nil
 	})

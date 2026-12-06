@@ -22,9 +22,11 @@ type BodyReader interface {
 	Body(ctx context.Context, ref bridge.MessageRef, maxChars int) (bridge.Body, error)
 }
 
-// PurchaseStore is the one write this package makes: the purchase rows found in one message.
+// PurchaseStore is the two writes this package makes: the purchase rows found in one message, and the
+// mark on a row that repeats an earlier mail's row.
 type PurchaseStore interface {
 	PutPurchases(ctx context.Context, messageID int64, rows []store.Purchase, at time.Time) error
+	SetPurchaseDuplicate(ctx context.Context, purchaseID, dupOf int64) error
 }
 
 // RefFinder says where the mail client keeps a message.

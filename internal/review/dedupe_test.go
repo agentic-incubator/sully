@@ -172,7 +172,7 @@ func TestExtractRecordsDuplicates(t *testing.T) {
 	if err != nil || rep.Duplicates != 2 || fmt.Sprint(w.purchases()) != fmt.Sprint(before) || fmt.Sprint(w.storedDups()) != fmt.Sprint(want) {
 		t.Errorf("second run = %+v, %v; repeats %v", rep, err, w.storedDups())
 	}
-	// Marking repeats rewrites a mail's rows; it must not make the mail look newly read.
+	// Marking repeats must not make the mail look newly read.
 	var stamps int
 	if err := w.db.Reader().QueryRow(`SELECT count(DISTINCT extracted_at) FROM message`).Scan(&stamps); err != nil || stamps != 1 {
 		t.Errorf("%d different extracted_at values (%v), want 1", stamps, err)
@@ -180,40 +180,102 @@ func TestExtractRecordsDuplicates(t *testing.T) {
 }
 
 // The watcher reads mail as it comes, and a backfill may read a newer mail first. Whichever order the
-// mails are read in, the earliest mail is the purchase.
+// mails are read in, the earliest mail is the purchase. When the earliest mail is read last, rows that
+// were marked as repeats of a later mail are pointed at it instead, and the row they pointed at becomes
+// a repeat itself.
 func TestDuplicatesWhateverOrderMailIsRead(t *testing.T) {
+	const confirmation, shipped, receipt = "Order confirmation FB-88213", "Your order FB-88213 has shipped", "Your receipt for FB-88213"
+	for name, order := range map[string][]string{
+		"as they arrived":                {confirmation, shipped, receipt},
+		"newest first":                   {receipt, shipped, confirmation},
+		"the confirmation last":          {shipped, receipt, confirmation},
+		"the confirmation in the middle": {receipt, confirmation, shipped},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			model := &scriptedModel{answers: map[string]string{}}
+			orderMails(w, model)
+			ctx := context.Background()
+			x := w.extractor(model)
+			ids := map[string]int64{}
+			rows, err := w.db.Reader().Query(`SELECT id, subject FROM message`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for rows.Next() {
+				var id int64
+				var subject string
+				if err := rows.Scan(&id, &subject); err != nil {
+					t.Fatal(err)
+				}
+				ids[subject] = id
+			}
+			_ = rows.Close()
+			rowOf := map[string]int64{} // each mail's purchase row, as first stored
+			for _, subject := range order {
+				if res, err := x.ExtractMessage(ctx, ids[subject]); err != nil || res.Purchases != 1 {
+					t.Fatalf("%s: %+v, %v", subject, res, err)
+				}
+				var id int64
+				if err := w.db.Reader().QueryRow(`SELECT id FROM purchase WHERE message_id = ?`, ids[subject]).Scan(&id); err != nil {
+					t.Fatal(err)
+				}
+				rowOf[subject] = id
+			}
+			want := map[string]string{confirmation: "", shipped: confirmation, receipt: confirmation}
+			if got := w.storedDups(); fmt.Sprint(got) != fmt.Sprint(want) {
+				t.Errorf("recorded repeats = %v, want %v", got, want)
+			}
+			// Marking a repeat changes the mark and nothing else: every row is still the row it was.
+			for subject, id := range rowOf {
+				var now int64
+				if err := w.db.Reader().QueryRow(`SELECT id FROM purchase WHERE message_id = ?`, ids[subject]).Scan(&now); err != nil || now != id {
+					t.Errorf("%s: its purchase row is %d now, was %d (%v)", subject, now, id, err)
+				}
+			}
+		})
+	}
+}
+
+// What recordDuplicates writes goes through the store one mark at a time, and only for rows whose mark
+// changed.
+func TestRecordDuplicatesWritesOnlyChanges(t *testing.T) {
 	w := newWorld(t)
 	model := &scriptedModel{answers: map[string]string{}}
 	orderMails(w, model)
 	ctx := context.Background()
 	x := w.extractor(model)
-	ids := map[string]int64{}
-	rows, err := w.db.Reader().Query(`SELECT id, subject FROM message`)
-	if err != nil {
+	counting := &countingStore{PurchaseStore: x.Store}
+	x.Store = counting
+	if _, err := x.Run(ctx, ExtractOptions{Year: 2025}); err != nil {
 		t.Fatal(err)
 	}
-	for rows.Next() {
-		var id int64
-		var subject string
-		if err := rows.Scan(&id, &subject); err != nil {
-			t.Fatal(err)
-		}
-		ids[subject] = id
+	if counting.marks != 2 {
+		t.Errorf("first run made %d marks, want 2 (the shipping notice and the receipt)", counting.marks)
 	}
-	_ = rows.Close()
-	for _, subject := range []string{"Your receipt for FB-88213", "Order confirmation FB-88213", "Your order FB-88213 has shipped"} {
-		if res, err := x.ExtractMessage(ctx, ids[subject]); err != nil || res.Purchases != 1 {
-			t.Fatalf("%s: %+v, %v", subject, res, err)
-		}
+	puts := counting.puts
+	if _, err := x.Run(ctx, ExtractOptions{Year: 2025}); err != nil {
+		t.Fatal(err)
 	}
-	want := map[string]string{
-		"Order confirmation FB-88213":     "",
-		"Your order FB-88213 has shipped": "Order confirmation FB-88213",
-		"Your receipt for FB-88213":       "Order confirmation FB-88213",
+	if counting.marks != 2 || counting.puts != puts {
+		t.Errorf("a second run wrote again: %d marks, %d rewrites (was 2 and %d)", counting.marks, counting.puts, puts)
 	}
-	if got := w.storedDups(); fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Errorf("recorded repeats = %v, want %v", got, want)
-	}
+}
+
+// countingStore counts the writes that pass through it.
+type countingStore struct {
+	PurchaseStore
+	puts, marks int
+}
+
+func (c *countingStore) PutPurchases(ctx context.Context, messageID int64, rows []store.Purchase, at time.Time) error {
+	c.puts++
+	return c.PurchaseStore.PutPurchases(ctx, messageID, rows, at)
+}
+
+func (c *countingStore) SetPurchaseDuplicate(ctx context.Context, purchaseID, dupOf int64) error {
+	c.marks++
+	return c.PurchaseStore.SetPurchaseDuplicate(ctx, purchaseID, dupOf)
 }
 
 // An order placed on 30 December and its receipt of 2 January are one purchase, counted in December.

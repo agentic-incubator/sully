@@ -382,6 +382,92 @@ func TestPutPurchases(t *testing.T) {
 	}
 }
 
+func TestSetPurchaseDuplicate(t *testing.T) {
+	f := newFixture(t)
+	at := t0.Add(time.Minute)
+	row := func(id, subject string, after time.Duration) (messageID, purchaseID int64) {
+		t.Helper()
+		messageID = f.put(t, mail(id, "orders@northwind.example", subject, after))
+		if err := f.PutPurchases(ctx, messageID, []Purchase{{OccurredAt: t0, Merchant: "Northwind Market", AmountMinor: 6400, Currency: "USD", OrderNumber: "NW-2291"}}, at); err != nil {
+			t.Fatal(err)
+		}
+		return messageID, one[int64](t, f.DB, `SELECT id FROM purchase WHERE message_id = ?`, messageID)
+	}
+	dupOf := func(purchaseID int64) int64 {
+		t.Helper()
+		return one[int64](t, f.DB, `SELECT coalesce(dup_of, 0) FROM purchase WHERE id = ?`, purchaseID)
+	}
+	orderMail, order := row("order1@northwind.example", "Order confirmation NW-2291", 0)
+	_, shipped := row("ship1@northwind.example", "Your order NW-2291 has shipped", time.Hour)
+	_, receipt := row("rcpt1@northwind.example", "Your receipt for NW-2291", 2*time.Hour)
+
+	// Mark, and nothing else about the row or its mail changes.
+	before := one[string](t, f.DB, `SELECT merchant || '|' || amount_minor || '|' || order_number || '|' || extracted_at FROM purchase WHERE id = ?`, shipped)
+	if err := f.SetPurchaseDuplicate(ctx, shipped, order); err != nil {
+		t.Fatal(err)
+	}
+	if got := dupOf(shipped); got != order {
+		t.Errorf("dup_of = %d, want %d", got, order)
+	}
+	if got := one[string](t, f.DB, `SELECT merchant || '|' || amount_minor || '|' || order_number || '|' || extracted_at FROM purchase WHERE id = ?`, shipped); got != before {
+		t.Errorf("the row changed: %q, was %q", got, before)
+	}
+	if n := one[int](t, f.DB, `SELECT count(DISTINCT extracted_at) FROM message WHERE extracted_at > 0`); n != 1 {
+		t.Errorf("marking a repeat must not make a mail look newly read (%d different times)", n)
+	}
+
+	// Refused: itself, a row that is itself a repeat, rows that are not there.
+	for name, tc := range map[string]struct {
+		id, of int64
+		want   error
+	}{
+		"a repeat of itself":      {order, order, ErrDuplicateChain},
+		"a repeat of a repeat":    {receipt, shipped, ErrDuplicateChain},
+		"an unknown row":          {999, order, ErrNotFound},
+		"a repeat of nothing":     {receipt, 999, ErrNotFound},
+		"clearing an unknown row": {999, 0, ErrNotFound},
+	} {
+		if err := f.SetPurchaseDuplicate(ctx, tc.id, tc.of); !errors.Is(err, tc.want) {
+			t.Errorf("%s: %v, want %v", name, err, tc.want)
+		}
+	}
+	if dupOf(order) != 0 || dupOf(receipt) != 0 || dupOf(shipped) != order {
+		t.Errorf("a refused mark changed something: order %d, shipped %d, receipt %d", dupOf(order), dupOf(shipped), dupOf(receipt))
+	}
+
+	// Cleared with 0; clearing a row that counts already is fine.
+	for range 2 {
+		if err := f.SetPurchaseDuplicate(ctx, shipped, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := dupOf(shipped); got != 0 {
+		t.Errorf("after clearing, dup_of = %d", got)
+	}
+
+	// A mark made this way and one made by PutPurchases read the same, and both go when the row they
+	// point at is replaced.
+	if err := f.SetPurchaseDuplicate(ctx, receipt, order); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.PutPurchases(ctx, orderMail, []Purchase{{OccurredAt: t0, Merchant: "Northwind Market", AmountMinor: 6400, Currency: "USD"}}, at); err != nil {
+		t.Fatal(err)
+	}
+	if got := dupOf(receipt); got != 0 {
+		t.Errorf("dup_of must be cleared when the row it points at is gone, got %d", got)
+	}
+
+	// A read-only index refuses.
+	ro, err := OpenReadOnly(f.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ro.Close() }()
+	if err := ro.SetPurchaseDuplicate(ctx, receipt, shipped); !errors.Is(err, ErrReadOnly) {
+		t.Errorf("read-only index: %v, want ErrReadOnly", err)
+	}
+}
+
 func TestRecordBrief(t *testing.T) {
 	f := newFixture(t)
 	now := t0.Add(72 * time.Hour)

@@ -35,7 +35,7 @@ type Deps struct {
 	ModelName string
 	// Source reads a mail's text from the mail client's own copy, into memory only. Any bridge.Source.
 	Source BodyReader
-	// Store is the index's write side (*store.DB). The one write is PutPurchases.
+	// Store is the index's write side (*store.DB). The writes are PutPurchases and SetPurchaseDuplicate.
 	Store PurchaseStore
 	// RO is the index's read-only handle (store.DB.Reader()).
 	RO *sql.DB
