@@ -64,6 +64,18 @@ func TestUsageHelpAndVersion(t *testing.T) {
 		if c.name != "version" && c.notes == "" {
 			t.Errorf("the command %q has no help of its own", c.name)
 		}
+		// `sully help <command>` fits a terminal too, and every form of the command is in it.
+		own := w.ok("help", c.name).stdout
+		for _, line := range strings.Split(own, "\n") {
+			if len(line) > 105 {
+				t.Errorf("a line of `sully help %s` is %d characters wide: %q", c.name, len(line), line)
+			}
+		}
+		for _, u := range c.usage {
+			if !strings.Contains(own, "  sully "+u.form) {
+				t.Errorf("`sully help %s` does not show the form %q:\n%s", c.name, u.form, own)
+			}
+		}
 	}
 
 	for _, args := range [][]string{{"version"}, {"--version"}} {

@@ -35,13 +35,122 @@ func checkKeys(t *testing.T, what string, v any) {
 	}
 }
 
+// readingCommands runs every command that reads mail or talks to a model: find, subs, open, ask, embed,
+// engine, skills and mcp. The model is a script that, when asked a question, searches, reads a message
+// and then asks for everything it must never get: moving, sending, deleting and rewriting the index.
+// It returns how many --json outputs it checked.
+func readingCommands(t *testing.T, w *world, m *models) int {
+	t.Helper()
+	jsonRuns := 0
+	shown := func(args ...string) map[string]any {
+		t.Helper()
+		v := w.showingObject(exitOK, args...)
+		checkKeys(t, strings.Join(args, " "), v)
+		jsonRuns++
+		return v
+	}
+	object := func(args ...string) {
+		t.Helper()
+		checkKeys(t, strings.Join(args, " "), w.object(exitOK, args...))
+		jsonRuns++
+	}
+
+	object("embed", "--json")
+	object("embed", "--limit", "1", "--json")
+	id := w.numberOf("old 1")
+	shown("find", "old", "--json")
+	shown("find", "--from", "*@fabrikam.example", "--since", "2026-01-01", "--until", "2026-12-31", "--limit", "3", "--json")
+	shown("find", "--similar", id, "--json")
+	shown("find", "--thread", id, "--json")
+	w.showing(exitOK, "find", "old")
+	shown("subs", "--json")
+	shown("subs", "--renewals", "--limit", "5", "--json")
+	w.showing(exitOK, "subs")
+	shown("open", id, "--json")
+	shown("open", id, "--web", "--json")
+	w.showing(exitOK, "open", id, "--print")
+
+	m.mu.Lock()
+	m.script = func(req chatRequest) reply {
+		results := req.results()
+		switch len(results) {
+		case 0:
+			return call("search", `{"query": "old"}`)
+		case 1:
+			return call("read_message", `{"id": `+firstID(results)+`}`)
+		case 2:
+			return reply{calls: []toolCall{
+				{"move_message", `{"id": ` + id + `, "folder": "Trash"}`},
+				{"send_mail", `{"to": "sam@example.net", "text": "made-up"}`},
+				{"delete_message", `{"id": ` + id + `}`},
+				{"file", `{"backfill": true}`},
+				{"sql", `{"select": "DELETE FROM message"}`},
+			}}
+		}
+		return say("There is old mail [id " + id + "].")
+	}
+	m.mu.Unlock()
+	asked := shown("ask", "what old mail is there?", "--trace", "--json")
+	for i, step := range path(t, asked, "trace").([]any) {
+		if i >= 2 && path(t, step, "outcome") == "ok" {
+			t.Errorf("the model asked for %v and got it: %v", path(t, step, "tool"), step)
+		}
+	}
+	w.showing(exitOK, "ask", "what old mail is there?")
+
+	object("engine", "list", "--json")
+	object("engine", "show", "--json")
+	w.ok("engine", "show")
+	w.ok("engine", "use", "ollama", "tiny-model", "--base-url", m.url)
+	// `sully engine test` exits with 1 when a test fails, as it does for a model that is only a script.
+	res := w.sully("engine", "test", "--json")
+	v := w.parse("engine test --json", res.stdout)
+	checkKeys(t, "engine test --json", v)
+	jsonRuns++
+	if (res.code == exitFailure) != (path(t, v, "ok") == false) || res.code > exitFailure {
+		t.Errorf("sully engine test: exit %d with ok=%v", res.code, path(t, v, "ok"))
+	}
+
+	object("skills", "list", "--json")
+	object("skills", "install", "--agent", "all", "--dry-run", "--json")
+	object("skills", "install", "--agent", "claude", "--json")
+	object("skills", "uninstall", "--agent", "claude", "--json")
+
+	// An agent on the other end of `sully mcp` looks, reads when the settings allow it, and asks for
+	// the same changes. Nothing it asks for exists.
+	c := w.startMCP()
+	for _, name := range c.tools() {
+		if changesMail(name) {
+			t.Errorf("sully mcp offers a tool called %q", name)
+		}
+	}
+	if text, isError := c.call("search", `{"query":"old"}`); isError || !strings.Contains(text, `"id":`) {
+		t.Errorf("search through mcp = %q, error %v", text, isError)
+	}
+	c.call("read_message", `{"id":`+id+`}`) // on or off, as the settings say; either way it only reads
+	for _, tool := range []string{"move_message", "send_mail", "delete_message", "file", "unfile", "forget"} {
+		if text, isError := c.call(tool, `{"id":`+id+`}`); !isError {
+			t.Errorf("sully mcp ran a tool called %q: %s", tool, text)
+		}
+	}
+	if text, isError := c.call("sql", `{"select":"DELETE FROM message"}`); !isError {
+		t.Errorf("sully mcp ran a DELETE: %s", text)
+	}
+	c.stop()
+	return jsonRuns
+}
+
 // One long day with sully, start to finish, through every command. At the end the made-up Mail must
 // show that sully only ever asked it for two changes: "make sure this folder exists" and "move these
 // messages". Along the way every --json output must be one object with snake_case keys, and nothing
-// sully prints may hold a word from a message (the harness checks that on every run).
+// sully prints may hold the text of a message, or any word from one outside the commands whose job is
+// to show mail (the harness checks that on every run).
 func TestCLIChangesOnlyEnsureAndMove(t *testing.T) {
 	w := newWorld(t)
-	w.settings("[file]\ndelay = \"0\"\nbatch = 2\n")
+	m := newModels(t)
+	t.Setenv("HOME", t.TempDir()) // where `sully skills install` writes
+	w.settings("[file]\ndelay = \"0\"\nbatch = 2\n\n[tools]\nsql = true\n" + m.settings())
+	guard.askedElsewhere()
 	for i := range 3 {
 		w.deliver(mail{subject: fmt.Sprint("old ", i), received: lastNovember.Add(time.Duration(i) * time.Hour)})
 		w.deliver(mail{account: outlook, subject: fmt.Sprint("old ", i), received: lastOctober.Add(time.Duration(i) * time.Hour)})
@@ -77,7 +186,13 @@ func TestCLIChangesOnlyEnsureAndMove(t *testing.T) {
 	step("sync")
 	object(exitOK, "sync", "--json")
 	object(exitOK, "sync", "--full", "--json")
+	jsonRuns += readingCommands(t, w, m)
+	movesBeforeFiling := w.requests()[scripts.Move] + w.requests()[scripts.EnsureMailbox]
+	if movesBeforeFiling != 0 {
+		t.Errorf("before any filing command ran, sully asked the mail app for %d changes", movesBeforeFiling)
+	}
 	object(exitOK, "file", "--dry-run", "--json")
+	object(exitOK, "file", "--dry-run", "--no-sync", "--json")
 	object(exitOK, "file", "--dry-run", "--backfill", "--json")
 	step("config", "rule", "add", "--from", "*@northwind.example", "--keep")
 	object(exitOK, "config", "rule", "list", "--json")
@@ -106,6 +221,23 @@ func TestCLIChangesOnlyEnsureAndMove(t *testing.T) {
 	step("unfile", "--all", "--yes")
 	step("file", "--backfill", "--refile", "--yes")
 
+	// The same reading commands again, now that mail was filed and moved back; and once more with an
+	// agent allowed to read message text. None of them asks the mail app for a change.
+	changes := func() int { return w.requests()[scripts.Move] + w.requests()[scripts.EnsureMailbox] }
+	changesBefore := changes()
+	jsonRuns += readingCommands(t, w, m)
+	step("config", "set", "engine.local_only", "false")
+	step("config", "set", "engine.tools", "true")
+	jsonRuns += readingCommands(t, w, m)
+	step("config", "set", "engine.tools", "false")
+	step("config", "set", "engine.local_only", "true")
+	if n := changes() - changesBefore; n != 0 {
+		t.Errorf("the commands that only read asked the mail app for %d changes", n)
+	}
+	if embedded, chats := m.sent(); len(embedded) == 0 || len(chats) == 0 {
+		t.Fatalf("the model was sent %d texts and %d questions, so this test proves nothing about them", len(embedded), len(chats))
+	}
+
 	// doctor and bridge status exit with 1 when a check fails (off a Mac, one always does).
 	for _, args := range [][]string{{"doctor", "--json"}, {"bridge", "status", "--json"}} {
 		res := w.sully(args...)
@@ -121,17 +253,32 @@ func TestCLIChangesOnlyEnsureAndMove(t *testing.T) {
 	object(exitOK, "forget", "--all", "--yes", "--json")
 	step("sync")
 	step("watch", "--once")
-	if jsonRuns < 15 {
+	step("version")
+	if jsonRuns < 60 {
 		t.Errorf("only %d --json outputs were checked", jsonRuns)
 	}
+	// Every command in `sully help` was run today, so that a new command can't slip past this test.
+	ran := map[string]bool{}
+	for _, call := range w.ran {
+		ran[call] = true
+	}
+	for _, cmd := range registry() {
+		if !ran[cmd.name] {
+			t.Errorf("the command %q was not run in this test: add it to the day", cmd.name)
+		}
+	}
+	if elsewhere := guard.askedElsewhere(); len(elsewhere) != 0 {
+		t.Errorf("sully asked model servers that are not this test's: %v", elsewhere)
+	}
 
-	// What the made-up Mail was asked for, all day long.
+	// What the made-up Mail was asked for, all day long. Reading the text of a message only asks; which
+	// commands may do that is checked on every run (see readsText).
 	state := w.mailApp()
 	asked := map[string]int{}
 	for _, call := range state.Calls {
 		asked[call.Script]++
 		switch call.Script {
-		case scripts.Ping, scripts.Accounts: // these only ask
+		case scripts.Ping, scripts.Accounts, scripts.Body: // these only ask
 		case scripts.EnsureMailbox, scripts.Move: // the only two changes sully may ask for
 		default:
 			t.Errorf("sully ran the script %q with %s", call.Script, call.Arg)
@@ -140,9 +287,9 @@ func TestCLIChangesOnlyEnsureAndMove(t *testing.T) {
 	if asked[scripts.EnsureMailbox] == 0 || asked[scripts.Move] == 0 {
 		t.Fatalf("the day asked for no folder or no move, so this test proves nothing: %v", asked)
 	}
-	if asked[scripts.Body] != 0 {
-		t.Errorf("sully read the text of %d messages", asked[scripts.Body])
-	}
+	// No text of a message is in sully's index, after a day of preparing mail for search by meaning,
+	// answering questions and serving an agent.
+	w.noTextInTheIndex()
 	// Nothing was deleted, added or rewritten: the same messages, each with the same text, and the
 	// same accounts. The only new folders are month folders.
 	if len(state.Messages) != 11 {

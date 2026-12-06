@@ -33,6 +33,7 @@ func (w *world) startMCP() *mcpClient {
 	w.t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
+	w.ran = append(w.ran, "mcp")
 	c := &mcpClient{t: w.t, w: w, in: inW, out: bufio.NewReaderSize(outR, 1<<20), done: make(chan int, 1), before: w.mailFolder()}
 	go func() {
 		code := run(context.Background(), []string{"--config", w.config, "--db", w.db, "mcp"}, inR, outW, &c.stderr)

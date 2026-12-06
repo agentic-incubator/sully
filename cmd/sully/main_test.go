@@ -107,6 +107,8 @@ type world struct {
 	// showsMail is set while a test runs a command whose job is to show mail (find, subs, open, ask):
 	// such a command may print subjects and senders. No command may ever print the text of a message.
 	showsMail bool
+	// ran holds the command of every run of sully in this world, for the test of the whole day.
+	ran []string
 }
 
 func newWorld(t *testing.T) *world {
@@ -168,6 +170,9 @@ func (w *world) sullyWith(ctx context.Context, typed string, args ...string) res
 	w.t.Helper()
 	before := w.mailFolder()
 	bodiesBefore := w.requests()[scripts.Body]
+	if len(args) > 0 {
+		w.ran = append(w.ran, args[0])
+	}
 	var stdout, stderr bytes.Buffer
 	code := run(ctx, append([]string{"--config", w.config, "--db", w.db}, args...), strings.NewReader(typed), &stdout, &stderr)
 	res := result{code: code, stdout: stdout.String(), stderr: stderr.String()}
