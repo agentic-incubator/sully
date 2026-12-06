@@ -63,9 +63,9 @@ Stop here, and say that nothing was changed, in three cases:
   work through. Offer to run setup again once Apple Mail or Thunderbird holds their mail.
 - `os` is `macos`, `os_version` is older than 15, and there is no Thunderbird. sully's Apple Mail support
   is built for macOS 15, 26 and 27. Thunderbird is the other way in.
-- On Linux, Thunderbird was installed from Flatpak or Snap (its path holds `flatpak` or `snap`). The
-  sully add-on cannot reach sully from there yet. A Thunderbird from the distribution's own packages or
-  from thunderbird.net works.
+- On Linux, Thunderbird was installed from Flatpak or Snap (`mail.thunderbird.path` holds `flatpak` or
+  `snap`). The sully add-on cannot reach sully from there yet. A Thunderbird from the distribution's own
+  packages or from thunderbird.net works.
 
 ## Step 2: Install what is missing
 

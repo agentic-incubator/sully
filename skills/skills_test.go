@@ -377,6 +377,57 @@ func TestDetectScriptIsTheRepositorysOwn(t *testing.T) {
 	}
 }
 
+// TestSetupNamesWhatTheCheckPrints holds the setup skill to the answer of detect.sh. The skill tells the
+// agent which fields to read (`mail.thunderbird.present`, `ollama.models`); each one it names must be a
+// field the script prints, and the fields its decisions rest on must be named.
+func TestSetupNamesWhatTheCheckPrints(t *testing.T) {
+	script, err := fs.ReadFile(FS(), "sully-setup/scripts/detect.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer := string(script)
+	at := strings.Index(answer, "printf '{\\n'")
+	if at < 0 {
+		t.Fatal("detect.sh no longer prints its answer the way this test reads it")
+	}
+	answer = answer[at:]
+	top := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(?m)^printf '  "([a-z_]+)":`).FindAllStringSubmatch(answer, -1) {
+		top[m[1]] = true
+	}
+	if len(top) < 8 {
+		t.Fatalf("found only %d fields in the answer of detect.sh: %v", len(top), top)
+	}
+	field := regexp.MustCompile(`^[a-z_]+(\.[a-z_]+)*$`)
+	code, _ := snippets(readSkill(t, "sully-setup"))
+	named := map[string]bool{}
+	for _, c := range code {
+		first, _, _ := strings.Cut(c, ".")
+		if !field.MatchString(c) || !top[first] {
+			continue // a setting such as brief.skip, a command, a value
+		}
+		named[c] = true
+		var parts []string
+		for _, p := range strings.Split(c, ".") {
+			parts = append(parts, `"`+p+`":`)
+		}
+		if err := order(answer, parts...); err != nil {
+			t.Errorf("sully-setup reads `%s`, which detect.sh does not print: %v", c, err)
+		}
+	}
+	for _, want := range []string{"os", "os_version", "memory_gb", "sully.present", "mail.apple_mail.present", "mail.thunderbird.present",
+		"mail.thunderbird.path", "ollama.present", "ollama.models"} {
+		if !named[want] {
+			t.Errorf("sully-setup no longer names the field `%s` of the check", want)
+		}
+	}
+	for value, in := range map[string]string{"`macos`": "os=macos", "`linux`": "os=linux"} {
+		if !strings.Contains(string(script), in) || !strings.Contains(readSkill(t, "sully-setup"), value) {
+			t.Errorf("the value %s: the skill and detect.sh (%s) do not agree", value, in)
+		}
+	}
+}
+
 // order reports whether each text appears in body after the one before it.
 func order(body string, texts ...string) error {
 	at := 0

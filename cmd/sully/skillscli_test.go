@@ -110,9 +110,10 @@ type skillRun struct {
 }
 
 // runSkillLine runs one line on a made-up computer of its own: three old messages in Mail, already
-// read into sully's index, no model server, no background jobs, and a home folder that is thrown away.
-// Whether the command then does well is not the question here. The question is whether sully knows
-// the command, its second word, its options and their values, which is exit code 2 when it does not.
+// read into sully's index, one filing rule, no model server, no background jobs, and a home folder that
+// is thrown away. Whether the command then does well is not the question here. The question is whether
+// sully knows the command, its second word, its options and their values, which is exit code 2 when it
+// does not; and, for `sully config`, whether the setting exists and takes the value.
 func runSkillLine(t *testing.T, args []string) skillRun {
 	t.Helper()
 	w := newWorld(t)
@@ -120,6 +121,7 @@ func runSkillLine(t *testing.T, args []string) skillRun {
 	w.showsMail = true // find and open print senders and subjects; that is their job
 	w.threeMessages()
 	w.ok("sync")
+	w.ok("config", "rule", "add", "--from", "list@northwind.example", "--delay", "7d") // rule 1, for the lines that take one away
 	// A file named without a folder lands in a folder that is thrown away. The next made-up computer is
 	// built from the package's folder again, so this one is left as soon as the line has run.
 	here, err := os.Getwd()
@@ -136,8 +138,13 @@ func runSkillLine(t *testing.T, args []string) skillRun {
 		t.Fatal(err)
 	}
 	out := skillRun{needsYes: strings.Contains(res.stdout+res.stderr, needsYes) || strings.Contains(res.stdout, `"needs_yes": true`)}
-	if res.code == exitUsage {
-		said, _, _ := strings.Cut(strings.TrimSpace(res.stderr), "\n")
+	said, _, _ := strings.Cut(strings.TrimSpace(res.stderr), "\n")
+	switch {
+	case res.code == exitUsage:
+		out.problem = said
+	case res.code != exitOK && args[0] == "config" && !out.needsYes:
+		// Reading or changing a setting needs nothing but the settings file, so here any failure is the
+		// skill's: a setting that does not exist, or a value sully refuses.
 		out.problem = said
 	}
 	return out
@@ -224,6 +231,13 @@ func TestSkillLinesThatSullyTurnsAway(t *testing.T) {
 		"sully bridge install --client lynx": "",
 		"sully engine use":                   "",
 		"sully accounts list":                "",
+		// A setting that does not exist, a value sully refuses, a rule that is not there.
+		"sully config set brief.lenght short":           "",
+		"sully config get no.such.setting":              "",
+		"sully config set brief.length huge":            "",
+		"sully config set brief.deliver markdown,email": "",
+		"sully config set brief.skip heads-up":          "",
+		"sully config rule remove 7":                    "",
 	} {
 		lines := skillLines("made-up", "Run `"+line+"`.")
 		if len(lines) != 1 {

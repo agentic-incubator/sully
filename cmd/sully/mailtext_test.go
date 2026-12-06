@@ -143,8 +143,8 @@ func TestBriefAndReviewNeverWriteMailText(t *testing.T) {
 		t.Errorf("sully printed the text of a mail:\n%s", text)
 	}
 	// not into the index, the files SQLite keeps beside it, the settings, the briefs, the reviews, the
-	// spreadsheet, or anything else in the folders sully may write to:
-	holding, read := mailTextIn(t, filepath.Dir(w.db), filepath.Dir(w.config), out, other, home)
+	// spreadsheet, or anything else in the folders sully may write to (both made-up home folders among them):
+	holding, read := mailTextIn(t, filepath.Dir(w.db), filepath.Dir(w.config), out, other, home, filepath.Join(testRoot, "home"))
 	for _, file := range holding {
 		t.Errorf("%s holds the text of a mail", file)
 	}
