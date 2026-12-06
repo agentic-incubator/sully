@@ -220,7 +220,7 @@ func TestWebLink(t *testing.T) {
 		{"gmail escapes plus and slash", bridge.ProviderGmail, me, "CA+x/y=z@mail.example.com", "", "", "https://mail.google.com/mail/u/0/#search/rfc822msgid%3ACA%2Bx%2Fy%3Dz%40mail.example.com"},
 		{"gmail without a message id", bridge.ProviderGmail, me, "", "Hi", "a@example.org", ""},
 		{"outlook work", bridge.ProviderOutlook, meWork, "abc@example.com", `Invoice "2291"  due`, "billing@acme.example", "https://outlook.office.com/mail/deeplink/search?query=subject%3A%22Invoice+2291+due%22+from%3Abilling%40acme.example"},
-		{"outlook.com", bridge.ProviderOutlook, "dana@outlook.com", "abc@example.com", "", "billing@acme.example", "https://outlook.live.com/mail/0/deeplink/search?query=from%3Abilling%40acme.example"},
+		{"outlook.com", bridge.ProviderOutlook, "made-up-name-for-a-test@outlook.com", "abc@example.com", "", "billing@acme.example", "https://outlook.live.com/mail/0/deeplink/search?query=from%3Abilling%40acme.example"},
 		{"outlook with nothing to search for", bridge.ProviderOutlook, meWork, "abc@example.com", "", "", ""},
 		{"other provider", bridge.ProviderOther, me, "abc@example.com", "Hi", "a@example.org", ""},
 	} {

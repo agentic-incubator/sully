@@ -606,11 +606,11 @@ func TestProviderOf(t *testing.T) {
 		{"Exchange through the Owl add-on", wire.Account{Type: "owl", Emails: []string{"dana@contoso.example"}}, bridge.ProviderOutlook},
 		{"Gmail by its folder", wire.Account{Type: "imap", Emails: []string{"dana@contoso.example"}, Top: []string{"INBOX", "[Gmail]"}}, bridge.ProviderGmail},
 		{"Gmail by its older folder name", wire.Account{Type: "imap", Emails: []string{"dana@example.org"}, Top: []string{"INBOX", "[Google Mail]"}}, bridge.ProviderGmail},
-		{"Gmail by its address", wire.Account{Type: "imap", Emails: []string{"Dana.Reyes@GMail.com"}, Top: []string{"INBOX"}}, bridge.ProviderGmail},
-		{"Outlook by its address", wire.Account{Type: "imap", Emails: []string{"dana.reyes@outlook.com"}, Top: []string{"Inbox"}}, bridge.ProviderOutlook},
-		{"Outlook by a second address", wire.Account{Type: "imap", Emails: []string{"dana@example.org", "dana@hotmail.com"}}, bridge.ProviderOutlook},
+		{"Gmail by its address", wire.Account{Type: "imap", Emails: []string{"Made-Up.Name-For-A-Test@GMail.com"}, Top: []string{"INBOX"}}, bridge.ProviderGmail},
+		{"Outlook by its address", wire.Account{Type: "imap", Emails: []string{"made-up.name-for-a-test@outlook.com"}, Top: []string{"Inbox"}}, bridge.ProviderOutlook},
+		{"Outlook by a second address", wire.Account{Type: "imap", Emails: []string{"dana@example.org", "made-up-name-for-a-test@hotmail.com"}}, bridge.ProviderOutlook},
 		{"any other IMAP account", wire.Account{Type: "imap", Emails: []string{"dana@fabrikam.example"}, Top: []string{"INBOX"}}, bridge.ProviderOther},
-		{"a POP account, even at Gmail", wire.Account{Type: "pop3", Emails: []string{"dana.reyes@gmail.com"}}, bridge.ProviderOther},
+		{"a POP account, even at Gmail", wire.Account{Type: "pop3", Emails: []string{"made-up.name-for-a-test@gmail.com"}}, bridge.ProviderOther},
 		{"no address", wire.Account{Type: "imap"}, bridge.ProviderOther},
 	}
 	for _, tc := range cases {
