@@ -19,9 +19,12 @@ var forgetCommand = command{
 		"  --folder F   mail in one folder, for example 2026/12\n" +
 		"  --all        everything; your accounts and settings stay, and `sully sync` reads the mail again\n" +
 		"  --yes        do not ask (for scripts)\n\n" +
-		"With the mail, sully also forgets its record of having filed it. So `sully unfile` can no longer move\n" +
-		"that mail back, and mail you moved back to the Inbox earlier may be filed again once sully reads it\n" +
-		"anew. Forgetting does not change which mail counts as the backlog.\n",
+		"With the mail, sully forgets its record of having filed it, what it read out of receipts, and what\n" +
+		"it prepared for search. So `sully unfile` can no longer move that mail back.\n\n" +
+		"Mail you moved back to the Inbox earlier stays where you put it, also after sully reads it anew:\n" +
+		"sully keeps one scrambled mark per such mail, from which nothing about the mail can be read. The one\n" +
+		"exception is mail without a Message-ID (rare): sully cannot tell it apart again, so it may be filed\n" +
+		"again. Forgetting does not change which mail counts as the backlog.\n",
 	run: runForget,
 }
 
@@ -73,9 +76,10 @@ func runForget(ctx context.Context, a *app, args []string) error {
 		return err
 	}
 	// The question says what forgetting costs, not only what it spares: with the mail sully forgets
-	// its record of having filed it, and with that its record of what the person moved back.
+	// its record of having filed it. What the person moved back stays held back all the same: the
+	// index keeps a keyed hash for it (store/heldback.go), except for mail without a Message-ID.
 	answer, err := a.mayProceed(ctx, *yes, question+" Your mail itself is not touched. "+
-		"But sully also forgets what it filed: `sully unfile` can no longer move that mail back, and mail you moved back to the Inbox may be filed again.")
+		"But sully also forgets what it filed: `sully unfile` can no longer move that mail back. Mail you moved back to the Inbox stays there.")
 	if err != nil {
 		return err
 	}
