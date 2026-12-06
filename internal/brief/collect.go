@@ -35,19 +35,30 @@ type Bodies interface {
 // Window is the span of time a brief covers: from Start up to, and not including, End.
 type Window struct{ Start, End time.Time }
 
-// Limits cap how much mail one brief reads. A zero value means the default.
+// Limits cap how much mail one brief reads. A zero value means the default. Writer.Limits gives larger
+// ones for a model that can take in more.
 type Limits struct {
 	BodyChars  int // the most characters read of one message (2000)
 	TotalChars int // the most characters of message text in one brief (60000)
 	List       int // the most entries in one section's list (40)
 }
 
+// The default limits: what a brief reads when nothing says how much the model can take in, and the
+// least it reads for a model that can take in little (it is then written in several calls).
+const (
+	defaultBodyChars  = 2000
+	defaultTotalChars = 60000
+	// maxBodyChars is the most of one message a brief reads, however large the model: the start of a
+	// mail is where what it asks for stands, and the rest is better spent on other mail.
+	maxBodyChars = 8000
+)
+
 func (l Limits) withDefaults() Limits {
 	if l.BodyChars <= 0 {
-		l.BodyChars = 2000
+		l.BodyChars = defaultBodyChars
 	}
 	if l.TotalChars <= 0 {
-		l.TotalChars = 60000
+		l.TotalChars = defaultTotalChars
 	}
 	if l.List <= 0 {
 		l.List = 40

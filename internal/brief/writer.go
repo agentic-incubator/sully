@@ -98,6 +98,29 @@ func (w Writer) prompt(r recipe.Recipe, fence agent.Fence) (system, instruction 
 	return strings.TrimRight(system, "\n") + "\n\n" + fence.Rule() + "\n", instruction
 }
 
+// Limits is how much message text a brief written by w reads, for the recipe r: more for a model that
+// can take in more.
+//
+// With no budget, or a small one, it is the default (2000 characters of a message, 60000 in all): a
+// model with a small context then reads the window in several calls. With a large budget, half of what
+// one call can take is for message text, so that the window still goes in one call with room for the
+// list of messages around it. One message gets a fifteenth of that, at least the default 2000 characters
+// and at most 8000, so that more messages are read whole.
+func (w Writer) Limits(r recipe.Recipe) Limits {
+	if w.Budget <= 0 {
+		return Limits{}
+	}
+	if len(w.Recipe.Sections) > 0 {
+		r = w.Recipe
+	}
+	system, instruction := w.prompt(r, agent.FenceWithID("limit"))
+	total := w.limit(system, instruction) / 2
+	if total <= defaultTotalChars {
+		return Limits{}
+	}
+	return Limits{TotalChars: total, BodyChars: min(max(total/15, defaultBodyChars), maxBodyChars)}
+}
+
 // limit is how many bytes of input fit in one call: the budget in tokens, at about three bytes a token,
 // six tenths of it for the input (the rest is for the instructions' overhead and the answer), less the
 // instructions themselves. Zero means no limit.

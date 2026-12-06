@@ -193,7 +193,10 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 		}
 	}
 
-	bundle, err := Collect(ctx, Sources{Recipe: r, Index: d.Index, Mail: d.Mail, Kept: d.Kept, Purchases: d.Purchases, Logf: d.Logf}, res.Window)
+	writer := Writer{Model: d.Model, Recipe: r, Budget: cfg.Engine.ContextTokens, Now: now, Logf: d.Logf}
+	// How much message text is read depends on how much the model can take in (engine.context_tokens).
+	limits := writer.Limits(r)
+	bundle, err := Collect(ctx, Sources{Recipe: r, Index: d.Index, Mail: d.Mail, Kept: d.Kept, Purchases: d.Purchases, Logf: d.Logf, Limits: limits}, res.Window)
 	if err != nil {
 		return res, fmt.Errorf("the mail for the brief could not be gathered: %w", err)
 	}
@@ -205,7 +208,7 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 		return res, nil
 	}
 
-	md, err := Writer{Model: d.Model, Recipe: r, Budget: cfg.Engine.ContextTokens, Now: now, Logf: d.Logf}.Write(ctx, bundle)
+	md, err := writer.Write(ctx, bundle)
 	if err != nil {
 		return res, err
 	}
