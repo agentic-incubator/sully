@@ -1,0 +1,103 @@
+# Commands
+
+You rarely need these: the skills run them for you. This is the list `sully help` prints, without the
+options. `sully help <command>` explains one, and every command that only looks takes `--json`.
+
+## Your accounts and your mail program
+
+| Command | What it does |
+| --- | --- |
+| `sully accounts` | list the mail accounts sully found, and which it uses |
+| `sully accounts use <email>... \| --all` | choose which accounts sully works with |
+| `sully bridge status` | check that sully can read and move mail in your mail app |
+| `sully bridge probe` | write a layout report of Apple Mail's index (no mail) |
+| `sully bridge install` | set a mail app up for sully (Thunderbird needs an add-on) |
+| `sully bridge uninstall` | take away what `bridge install` wrote for Thunderbird |
+| `sully sync` | read what is new in your mail app into sully's index |
+
+How sully talks to each mail program is in [bridges.md](bridges.md).
+
+## Filing
+
+| Command | What it does |
+| --- | --- |
+| `sully watch` | the background service: record new mail, file what is due |
+| `sully file` | file mail into Year/Month folders now |
+| `sully unfile --since D \| --folder F \| --all` | move filed mail back to where it came from |
+| `sully config rule list` | list the filing rules |
+| `sully config rule add <conditions> --keep \| --delay D` | add a filing rule (see `sully help config`) |
+| `sully config rule remove N` | remove filing rule number N |
+
+How filing works, step by step, is in [filing.md](filing.md).
+
+## Finding and asking
+
+| Command | What it does |
+| --- | --- |
+| `sully find "words"` | search your mail by words and by meaning |
+| `sully find --similar ID` | mail that says much the same as one message |
+| `sully find --thread ID` | the whole conversation a message belongs to |
+| `sully ask "question"` | ask about your mail in your own words |
+| `sully subs` | newsletters, shops and services that keep writing to you |
+| `sully open <id>` | open one message in your mail app |
+| `sully embed` | prepare mail for search by meaning (catch up) |
+
+## The brief and the year in review
+
+| Command | What it does |
+| --- | --- |
+| `sully brief` | write a brief of your mail since the last one |
+| `sully brief sections` | the sections a brief can have, and their options |
+| `sully brief preview` | try your brief's settings on a made-up mailbox |
+| `sully review --year Y` | write the year in your mail: money first, then the rest |
+| `sully extract --year Y` | read a year's receipts, so the review can add them up |
+
+What a brief looks like, and every section it can have, is in [brief.md](brief.md).
+
+## The model
+
+| Command | What it does |
+| --- | --- |
+| `sully engine list` | the engines sully can use to answer and to write |
+| `sully engine show` | the engine in use, and where mail text goes |
+| `sully engine use <engine>` | choose the engine and its model |
+| `sully engine test` | check that the engine answers, uses tools and is not misled |
+
+Choosing one is covered in [engines.md](engines.md).
+
+## Background jobs, settings and skills
+
+| Command | What it does |
+| --- | --- |
+| `sully schedule install` | watch your mail and write your brief in the background |
+| `sully schedule remove` | stop the background jobs and remove them |
+| `sully schedule show` | how the background jobs are doing, and when a brief is due |
+| `sully config path` | print where the settings file is |
+| `sully config show` | print every setting |
+| `sully config get <key>` | print one setting, for example file.delay |
+| `sully config set <key> <value>` | change one setting |
+| `sully config edit` | edit the settings file; it is checked before it is saved |
+| `sully skills install --agent NAME\|all` | give your agent sully's skills |
+| `sully skills uninstall --agent NAME\|all` | take them away again |
+| `sully skills list` | which agents have sully's skills |
+| `sully mcp` | an MCP server: lets an agent ask about your mail |
+
+## Upkeep
+
+| Command | What it does |
+| --- | --- |
+| `sully forget --sender X \| --folder F \| --all` | empty sully's index of some mail (the mail itself stays) |
+| `sully doctor` | check every part of sully and say what to fix |
+| `sully version` | print sully's version |
+
+## Where things live
+
+| What | Where |
+| --- | --- |
+| Your briefs and reviews | `~/Documents/sully`, or the folder, Obsidian vault or Notion page you chose |
+| Settings | `~/.config/sully/config.toml` (no secrets in it) |
+| sully's index | `~/.local/share/sully/sully.db`, readable by your user only |
+| Your mail | Where it always was: in Apple Mail or Thunderbird, and at Gmail or Outlook |
+
+The full list, logs and Thunderbird's helper file included, is in
+[privacy.md](privacy.md#where-it-lives).

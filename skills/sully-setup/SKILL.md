@@ -76,7 +76,7 @@ Ask before each item. One question, one install, then run the check from step 1 
 | Situation | What to do |
 | --- | --- |
 | Homebrew is present | `brew install --cask agentic-incubator/tap/sully` |
-| No Homebrew | Download the release file for this computer with `curl`, check it and unpack it, as the "Without Homebrew" steps in the README at https://github.com/agentic-incubator/sully say. The file is `darwin_arm64` for an Apple chip (`arch` prints `arm64`), `darwin_amd64` for an Intel Mac, `linux_amd64` or `linux_arm64` on Linux. Take the version from https://github.com/agentic-incubator/sully/releases/latest. Say the file's name and size and ask before downloading. Put `sully` in a folder on the PATH, such as `~/.local/bin`. |
+| No Homebrew | Download the release file for this computer with `curl`, check it and unpack it, as the "Without Homebrew" steps at https://github.com/agentic-incubator/sully/blob/main/docs/install.md say. The file is `darwin_arm64` for an Apple chip (`arch` prints `arm64`), `darwin_amd64` for an Intel Mac, `linux_amd64` or `linux_arm64` on Linux. Take the version from https://github.com/agentic-incubator/sully/releases/latest. Say the file's name and size and ask before downloading. Put `sully` in a folder on the PATH, such as `~/.local/bin`. |
 
 Never build sully from source for the person: every release is ready to run, and building needs Go.
 If sully is present but old, offer `brew upgrade sully`, or the same download again. Settings carry over.
