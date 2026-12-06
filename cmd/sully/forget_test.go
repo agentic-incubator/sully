@@ -46,7 +46,7 @@ func TestForget(t *testing.T) {
 	// Asked, and the answer is no.
 	answer(t, true)
 	no := w.sullyWith(context.Background(), "n\n", "forget", "--all")
-	if no.code != exitOK || !strings.Contains(no.stderr, "Forget everything sully knows about your mail? Your mail itself is not touched. [y/N]") || !strings.Contains(no.stderr, "Nothing was forgotten") || w.messagesInIndex() != 3 {
+	if no.code != exitOK || !strings.Contains(no.stderr, "Forget everything sully knows about your mail? Your mail itself is not touched. But sully also forgets what it filed") || !strings.Contains(no.stderr, "mail you moved back to the Inbox may be filed again. [y/N]") || !strings.Contains(no.stderr, "Nothing was forgotten") || w.messagesInIndex() != 3 {
 		t.Errorf("forget answered with no: exit %d, stderr %q, %d messages left", no.code, no.stderr, w.messagesInIndex())
 	}
 	answer(t, false)

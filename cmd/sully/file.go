@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -9,16 +10,20 @@ import (
 	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/filer"
 	"github.com/agentic-incubator/sully/internal/store"
+	"github.com/agentic-incubator/sully/internal/syncer"
 )
 
 var fileCommand = command{
 	name: "file",
 	usage: []usageLine{
-		{"file [--dry-run] [--backfill] [--yes] [--refile] [--account EMAIL] [--json]", "file mail into Year/Month folders now"},
+		{"file [--dry-run] [--backfill] [--yes] [--refile] [--no-sync] [--account EMAIL] [--json]", "file mail into Year/Month folders now"},
 	},
 	notes: "Without options it files what is due: new mail whose delay has passed. This is what `sully watch` does\n" +
 		"by itself, so you rarely need it.\n\n" +
+		"It first reads what is new in your mail app, the way `sully sync` does, so that it works from your\n" +
+		"mailbox as it is now: mail you read, moved or deleted a minute ago is seen. A dry run does the same.\n\n" +
 		"  --dry-run    show what would be filed, and move nothing\n" +
+		"  --no-sync    work from what sully already knows, without reading what is new first\n" +
 		"  --backfill   also file the mail that was in your Inbox before sully started. It shows the counts per\n" +
 		"               month first and asks before moving anything. Stop it with Ctrl-C at any time and run the\n" +
 		"               same command again to carry on where it stopped.\n" +
@@ -36,6 +41,8 @@ type fileView struct {
 	Backfill    bool        `json:"backfill"`
 	Refile      bool        `json:"refile"`
 	FilingSince string      `json:"filing_since"` // mail that arrived before this is the backlog
+	Synced      bool        `json:"synced"`       // true: sully read what is new in the mail app first
+	NewMessages int         `json:"new_messages"` // messages that first read recorded
 	Plan        planView    `json:"plan"`
 	Ran         bool        `json:"ran"`       // false: nothing was asked of the mail app
 	NeedsYes    bool        `json:"needs_yes"` // true: nothing was moved because nobody said yes
@@ -118,6 +125,7 @@ func runFile(ctx context.Context, a *app, args []string) error {
 	refile := fs.Bool("refile", false, "")
 	account := fs.String("account", "", "")
 	asJSON := fs.Bool("json", false, "")
+	noSync := fs.Bool("no-sync", false, "")
 	if err := noWords(a.parse(fs, args)); err != nil {
 		return err
 	}
@@ -126,9 +134,10 @@ func runFile(ctx context.Context, a *app, args []string) error {
 		return err
 	}
 
-	// A dry run only reads sully's index: it needs neither the mail app nor the right to write.
+	// A dry run without the first read only reads sully's index: it needs neither the mail app nor
+	// the right to write.
 	var db *store.DB
-	if *dryRun {
+	if *dryRun && *noSync {
 		db, err = a.readIndex()
 	} else {
 		db, err = a.existingIndex()
@@ -136,9 +145,19 @@ func runFile(ctx context.Context, a *app, args []string) error {
 	if err != nil {
 		return err
 	}
+	// Before the first `sully sync` there is no line between old mail and new, and this stops here:
+	// filing never draws that line itself.
 	f, err := a.newFiler(ctx, db, cfg.File)
 	if err != nil {
 		return err
+	}
+	view := fileView{DryRun: *dryRun, Backfill: *backfill, Refile: *refile, FilingSince: f.Since.Format(time.RFC3339)}
+	if !*noSync {
+		n, err := a.quickSync(ctx, db, cfg)
+		if err != nil {
+			return fmt.Errorf("sully could not read what is new in your mail app before filing, so nothing was moved (--no-sync files from what sully already knows): %w", err)
+		}
+		view.Synced, view.NewMessages = true, n
 	}
 	opts := filer.Options{Backfill: *backfill, Refile: *refile}
 	if *account != "" {
@@ -148,7 +167,6 @@ func runFile(ctx context.Context, a *app, args []string) error {
 		}
 		opts.AccountIDs = []int64{id}
 	}
-	view := fileView{DryRun: *dryRun, Backfill: *backfill, Refile: *refile, FilingSince: f.Since.Format(time.RFC3339)}
 
 	// A backfill always shows its plan first. So does a dry run, which stops there.
 	if *dryRun || *backfill {
@@ -207,6 +225,39 @@ func runFile(ctx context.Context, a *app, args []string) error {
 		printReport(a, report, "Filed", "file")
 	}
 	return afterRun(ctx, a, report, runErr)
+}
+
+// quickSync reads what is new in the mail app into sully's index, the way `sully sync` does, and
+// returns how many messages were new. It is what `sully file` does before it decides anything, so that
+// mail the person read, moved or deleted since the last look is seen. It does not prepare mail for
+// search by meaning: `sully sync`, `sully embed` and the watcher do that.
+//
+// It is only called once the line between old mail and new exists, so it never draws that line.
+func (a *app) quickSync(ctx context.Context, db *store.DB, cfg config.Config) (int, error) {
+	mail, err := a.bridge()
+	if err != nil {
+		return 0, err
+	}
+	accounts, _, _, err := look(ctx, mail, db, cfg, a.now())
+	if err != nil {
+		return 0, err
+	}
+	if inUse(accounts) == 0 {
+		return 0, errors.New("no Gmail or Outlook account is in use. Run `sully accounts` to see what your mail app has")
+	}
+	res, err := syncer.Run(ctx, mail, db, syncer.Options{Refresh: refreshRoles, Now: a.now})
+	if err != nil {
+		return res.New, err
+	}
+	_ = db.SetMeta(ctx, metaLastSync, a.now().UTC().Format(time.RFC3339))
+	if res.New > 0 || res.Left > 0 {
+		a.errf("Read what is new in your mail app first: %s", count(res.New, "new message"))
+		if res.Left > 0 {
+			a.errf(", and %s had left the Inbox or Sent by your own hand", count(res.Left, "message"))
+		}
+		a.errf(".\n")
+	}
+	return res.New, nil
 }
 
 // newFiler builds the filer every command uses: the same rules, clock and time zone, and the line

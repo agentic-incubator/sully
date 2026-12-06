@@ -72,7 +72,10 @@ func runForget(ctx context.Context, a *app, args []string) error {
 	if err != nil {
 		return err
 	}
-	answer, err := a.mayProceed(ctx, *yes, question+" Your mail itself is not touched.")
+	// The question says what forgetting costs, not only what it spares: with the mail sully forgets
+	// its record of having filed it, and with that its record of what the person moved back.
+	answer, err := a.mayProceed(ctx, *yes, question+" Your mail itself is not touched. "+
+		"But sully also forgets what it filed: `sully unfile` can no longer move that mail back, and mail you moved back to the Inbox may be filed again.")
 	if err != nil {
 		return err
 	}
