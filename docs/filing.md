@@ -39,6 +39,29 @@ sully config rule list                                   # see them, numbered
 sully config rule remove 2                               # take rule 2 away
 ```
 
+### Subjects and replies
+
+A subject pattern is checked against the **whole subject line, as your mail program shows it**. Upper
+and lower case do not matter, and spaces at the start and end are ignored. Nothing else is cleaned
+up: a "Re:" or "Fwd:" in front is part of the subject. With Apple Mail this is certain. With Thunderbird
+it is expected but not yet tried for real.
+
+So a rule for `Team update*` matches "Team update: week 49", but **not** "Re: Team update: week 49".
+To catch the replies and forwards too, give more than one pattern, or put a `*` in front:
+
+```sh
+# one rule, three patterns: any one of them is enough
+sully config rule add --subject "Team update*" --subject "Re: Team update*" --subject "Fwd: Team update*" --keep
+
+# or: "Team update" anywhere in the subject, whatever comes before it
+sully config rule add --subject "*Team update*" --keep
+```
+
+The second way is shorter and also covers "RE:", "FW:" and other mail programs' ways of writing them.
+It also matches any subject that only mentions the words, so check it with `sully file --dry-run`.
+
+In the settings file the same rule is written `subject = ["Team update*", "Re: Team update*"]`.
+
 ## Taking it back
 
 `sully unfile` moves filed mail back to the Inbox (or to Sent, for mail you sent). It says how many
