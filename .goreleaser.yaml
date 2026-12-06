@@ -63,7 +63,9 @@ homebrew_casks:
     repository:
       owner: agentic-incubator
       name: homebrew-tap
-      token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
+      # Plain .Env here: this field does not know envOrDefault (the 0.1.0 release failed on it). The
+      # release workflow always sets the variable, empty when the secret is missing.
+      token: '{{ .Env.HOMEBREW_TAP_TOKEN }}'
     homepage: https://github.com/agentic-incubator/sully
     description: "Reads, briefs and files your mail through Apple Mail or Thunderbird; never sends"
     caveats: |
