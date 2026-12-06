@@ -275,21 +275,20 @@ func (c *collector) needsYou() error {
 	if !ok {
 		return nil
 	}
-	loops, err := c.src.Index.NeedsYou(c.ctx, query.LoopOptions{VIP: s.List("vip"), IncludeCC: s.Bool("include_cc"), Limit: c.loopLimit(s)})
+	// The index is asked for every open conversation whose last mail came in since the window began,
+	// and the ones whose last mail came after it ended are left out here, before the list is cut.
+	loops, err := c.src.Index.NeedsYou(c.ctx, query.LoopOptions{VIP: s.List("vip"), IncludeCC: s.Bool("include_cc"), Since: c.w.Start})
 	if err != nil {
 		return fmt.Errorf("reading who is waiting for you from the index: %w", err)
 	}
 	bl := block{section: s.Name, title: s.Heading}
-	for _, l := range first(loops, c.loopLimit(s)) {
+	for _, l := range first(c.inWindow(loops), c.loopLimit(s)) {
 		var notes []string
 		if l.VIP {
 			notes = append(notes, "VIP")
 		}
 		if copiedOnly(l.Message) {
 			notes = append(notes, "the reader was only copied (cc)")
-		}
-		if l.Since.Before(c.w.Start) {
-			notes = append(notes, fmt.Sprintf("still waiting since %s (%s)", c.day(l.Since), days(l.DaysWaiting)))
 		}
 		if l.MessageCount > 1 {
 			notes = append(notes, fmt.Sprintf("%d messages in the conversation", l.MessageCount))
@@ -299,6 +298,22 @@ func (c *collector) needsYou() error {
 	c.put(bl)
 	return nil
 }
+
+// inWindow keeps the conversations whose last mail is inside the brief's window. A brief tells what
+// happened in its window and nothing older: a conversation that went quiet before it began was told in
+// an earlier brief.
+func (c *collector) inWindow(loops []query.Loop) []query.Loop {
+	var out []query.Loop
+	for _, l := range loops {
+		if c.within(l.Since) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// within reports whether a moment is inside the brief's window: from Start up to, and not including, End.
+func (c *collector) within(t time.Time) bool { return !t.Before(c.w.Start) && t.Before(c.w.End) }
 
 func (c *collector) waitingOn() error {
 	s, ok := c.section(recipe.WaitingOn)
@@ -310,7 +325,7 @@ func (c *collector) waitingOn() error {
 		return fmt.Errorf("reading who you are waiting for from the index: %w", err)
 	}
 	bl := block{section: s.Name, title: s.Heading}
-	for _, l := range first(loops, c.loopLimit(s)) {
+	for _, l := range first(c.inWindow(loops), c.loopLimit(s)) {
 		var names []string
 		for _, a := range first(l.With, 4) {
 			names = append(names, who(a))

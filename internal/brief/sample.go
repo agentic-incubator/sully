@@ -290,7 +290,12 @@ func (s *sampleMail) loops(list []sampleLoop, waiting bool) []query.Loop {
 
 // NeedsYou lists the sample conversations where somebody waits for the person.
 func (s *sampleMail) NeedsYou(_ context.Context, opts query.LoopOptions) ([]query.Loop, error) {
-	loops := s.loops(s.file.NeedsYou, false)
+	var loops []query.Loop
+	for _, l := range s.loops(s.file.NeedsYou, false) {
+		if !l.Since.Before(opts.Since) {
+			loops = append(loops, l) // like the index: only conversations whose last mail came since then
+		}
+	}
 	if opts.Limit > 0 {
 		loops = first(loops, opts.Limit)
 	}

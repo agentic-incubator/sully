@@ -6,14 +6,14 @@
 
 Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venue deposit confirmed by Monday.
 
-## Needs you (8)
+## Needs you (7)
 
 - **Acme billing** (Outlook, VIP): disputes invoice 2291 for $3,400.00 and asks for a call this week. [open](https://example.com/sample-mail/11)
 - **Dana Reyes** (Gmail, VIP): confirm the venue deposit of $450.00 by Monday, or the venue releases the date. [open](https://example.com/sample-mail/1)
 - **Sam Okafor** (Gmail): which logo, A or B? The printer needs to know by Wednesday. [open](https://example.com/sample-mail/2)
 - **Priya Nair** (Gmail): dinner on Friday at 19:00? She books if you say yes before Thursday. [open](https://example.com/sample-mail/3)
 - **Riley Chen** (Outlook, cc): wants sign-off on the Q1 plan by Thu 10 Dec, 14:00. [open](https://example.com/sample-mail/12)
-- and 3 more
+- and 2 more
 
 ## Dates and deadlines (5)
 
@@ -22,11 +22,6 @@ Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venu
 - **Wed 9 Dec**: comments on the offsite agenda (Elena Petrova)
 - **Thu 10 Dec, 14:00**: Q1 plan sign-off, and the quarterly review with Acme (Riley Chen, Jordan Lee)
 - **Tue 29 Dec**: cabinets arrive, the garage must be free (Tom Becker)
-
-## Waiting on (2)
-
-- **Harbour Homes**: you reported the leaking tap on Fri 27 Nov, 8 days ago. [open](https://example.com/sample-mail/22)
-- **Pat Molina**: you asked for the renewal quote on Mon 30 Nov. [open](https://example.com/sample-mail/21)
 
 ## Money (5)
 

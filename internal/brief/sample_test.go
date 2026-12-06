@@ -150,8 +150,23 @@ func TestSampleFeedsEverySection(t *testing.T) {
 		if sec.Name == recipe.AtAGlance || sec.Name == recipe.Deadlines {
 			continue // written from the other sections' mail
 		}
+		if sec.Name == recipe.WaitingOn {
+			// The sample's unanswered mail was sent three and eight days ago: before the one-day
+			// window, so it is not listed. Mail sent inside a one-day window cannot have waited the
+			// usual three days (waiting-on.after) yet.
+			if _, ok := blockOf(b, sec.Name); ok {
+				t.Errorf("the sample lists mail from before the window under %q", sec.Name)
+			}
+			continue
+		}
 		if _, ok := blockOf(b, sec.Name); !ok {
 			t.Errorf("the sample has nothing for the section %q", sec.Name)
+		}
+	}
+	// Messages 21, 22 and 23 are open conversations from before the window: no section may show them.
+	for _, id := range []int64{21, 22, 23} {
+		if b.messageByID(id) != nil {
+			t.Errorf("message %d is from before the window, and is in the brief's input", id)
 		}
 	}
 	if listed, read := b.Messages(); listed < 30 || read < 15 {

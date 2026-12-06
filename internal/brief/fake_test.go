@@ -143,7 +143,7 @@ var (
 	parcel = query.Address{Name: "Tailspin Parcels", Email: "track@tailspin.example.com"}
 )
 
-// testMail is a small made-up window: nine messages received, one sent earlier that still waits.
+// testMail is a small made-up window: nine messages received, and one sent that still waits for an answer.
 func testMail() (*fakeIndex, *fakeMail) {
 	venue := msg(1, 600, me, dana, "Venue deposit", false)
 	prizeMail := msg(2, 500, me, prize, "Prize notice", false)
@@ -151,7 +151,7 @@ func testMail() (*fakeIndex, *fakeMail) {
 	receipt := msg(4, 400, me, nwind, "Your receipt from Northwind Internet", true)
 	listMail := msg(5, 380, meWork, sam, "[acme-list] Kitchen remodel: new start date", true)
 	listMail.ThreadID = 900
-	quote := msg(6, 60*24*5, meWork, query.Address{Name: "Casey", Email: meWork}, "Quote for the kitchen", false)
+	quote := msg(6, 60*20, meWork, query.Address{Name: "Casey", Email: meWork}, "Quote for the kitchen", false)
 	quote.To = []query.Address{sam}
 	signin := msg(7, 300, meWork, guard1, "New sign-in to your account", true)
 	plan := msg(8, 200, meWork, riley, "Q1 plan for sign-off", false)
@@ -192,7 +192,7 @@ func testMail() (*fakeIndex, *fakeMail) {
 			{ThreadID: 108, Subject: "Q1 plan for sign-off", Message: plan, With: []query.Address{riley}, Since: plan.Date, MessageCount: 1},
 		},
 		waiting: []query.Loop{
-			{ThreadID: 106, Subject: "Quote for the kitchen", Message: quote, With: []query.Address{sam}, Since: quote.Date, DaysWaiting: 5, MessageCount: 1},
+			{ThreadID: 106, Subject: "Quote for the kitchen", Message: quote, With: []query.Address{sam}, Since: quote.Date, MessageCount: 1},
 		},
 		renewals: []query.Renewal{{
 			Subscription: query.Subscription{
