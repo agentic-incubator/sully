@@ -1,4 +1,4 @@
 interface:
   display_name: "Set up sully"
-  short_description: "Install sully and connect it to Apple Mail, one step at a time"
+  short_description: "Install sully and connect it to Apple Mail or Thunderbird, one step at a time"
   default_prompt: "Set up sully for my mail."
