@@ -431,6 +431,32 @@ func noSignal(t *testing.T, ch <-chan struct{}, what string) {
 	}
 }
 
+// settled returns once everything sent so far has arrived, by sending one request through the host
+// to the add-on and waiting for its answer. Two things then hold, and neither depends on timing:
+//
+//   - The host has taken up this sully's connection. It reads a sully's requests only after that, so
+//     from here on every event the add-on sends is passed on. Before it, an event is not: a
+//     connection counts as open as soon as the system has queued it, which is before the host has
+//     seen it.
+//   - Every event the add-on sent before the answer has been handled by the bridge, because one
+//     connection keeps its order.
+func settled(t *testing.T, b *Bridge) {
+	t.Helper()
+	var res wire.PingResult
+	if err := b.call(testContext(t), wire.OpPing, nil, &res); err != nil {
+		t.Fatalf("sully could not ask the add-on anything: %v", err)
+	}
+}
+
+// nothingWaiting fails the test if a wake-up is waiting. Called after settled, when nothing is on
+// its way either, it shows that no wake-up was sent.
+func nothingWaiting(t *testing.T, ch <-chan struct{}, what string) {
+	t.Helper()
+	if len(ch) > 0 {
+		t.Fatalf("a signal that should not have come: %s", what)
+	}
+}
+
 func TestNewMail(t *testing.T) {
 	socket := socketIn(t)
 	b := newBridge(t, Options{Socket: socket})
@@ -440,41 +466,56 @@ func TestNewMail(t *testing.T) {
 
 	h := answering(t, socket, pong(addon.Version(), wire.Protocol))
 	waitSignal(t, ch, "connecting: mail may have arrived while sully was away")
-	noSignal(t, ch, "nothing happened")
+	settled(t, b)
+	nothingWaiting(t, ch, "nothing happened")
 
 	h.addonWrites(wire.Event{Event: wire.EventNewMail, Data: json.RawMessage(`{"account":"account1","path":"INBOX","count":1}`)})
 	waitSignal(t, ch, "new mail")
 	h.addonWrites(wire.Event{Event: wire.EventMoved, Data: json.RawMessage(`{"account":"account1","to":"2026/12","count":1}`)})
-	noSignal(t, ch, "a move is not new mail")
+	settled(t, b)
+	nothingWaiting(t, ch, "a move is not new mail")
 
 	// Several arrivals while nobody is looking add up to one wake-up, and nothing blocks.
 	for range 5 {
 		h.addonWrites(wire.Event{Event: wire.EventNewMail, Data: json.RawMessage(`{"count":1}`)})
 	}
+	settled(t, b)
 	waitSignal(t, ch, "new mail, several times")
+	nothingWaiting(t, ch, "five arrivals are one wake-up, not two")
 
 	// Thunderbird is closed and opened again: sully reconnects by itself.
+	b.mu.Lock()
+	old := b.c
+	b.mu.Unlock()
 	_ = h.toHost.Close()
 	if err := h.wait(); err != nil {
 		t.Fatal(err)
 	}
-	for len(ch) > 0 {
-		<-ch
+	// The host is gone; wait until sully has noticed. Nothing can still arrive on the old
+	// connection after that, so the next wake-up can only come from connecting again.
+	select {
+	case <-old.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("sully did not notice that Thunderbird was closed")
 	}
+	nothingWaiting(t, ch, "Thunderbird closing is not new mail")
 	h2 := answering(t, socket, pong(addon.Version(), wire.Protocol))
 	waitSignal(t, ch, "reconnecting")
+	// The wake-up says the connection is open, not that the host has taken it up yet.
+	settled(t, b)
+	nothingWaiting(t, ch, "connecting again is one wake-up, not two")
 	h2.addonWrites(wire.Event{Event: wire.EventNewMail, Data: json.RawMessage(`{"count":1}`)})
 	waitSignal(t, ch, "new mail after reconnecting")
 
 	// A second listener gets its own wake-ups.
 	ctx2, cancel2 := context.WithCancel(testContext(t))
 	ch2 := b.NewMail(ctx2)
-	for len(ch) > 0 {
-		<-ch
-	}
 	h2.addonWrites(wire.Event{Event: wire.EventNewMail, Data: json.RawMessage(`{"count":1}`)})
 	waitSignal(t, ch, "the first listener")
 	waitSignal(t, ch2, "the second listener")
+	settled(t, b)
+	nothingWaiting(t, ch, "one arrival is one wake-up for the first listener")
+	nothingWaiting(t, ch2, "one arrival is one wake-up for the second listener")
 
 	cancel()
 	cancel2()

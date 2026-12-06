@@ -296,7 +296,15 @@ func (b *Bridge) connect(ctx context.Context) (*conn, error) {
 			continue
 		}
 		b.c = newConn(nc, b.event)
-		b.signal() // whoever waits for new mail should look now: something may have arrived meanwhile
+		// Whoever waits for new mail should look now: something may have arrived meanwhile.
+		//
+		// This wake-up is also what covers the moment right after connecting. The connection is
+		// open as soon as the system has queued it, a little before the host has taken it up, and
+		// the host passes a "new mail" event only to connections it has taken up. An event in
+		// that moment is not passed on. Nothing is missed all the same: whoever is woken here
+		// asks Thunderbird over this same connection, the host reads that request only after
+		// taking the connection up, and so the answer already holds the mail the event was about.
+		b.signal()
 		return b.c, nil
 	}
 	return nil, b.whyNotConnected()
@@ -414,6 +422,10 @@ func (b *Bridge) signal() {
 // each time sully (re)connects to Thunderbird, since mail may have arrived while it was away.
 // It keeps the connection open, reconnecting with a growing pause, until ctx ends. The channel is
 // never closed.
+//
+// A value means "look now", not "one message came": several arrivals may add up to one value, and
+// the value sent on connecting stands in for anything Thunderbird reported while sully was away or
+// still connecting. So answer every value by asking Thunderbird what is new.
 func (b *Bridge) NewMail(ctx context.Context) <-chan struct{} {
 	ch := make(chan struct{}, 1)
 	b.mu.Lock()

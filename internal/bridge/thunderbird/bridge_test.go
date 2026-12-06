@@ -844,6 +844,31 @@ func TestThunderbirdClosed(t *testing.T) {
 	}
 }
 
+// Mail that Thunderbird reports before sully is connected, or while it is only just connecting, is
+// not announced to it: the host passes "new mail" on only to a sully whose connection it has taken
+// up. The wake-up sully gets on connecting stands in for that announcement, and a look after it
+// shows the mail. The message is in the mailbox before any wake-up for it can exist, so this holds
+// whichever of the two wake-ups comes first.
+func TestMailFromBeforeConnectingIsSeenAfterTheConnectWakeUp(t *testing.T) {
+	f := setup(t) // the bridge has not connected yet: it does so on first use
+	const id = "early.bird@example.org"
+	f.addon.Deliver(gmail, "INBOX", thunderbirdtest.Message{
+		ID: id, Date: f.clock.Now().Add(-time.Minute), Author: "Early Bird <early@example.org>", Subject: "Before you were listening",
+	})
+
+	ctx, cancel := context.WithCancel(f.ctx)
+	defer cancel()
+	select {
+	case <-f.b.NewMail(ctx):
+	case <-time.After(10 * time.Second):
+		t.Fatal("no wake-up on connecting")
+	}
+	msgs, _ := f.readAll(gmail, gmail+":/INBOX", "", 0)
+	if got := byID(t, msgs, id); got.Subject != "Before you were listening" {
+		t.Errorf("the message from before connecting = %+v", got)
+	}
+}
+
 func TestSeveralRequestsAtOnce(t *testing.T) {
 	f := setup(t)
 	var wg sync.WaitGroup
