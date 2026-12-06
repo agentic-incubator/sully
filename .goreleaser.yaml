@@ -74,9 +74,13 @@ homebrew_casks:
         /plugin install sully@sully
     # The binaries are not signed by Apple yet, so macOS would refuse to start a downloaded one.
     # Homebrew removes the "downloaded from the internet" mark after it has checked the file's checksum.
+    # This is Homebrew 7's postflight_steps (the older Ruby `postflight` is deprecated). must_succeed:
+    # false, because a file without the mark must not fail the install; the same step is used by a
+    # merged public tap (github.com/safedep/pmg/pull/482). UNVERIFIED until the release's install check
+    # runs it on a real Mac.
     hooks:
       post:
         install_steps: |
           on_macos do
-            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/sully"]
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/sully"], must_succeed: false
           end
