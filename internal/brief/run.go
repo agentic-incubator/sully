@@ -40,12 +40,14 @@ type Deps struct {
 	// first run.
 	LastBrief func(ctx context.Context) (time.Time, error)
 	// LastScheduled says where the window of the last brief the timer wrote ended: the WindowEnd of the
-	// newest row RecordBrief wrote with Scheduled set (store.DB.LastScheduledBrief reads it). The zero
-	// time means the timer has not written one yet. It is asked only when Options.Scheduled is set,
-	// and then it alone decides whether a brief is due, so that a brief written by hand never stands
-	// for the timer's and never moves the day of a weekly one. LastBrief still says where the window
-	// starts, so no mail is covered twice. Optional: with nil, LastBrief decides both, as it did
-	// before sully noted who asked for a brief.
+	// newest row RecordBrief wrote with Scheduled set (store.DB.LastScheduledBrief reads it). It is
+	// asked only when Options.Scheduled is set, and then it decides whether a brief is due, so that a
+	// brief written by hand never stands for the timer's and never moves the day of a weekly one.
+	// LastBrief still says where the window starts, so no mail is covered twice.
+	//
+	// The zero time means no brief is noted as the timer's yet: a new index, or one from before sully
+	// noted who asked. Then the count runs from LastBrief, as it always did, until the timer's first
+	// brief is noted. Optional: with nil, LastBrief decides both.
 	LastScheduled func(ctx context.Context) (time.Time, error)
 	// Kept counts what the filing rules kept in the Inbox in a window. Optional: the filer knows.
 	Kept func(ctx context.Context, start, end time.Time) ([]query.KeptCount, error)
@@ -169,10 +171,10 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 					return res, fmt.Errorf("sully could not read when the last scheduled brief was written: %w", err)
 				}
 			}
-			due, reason := Due(now, timers, cfg.Brief)
-			if due && timers.IsZero() && !last.IsZero() {
-				reason = "no scheduled brief has been written yet"
+			if timers.IsZero() {
+				timers = last // no brief is noted as the timer's yet: count from the last one of any kind
 			}
+			due, reason := Due(now, timers, cfg.Brief)
 			res.Reason = reason
 			if !due {
 				res.Skipped = true

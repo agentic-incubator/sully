@@ -24,8 +24,9 @@ import (
 // An interval of several days is counted from the last brief Due is told about. Run tells it about the
 // last brief the timer wrote when it knows which that was (Deps.LastScheduled): a weekly brief written
 // by hand on a Wednesday then leaves Saturday's brief where it was, and Saturday's brief starts where
-// Wednesday's ended. Without that, the count runs from the last brief, whoever asked for it, and a
-// brief written by hand on a Wednesday makes Wednesday the day of the next one. Either way a brief the
+// Wednesday's ended. Without that, and until the timer's first brief is noted, the count runs from the
+// last brief, whoever asked for it: the first weekly brief comes a week after the one written by hand
+// during setup, and that weekday becomes the day. Either way a brief the
 // timer wrote late, on a Sunday because the computer was asleep, makes Sunday the day of the next one.
 // No mail is lost in any of these, because each brief starts where the last one ended.
 //

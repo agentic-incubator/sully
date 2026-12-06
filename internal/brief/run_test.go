@@ -389,15 +389,29 @@ func TestRunScheduledGoesByTheTimersOwnLastBrief(t *testing.T) {
 		}
 	})
 
-	t.Run("only briefs by hand so far: the timer's first one is due, from where the last one ended", func(t *testing.T) {
-		h, _ := weekly(t)
-		h.deps.LastScheduled = func(context.Context) (time.Time, error) { return time.Time{}, nil }
+	// A new index, or one from before sully noted who asked for a brief: no row is the timer's. The
+	// week is counted from the last brief of any kind, as it always was, so that the first run of the
+	// timer after an upgrade does not write a weekly brief on the wrong day.
+	t.Run("no brief noted as the timer's yet: the week is counted from the last brief", func(t *testing.T) {
+		h, asked := weekly(t)
+		h.deps.LastScheduled = func(context.Context) (time.Time, error) {
+			*asked++
+			return time.Time{}, nil
+		}
 		res, err := Run(context.Background(), h.deps, Options{Now: saturday, Scheduled: true})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.Skipped || res.Reason != "no scheduled brief has been written yet" || !res.Window.Start.Equal(wednesday) {
-			t.Errorf("result: skipped %v, reason %q, window %v", res.Skipped, res.Reason, res.Window)
+		if !res.Skipped || *asked != 1 || !strings.Contains(res.Reason, "next one is due on Wed 9 Dec") || len(h.records.rows) != 0 {
+			t.Errorf("result = %+v, LastScheduled asked %d times, rows = %+v", res, *asked, h.records.rows)
+		}
+		// A week after the brief by hand the timer writes its first one, and it is noted as the timer's.
+		res, err = Run(context.Background(), h.deps, Options{Now: saturday.AddDate(0, 0, 4), Scheduled: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Skipped || len(h.records.rows) != 1 || !h.records.rows[0].Scheduled || !res.Window.Start.Equal(wednesday) {
+			t.Errorf("a week on: skipped %v (%s), rows %+v, window %v", res.Skipped, res.Reason, h.records.rows, res.Window)
 		}
 	})
 
