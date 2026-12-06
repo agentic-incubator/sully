@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"go/parser"
 	"go/token"
 	"io"
@@ -336,7 +337,7 @@ func TestNotion(t *testing.T) {
 func TestNotionSaysWhenThePageIsNotShared(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(`{"object":"error","message":"Could not find page."}`))
+		_, _ = w.Write([]byte(`{"object":"error","status":404,"code":"object_not_found","message":"Could not find page."}`))
 	}))
 	defer srv.Close()
 	useNotion(t, srv.URL, srv.Client())
@@ -345,12 +346,82 @@ func TestNotionSaysWhenThePageIsNotShared(t *testing.T) {
 	c.Engine.LocalOnly = false
 	c.Notion.ParentPage = parentPage
 	r := All(context.Background(), c, testBrief())
-	if r[0].Err == nil || !strings.Contains(r[0].Err.Error(), "Could not find page.") || !strings.Contains(r[0].Err.Error(), "shared with your sully integration") {
+	if r[0].Err == nil || !strings.Contains(r[0].Err.Error(), "HTTP 404") || !strings.Contains(r[0].Err.Error(), "shared with your sully integration") {
 		t.Errorf("err = %v", r[0].Err)
 	}
 	if strings.Contains(r[0].Err.Error(), "made-up-token") {
 		t.Error("the token must never be in a message")
 	}
+}
+
+// A refusal from Notion ends up in a log. The request held the brief, and Notion's messages quote what
+// they object to, so the error holds the HTTP status and sully's own fixed words: never a word of what
+// Notion answered, and never a word of the brief.
+func TestNotionErrorsNeverCarryTheReplyOrTheBrief(t *testing.T) {
+	const reply = "canary-7f3a"
+	b := testBrief()
+	b.Title = "The heron lands on the frozen pond"
+	b.Markdown = "# The heron lands on the frozen pond\n\nDana Reyes wrote about the heron at midnight.\n"
+	statuses := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict,
+		http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusServiceUnavailable}
+	for _, status := range statuses {
+		for _, lateFailure := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%d, after the page was made %v", status, lateFailure), func(t *testing.T) {
+				calls := 0
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					calls++
+					sent, _ := io.ReadAll(r.Body)
+					if lateFailure && calls == 1 {
+						_, _ = w.Write([]byte(`{"id":"page-1","url":"https://www.notion.so/page-1"}`))
+						return
+					}
+					w.WriteHeader(status)
+					_ = json.NewEncoder(w).Encode(map[string]any{"object": "error", "status": status, "code": reply,
+						"message": "body failed validation: " + reply + " " + string(sent)})
+				}))
+				defer srv.Close()
+				useNotion(t, srv.URL, srv.Client())
+				t.Setenv(NotionTokenEnv, "made-up-token")
+				c := testConfig(t, config.FormatNotion)
+				c.Engine.LocalOnly = false
+				c.Notion.ParentPage = parentPage
+				brief := b
+				if lateFailure { // more blocks than fit in one request, so a second one is made
+					brief.Markdown += strings.Repeat("- the heron again\n", notionMax+5)
+				}
+				r := All(context.Background(), c, brief)
+				if r[0].Err == nil {
+					t.Fatal("want an error")
+				}
+				msg := r[0].Err.Error()
+				for _, leak := range []string{reply, "heron", "frozen pond", "Dana", "midnight", "made-up-token"} {
+					if strings.Contains(msg, leak) {
+						t.Errorf("the error carries %q: %v", leak, r[0].Err)
+					}
+				}
+				if !strings.Contains(msg, fmt.Sprintf("HTTP %d", status)) {
+					t.Errorf("the error does not give the status %d: %v", status, r[0].Err)
+				}
+			})
+		}
+	}
+
+	t.Run("an answer that cannot be read", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			sent, _ := io.ReadAll(r.Body)
+			_, _ = w.Write(append([]byte(reply+" "), sent...))
+		}))
+		defer srv.Close()
+		useNotion(t, srv.URL, srv.Client())
+		t.Setenv(NotionTokenEnv, "made-up-token")
+		c := testConfig(t, config.FormatNotion)
+		c.Engine.LocalOnly = false
+		c.Notion.ParentPage = parentPage
+		r := All(context.Background(), c, b)
+		if r[0].Err == nil || strings.Contains(r[0].Err.Error(), reply) || strings.Contains(r[0].Err.Error(), "heron") {
+			t.Errorf("err = %v", r[0].Err)
+		}
+	})
 }
 
 func TestNotionBlocks(t *testing.T) {

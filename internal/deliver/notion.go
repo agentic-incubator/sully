@@ -94,17 +94,31 @@ func notionCall(ctx context.Context, token, method, path string, body, out any) 
 	defer func() { _ = resp.Body.Close() }()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode >= 300 {
-		var e struct {
-			Message string `json:"message"`
-		}
-		_ = json.Unmarshal(data, &e)
-		return fmt.Errorf("could not write the page in Notion (%s): %s; check that the parent page is shared with your sully integration",
-			resp.Status, e.Message)
+		return notionRefusal(resp.StatusCode)
 	}
-	if out != nil {
-		return json.Unmarshal(data, out)
+	if out != nil && json.Unmarshal(data, out) != nil {
+		return fmt.Errorf("could not read Notion's answer (HTTP %d) after it took the page, so sully does not know the page's address", resp.StatusCode)
 	}
 	return nil
+}
+
+// notionRefusal words a refusal from Notion: the HTTP status and a fixed sentence. Notion's own
+// message is never put in the error, not even shortened: the request held the brief, Notion's messages
+// quote what they object to, and an error ends up in a log.
+func notionRefusal(status int) error {
+	switch {
+	case status == http.StatusUnauthorized:
+		return fmt.Errorf("could not write the page in Notion (HTTP %d): Notion refused the secret in %s; check that it is the secret of your sully integration", status, NotionTokenEnv)
+	case status == http.StatusForbidden || status == http.StatusNotFound:
+		return fmt.Errorf("could not write the page in Notion (HTTP %d): Notion cannot see the parent page; check that the page in notion.parent_page is shared with your sully integration", status)
+	case status == http.StatusTooManyRequests:
+		return fmt.Errorf("could not write the page in Notion (HTTP %d): Notion asked sully to slow down; try again in a minute", status)
+	case status >= 500:
+		return fmt.Errorf("could not write the page in Notion (HTTP %d): Notion had a problem of its own; try again later", status)
+	case status == http.StatusBadRequest:
+		return fmt.Errorf("could not write the page in Notion (HTTP %d): Notion did not accept the page as sully wrote it; the brief's other copies are not affected", status)
+	}
+	return fmt.Errorf("could not write the page in Notion (HTTP %d); check that the parent page is shared with your sully integration", status)
 }
 
 var notionTypes = map[string]string{
