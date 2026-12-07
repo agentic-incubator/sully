@@ -125,7 +125,8 @@ func moverFor(boxes []mailbox, account string) mover {
 }
 
 // who is how one message is found in the index: by its Message-ID, by the global message number
-// its row had, or (when neither is known) not at all.
+// its row had, or (when neither is known) not at all. Both are kept when both are known: a message
+// whose header Mail did not record is still found by its global number.
 type who struct {
 	messageID string
 	global    int64
@@ -141,20 +142,58 @@ type spot struct {
 	labels   []int64
 }
 
-// place is everywhere a message is in one account.
+// in reports whether the row shows in a folder.
+func (s spot) in(box int64) bool {
+	return box != 0 && (s.physical == box || slices.Contains(s.labels, box))
+}
+
+// place is everywhere a message is in one account, lowest row first.
 type place []spot
 
 // in reports whether the message shows in a folder, and by which row.
 func (p place) in(box int64) (int64, bool) {
-	if box == 0 {
-		return 0, false
-	}
 	for _, s := range p {
-		if s.physical == box || slices.Contains(s.labels, box) {
+		if s.in(box) {
 			return s.rowid, true
 		}
 	}
 	return 0, false
+}
+
+// lookup is what one look in the index found: rows by Message-ID, by global number and by row.
+type lookup struct {
+	byID     map[string][]spot
+	byGlobal map[int64][]spot
+	byRow    map[int64]spot
+}
+
+// place returns every row that holds the message, by either of the ways it is known.
+func (l lookup) place(w who) place {
+	var p place
+	add := func(ss []spot) {
+		for _, s := range ss {
+			if !slices.ContainsFunc(p, func(have spot) bool { return have.rowid == s.rowid }) {
+				p = append(p, s)
+			}
+		}
+	}
+	if w.messageID != "" {
+		add(l.byID[w.messageID])
+	}
+	if w.global != 0 {
+		add(l.byGlobal[w.global])
+	}
+	slices.SortFunc(p, func(a, b spot) int { return int(a.rowid - b.rowid) })
+	return p
+}
+
+// row returns a row of the index, when it is still there.
+func (l lookup) row(rowid int64) (spot, bool) {
+	if rowid <= 0 {
+		return spot{}, false
+	}
+	s, ok := l.byRow[rowid]
+	return s, ok
 }
 
 // finder looks messages up in one account of the index.
@@ -189,7 +228,7 @@ func newFinder(ix *index, boxes []mailbox, account string) finder {
 }
 
 // whoOf works out how to find each message again: its Message-ID when the index keeps the header,
-// otherwise the global number of the row it has now.
+// and the global number of the row it has now.
 func (f finder) whoOf(ctx context.Context, refs []bridge.MessageRef, ids []int64) ([]who, error) {
 	out := make([]who, len(refs))
 	byHeader := f.ix.schema.hasMessageIDHeader()
@@ -197,7 +236,8 @@ func (f finder) whoOf(ctx context.Context, refs []bridge.MessageRef, ids []int64
 	for i, r := range refs {
 		if id := bridge.CleanMessageID(r.MessageID); byHeader && id != "" {
 			out[i].messageID = id
-		} else if ids[i] > 0 {
+		}
+		if ids[i] > 0 {
 			rows = append(rows, ids[i])
 		}
 	}
@@ -223,107 +263,112 @@ func (f finder) whoOf(ctx context.Context, refs []bridge.MessageRef, ids []int64
 		return nil, err
 	}
 	for i := range out {
-		if out[i].messageID == "" {
-			out[i].global = globals[ids[i]]
-		}
+		out[i].global = globals[ids[i]]
 	}
 	return out, nil
 }
 
-// find returns where each message is now. A message that cannot be found has an empty place.
-func (f finder) find(ctx context.Context, whos []who) (map[who]place, error) {
+// find looks up where each message is now, and the given rows of the index.
+func (f finder) find(ctx context.Context, whos []who, rowids []int64) (lookup, error) {
+	out := lookup{byID: map[string][]spot{}, byGlobal: map[int64][]spot{}, byRow: map[int64]spot{}}
 	var headers []any
-	var globals []int64
+	var globals, rows []int64
 	for _, w := range whos {
-		switch {
-		case w.messageID != "":
+		if w.messageID != "" {
 			// Mail stores the header value with its angle brackets; allow for either.
 			headers = append(headers, w.messageID, "<"+w.messageID+">")
-		case w.global != 0:
+		}
+		if w.global != 0 {
 			globals = append(globals, w.global)
 		}
 	}
-	out := map[who]place{}
-	if len(headers) == 0 && len(globals) == 0 {
+	for _, r := range rowids {
+		if r > 0 {
+			rows = append(rows, r)
+		}
+	}
+	if len(headers) == 0 && len(globals) == 0 && len(rows) == 0 {
 		return out, nil
 	}
 	cols, join := "m.ROWID, m.mailbox, NULL, m.global_message_id", ""
-	var match []string
-	if len(headers) > 0 {
+	if f.ix.schema.hasMessageIDHeader() {
 		cols = "m.ROWID, m.mailbox, g.message_id_header, m.global_message_id"
 		join = " LEFT JOIN message_global_data g ON m.global_message_id = g.ROWID"
+	}
+	var match []string
+	if len(headers) > 0 {
 		match = append(match, "g.message_id_header IN ("+strings.TrimSuffix(strings.Repeat("?,", len(headers)), ",")+")")
 	}
 	if len(globals) > 0 {
 		match = append(match, "m.global_message_id IN ("+intList(globals)+")")
+	}
+	if len(rows) > 0 {
+		match = append(match, "m.ROWID IN ("+intList(rows)+")")
 	}
 	//nolint:gosec // G202: fixed column names, whole numbers from intList, every text value a parameter
 	query := "SELECT " + cols + " FROM messages m" + join +
 		" WHERE m.deleted = 0 AND m.mailbox IN (" + intList(f.boxes) + ") AND (" + strings.Join(match, " OR ") + ") ORDER BY m.ROWID"
 	res, err := f.ix.db.QueryContext(ctx, query, headers...)
 	if err != nil {
-		return nil, fmt.Errorf("could not look messages up in Mail's index: %w", err)
+		return out, fmt.Errorf("could not look messages up in Mail's index: %w", err)
 	}
 	type found struct {
 		who
 		spot
 	}
-	var rows []found
+	var hits []found
 	for res.Next() {
 		var (
-			r       found
-			header  sql.NullString
-			global  sql.NullInt64
-			mailbox int64
+			r      found
+			header sql.NullString
+			global sql.NullInt64
 		)
-		if err := res.Scan(&r.rowid, &mailbox, &header, &global); err != nil {
+		if err := res.Scan(&r.rowid, &r.physical, &header, &global); err != nil {
 			_ = res.Close()
-			return nil, err
+			return out, err
 		}
-		r.physical = mailbox
 		if header.Valid {
 			r.messageID = bridge.CleanMessageID(header.String)
 		}
 		r.global = global.Int64
-		rows = append(rows, r)
+		hits = append(hits, r)
 	}
 	if err := res.Close(); err != nil {
-		return nil, err
+		return out, err
 	}
-	if len(rows) > 0 && f.ix.schema.hasLabels() {
-		ids := make([]int64, len(rows))
+	if len(hits) > 0 && f.ix.schema.hasLabels() {
+		ids := make([]int64, len(hits))
 		at := map[int64]int{}
-		for i, r := range rows {
+		for i, r := range hits {
 			ids[i] = r.rowid
 			at[r.rowid] = i
 		}
 		//nolint:gosec // G202: intList writes whole numbers only
 		lres, err := f.ix.db.QueryContext(ctx, "SELECT message_id, mailbox_id FROM labels WHERE message_id IN ("+intList(ids)+")")
 		if err != nil {
-			return nil, fmt.Errorf("could not read labels from Mail's index: %w", err)
+			return out, fmt.Errorf("could not read labels from Mail's index: %w", err)
 		}
 		for lres.Next() {
 			var msg, box int64
 			if err := lres.Scan(&msg, &box); err != nil {
 				_ = lres.Close()
-				return nil, err
+				return out, err
 			}
 			if i, ok := at[msg]; ok {
-				rows[i].labels = append(rows[i].labels, box)
+				hits[i].labels = append(hits[i].labels, box)
 			}
 		}
 		if err := lres.Close(); err != nil {
-			return nil, err
+			return out, err
 		}
 	}
-	for _, r := range rows {
+	for _, r := range hits {
+		out.byRow[r.rowid] = r.spot
 		if r.messageID != "" {
-			k := who{messageID: r.messageID}
-			out[k] = append(out[k], r.spot)
+			out.byID[r.messageID] = append(out.byID[r.messageID], r.spot)
 		}
 		if r.global != 0 {
-			k := who{global: r.global}
-			out[k] = append(out[k], r.spot)
+			out.byGlobal[r.global] = append(out.byGlobal[r.global], r.spot)
 		}
 	}
 	return out, nil
@@ -338,6 +383,12 @@ type moved struct {
 // moveChecked moves one batch of messages from source to destination and checks each move in the
 // index. The returned error means Mail was not asked or did not answer: it is the error for every
 // message of the batch.
+//
+// Each message is followed by its own row while it has one: the row the ref names, when it is still
+// in the source. A message is found by Message-ID (or global number) only when that row is gone. So
+// two copies of one message (mail to yourself, in the Inbox and in Sent) are kept apart: a copy has
+// left when its own row has, and has arrived when its row shows in the destination or a row that
+// was not there before the move does.
 func (b *Bridge) moveChecked(ctx context.Context, account, source, destination string, refs []bridge.MessageRef, ids []int64) ([]moved, error) {
 	out := make([]moved, len(ids))
 	ix, err := b.index(ctx)
@@ -355,7 +406,7 @@ func (b *Bridge) moveChecked(ctx context.Context, account, source, destination s
 	if err != nil {
 		return nil, err
 	}
-	before, err := look.find(ctx, whos)
+	before, err := look.find(ctx, whos, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -365,8 +416,32 @@ func (b *Bridge) moveChecked(ctx context.Context, account, source, destination s
 	// the filing log is replaced by the one the message has now.
 	var send []int64
 	var sent []int
+	row := make([]int64, len(ids)) // the row each message was sent as
+	asked := map[int64]bool{}
+	ask := func(k int, r int64) {
+		if asked[r] {
+			out[k].err = fmt.Errorf("%w: Mail no longer has this message in %s", bridge.ErrNotFound, folderWords(source))
+			return
+		}
+		asked[r] = true
+		row[k] = r
+		send, sent = append(send, r), append(sent, k)
+	}
 	for k := range ids {
-		p := before[whos[k]]
+		if s, ok := before.row(ids[k]); ok && s.in(src) {
+			// The ref's own row is still in the source: that is the message.
+			if s.in(dst) && !how.askWhenInBoth() {
+				out[k].err = how.inBoth(source, destination)
+				continue
+			}
+			ask(k, ids[k])
+			continue
+		} else if ok && s.in(dst) {
+			// Its own row is already in the destination: an earlier move that Mail was slow to show.
+			out[k].newRef = strconv.FormatInt(ids[k], 10)
+			continue
+		}
+		p := before.place(whos[k])
 		srcRow, inSrc := p.in(src)
 		dstRow, inDst := p.in(dst)
 		switch {
@@ -375,15 +450,25 @@ func (b *Bridge) moveChecked(ctx context.Context, account, source, destination s
 		case inDst && inSrc && !how.askWhenInBoth():
 			out[k].err = how.inBoth(source, destination)
 		case inSrc:
-			send, sent = append(send, srcRow), append(sent, k)
+			ask(k, srcRow)
 		case whos[k].known() || ids[k] <= 0:
 			out[k].err = fmt.Errorf("%w: Mail no longer has this message in %s", bridge.ErrNotFound, folderWords(source))
 		default:
-			send, sent = append(send, ids[k]), append(sent, k) // nothing to look it up by: Mail answers
+			ask(k, ids[k]) // nothing to look it up by: Mail answers
 		}
 	}
 	if len(send) == 0 {
 		return out, nil
+	}
+	// The rows each message already had in the destination: a row there after the move that is not
+	// one of these is where the message arrived.
+	there := make([][]int64, len(ids))
+	for _, k := range sent {
+		for _, s := range before.place(whos[k]) {
+			if s.in(dst) {
+				there[k] = append(there[k], s.rowid)
+			}
+		}
 	}
 	answers, err := how.move(ctx, b, account, source, destination, send)
 	if err != nil {
@@ -407,11 +492,16 @@ func (b *Bridge) moveChecked(ctx context.Context, account, source, destination s
 	keep := context.WithoutCancel(ctx) // a move Mail made is always checked
 	type seen struct{ inSrc, inDst bool }
 	last := map[int]seen{}
+	taken := map[int64]bool{} // destination rows already given to a message of this batch
 	for try := 1; len(pending) > 0; try++ {
 		if dst == 0 {
 			dst, _, _ = ix.folderRow(keep, account, destination)
 		}
-		after, err := look.find(keep, whosOf(whos, pending))
+		rows := make([]int64, len(pending))
+		for i, k := range pending {
+			rows[i] = row[k]
+		}
+		after, err := look.find(keep, whosOf(whos, pending), rows)
 		if err != nil {
 			for _, k := range pending {
 				out[k].err = fmt.Errorf("not checked: Mail said the move was done, but sully could not read Mail's index to see: %w", err)
@@ -420,13 +510,25 @@ func (b *Bridge) moveChecked(ctx context.Context, account, source, destination s
 		}
 		var still []int
 		for _, k := range pending {
-			p := after[whos[k]]
-			_, inSrc := p.in(src)
-			dstRow, inDst := p.in(dst)
+			s, live := after.row(row[k])
+			inSrc := live && s.in(src)
+			var arrived int64
+			if live && s.in(dst) {
+				arrived = row[k]
+			} else {
+				for _, n := range after.place(whos[k]) {
+					if n.in(dst) && !slices.Contains(there[k], n.rowid) && !taken[n.rowid] {
+						arrived = n.rowid
+						break
+					}
+				}
+			}
+			inDst := arrived != 0
 			last[k] = seen{inSrc, inDst}
 			switch {
 			case inDst && !inSrc:
-				out[k].newRef = strconv.FormatInt(dstRow, 10)
+				taken[arrived] = true
+				out[k].newRef = strconv.FormatInt(arrived, 10)
 			case inDst && inSrc && try >= how.settleTries(b.moveCheckTries):
 				out[k].err = how.inBoth(source, destination)
 			default:

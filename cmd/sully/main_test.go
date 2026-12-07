@@ -184,15 +184,19 @@ func (w *world) sullyWith(ctx context.Context, typed string, args ...string) res
 	var stdout, stderr bytes.Buffer
 	code := run(ctx, append([]string{"--config", w.config, "--db", w.db}, args...), strings.NewReader(typed), &stdout, &stderr)
 	res := result{code: code, stdout: stdout.String(), stderr: stderr.String()}
+	changes, texts := w.asked()
 	if after := w.mailFolder(); after != before {
-		// The made-up Mail writes its own index and moves message files when sully asks it to move
-		// mail, as the real Mail does. Only a change it did not make counts against sully.
-		own := w.mailApp().Wrote
-		if before, after = withoutFiles(before, own), withoutFiles(after, own); after != before {
+		// The made-up Mail writes its own index and moves message files when sully asks it for a change,
+		// as the real Mail does. Only then, and only in files it wrote, is a change not counted against
+		// sully.
+		if changes > changesBefore {
+			own := w.mailApp().Wrote
+			before, after = withoutFiles(before, own), withoutFiles(after, own)
+		}
+		if after != before {
 			w.t.Errorf("sully %s changed the Mail folder itself.\nbefore:\n%s\nafter:\n%s", strings.Join(args, " "), before, after)
 		}
 	}
-	changes, texts := w.asked()
 	if n := changes - changesBefore; n > 0 && (len(args) == 0 || !filesMail[args[0]]) {
 		w.t.Errorf("sully %s asked a mail app for %d change(s) (a folder or a move); only %v may", strings.Join(args, " "), n, filesMail)
 	}
