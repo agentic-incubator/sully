@@ -29,6 +29,7 @@
       "extra-files": [
         { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },
         { "type": "json", "path": "bridges/thunderbird/manifest.json", "jsonpath": "$.version" },
+        { "type": "json", "path": "testdata/thunderbird/transcript.json", "jsonpath": "$.steps[0].reply.result.addon" },
         { "type": "generic", "path": "docs/install.md" }
       ]
     }
