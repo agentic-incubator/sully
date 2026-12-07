@@ -166,8 +166,15 @@ While `engine.tools` is off, an engine that is not on this computer works like t
 ## The brief, the receipts and the yearly review
 
 **The brief.** `sully brief` writes one now; the brief job from `sully schedule install` writes one
-when it is due. An engine that may read message text gets up to 2,000 characters of each message
-likely to matter, and 60,000 characters in all. Bulk mail goes in by sender and subject only. sully
+when it is due. An engine that may read message text gets some of the text of each message likely to
+matter. How much depends on how much the model can take in at once (`engine.context_tokens`):
+
+- **A small model, or no size set:** up to 2,000 characters of each message, and 60,000 in all. A
+  model that cannot take that much at once reads the mail in several calls.
+- **A large model:** half of what one call can hold goes to message text, and up to 8,000 characters
+  of each message, so more messages are read whole.
+
+Bulk mail goes in by sender and subject only. sully
 then checks what the model wrote: a link stays only if it was in your mail, and mail that looked like
 instructions to an AI is listed under Heads-up.
 
