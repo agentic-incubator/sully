@@ -63,12 +63,13 @@ options, and `sully config set brief.skip newsletters,attachments` leaves some o
 | `code` | Mail from GitHub, GitLab and Bitbucket, one line for each repository |
 | `security` | Sign-ins, password resets, new devices |
 | `unsubscribe` | The lists and services that mailed you in the brief's span, A to Z, each with its unsubscribe link |
+| `no-unsubscribe` | The ones in the same span that gave no way to unsubscribe, A to Z, each with a link to its newest mail |
 | `filed` | How much went into which month folder, and what a rule kept back |
 | `heads-up` | Mail that looked like instructions to an AI, and links that were removed. Always on, always last |
 
 ### Sections sully writes itself
 
-Money, Attachments, Newsletters, Code, Unsubscribe and Filed are laid out by sully from its index, not
+Money, Attachments, Newsletters, Code, Unsubscribe, No unsubscribe link and Filed are laid out by sully from its index, not
 written by the model. Counts, dates and links come straight from your mail. The amounts in Money are
 read from each receipt by your model (as `sully extract` does), so every amount links to its receipt
 for you to check, and sully adds up the totals itself.
@@ -84,8 +85,11 @@ for you to check, and sully adds up the totals itself.
   failed runs, releases, security alerts and Dependabot. It reads only the subject line, so it can say a
   pull request was opened or merged but not whether it is still open now.
 - **Unsubscribe** lists only senders that mailed you inside the brief's span: a daily brief shows the
-  last day's lists, a weekly one the week's. For every sender sully has seen, run `sully subs --page`.
-  sully shows these links and never opens them.
+  last day's lists, a weekly one the week's. With more than one account, each line says which account
+  the sender wrote to. For every sender sully has seen, run `sully subs --page`. sully shows these links
+  and never opens them.
+- **No unsubscribe link** lists the senders of list or automated mail in the same span that gave no way
+  out. Your mail app's block or filter rules are the way to stop them.
 
 A weekly brief marks a "Needs you" item that came in before your last daily brief with *(came in before
 your last brief)*, so you can skip what you have seen.

@@ -518,13 +518,16 @@ func (c *collector) newslettersOwn() error {
 	return nil
 }
 
-// --- Unsubscribe ---
+// --- Unsubscribe and No unsubscribe link ---
 
-// unsubscribeOwn lists the senders of the window's list mail that offered a way out, A to Z, each with
-// the unsubscribe link of their newest mail in the window. sully shows the links and never opens them.
+// unsubscribeOwn lists the senders of the window's list mail, A to Z: under Unsubscribe those that
+// offered a way out, each with the unsubscribe link of their newest mail in the window, and under No
+// unsubscribe link those that never did, each with a link to their newest mail. sully shows the links
+// and never opens them.
 func (c *collector) unsubscribeOwn() error {
-	s, ok := c.mine(recipe.Unsubscribe)
-	if !ok {
+	with, okWith := c.mine(recipe.Unsubscribe)
+	without, okWithout := c.mine(recipe.NoUnsubscribe)
+	if !okWith && !okWithout {
 		return nil
 	}
 	l := c.lists()
@@ -536,38 +539,79 @@ func (c *collector) unsubscribeOwn() error {
 		c.logf("brief: could not list who offered a way to unsubscribe: %v", err)
 		return nil
 	}
-	sec := &ownSection{}
-	noLink := 0
+	linked, unlinked := &ownSection{}, &ownSection{}
 	for _, ls := range senders {
 		name := sender(query.Address{Name: ls.Name, Email: ls.Email})
 		if name == "someone" {
-			continue
-		}
-		if ls.UnsubscribeLink == "" {
-			// Not listed here: an exception, counted below and listed by `sully subs --page`.
-			noLink++
-			continue
-		}
-		n := c.unsub(ls.UnsubscribeLink)
-		if n == 0 {
 			continue
 		}
 		line := "**" + name + "**"
 		if e := words(ls.Email, 100); e != "" && !strings.EqualFold(e, name) {
 			line += " (" + e + ")"
 		}
-		line += ", " + countOf(ls.Count, "mail", "mails") + " · [unsubscribe](" + recipe.UnsubscribeRef(n) + ")"
+		line += ", " + countOf(ls.Count, "mail", "mails")
+		if to := c.accountNames(ls.Accounts); to != "" {
+			line += " · to " + to
+		}
+		if ls.UnsubscribeLink == "" {
+			if !okWithout {
+				continue
+			}
+			if sum, ok := c.summary(ls.LatestID); ok {
+				if m := c.number(sum); m != nil {
+					line += " · " + open("newest", m)
+				}
+			}
+			unlinked.items = append(unlinked.items, item{text: line})
+			continue
+		}
+		if !okWith {
+			continue
+		}
+		n := c.unsub(ls.UnsubscribeLink)
+		if n == 0 {
+			continue
+		}
+		line += " · [unsubscribe](" + recipe.UnsubscribeRef(n) + ")"
 		if ls.UnsubscribeOneClick {
 			line += " (one click)"
 		}
-		sec.items = append(sec.items, item{text: line})
+		linked.items = append(linked.items, item{text: line})
 	}
-	if noLink > 0 {
-		// Plain words, not italics: a closing line in italics would be read as the brief's footer.
-		sec.tail = append(sec.tail, "Not listed: "+countOf(noLink, "sender", "senders")+" of list mail in this span gave no way to "+
-			"unsubscribe. `sully subs --page` lists them apart.")
+	if okWith {
+		linked.count = len(linked.items)
+		c.put2(with.Name, linked)
 	}
-	sec.count = len(sec.items)
-	c.put2(s.Name, sec)
+	if okWithout && len(unlinked.items) > 0 {
+		unlinked.lead = "These sent list or automated mail and gave no way to unsubscribe. Your mail app's block or filter rules can stop them."
+		unlinked.count = len(unlinked.items)
+		c.put2(without.Name, unlinked)
+	}
 	return nil
+}
+
+// accountNames says which of the person's accounts a sender wrote to, or "" when the brief covers one
+// account only. An account is named by its provider ("Gmail") when no other account in the brief has
+// the same one, and by its address otherwise.
+func (c *collector) accountNames(accounts []string) string {
+	all := c.b.Data.Accounts
+	if len(all) < 2 || len(accounts) == 0 {
+		return ""
+	}
+	providers := map[string]int{}
+	providerOf := map[string]string{}
+	for _, a := range all {
+		providers[strings.ToLower(a.Provider)]++
+		providerOf[strings.ToLower(a.Account)] = a.Provider
+	}
+	names := make([]string, 0, len(accounts))
+	for _, a := range accounts {
+		p, ok := providerOf[strings.ToLower(a)]
+		if ok && p != "" && providers[strings.ToLower(p)] == 1 {
+			names = append(names, provider(p))
+		} else {
+			names = append(names, words(a, 100))
+		}
+	}
+	return strings.Join(names, " and ")
 }

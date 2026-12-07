@@ -100,6 +100,8 @@ func TestSubsPage(t *testing.T) {
 		headers: map[string]string{"List-Unsubscribe": "<https://zephyr.example/out?u=(made-up)>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}})
 	w.deliver(mail{subject: "news", from: "news@acorn.example", fromName: "Acorn [News]", received: lastNovember.Add(-48 * time.Hour),
 		headers: map[string]string{"List-Unsubscribe": "<mailto:leave@acorn.example>", "List-Id": "<news.acorn.example>"}})
+	w.deliver(mail{account: applemailtest.OutlookAccount, subject: "deals at work", from: "deals@zephyr.example", fromName: "Zephyr Deals",
+		received: lastNovember.Add(-time.Hour), headers: map[string]string{"List-Unsubscribe": "<https://zephyr.example/out?u=(made-up)>"}})
 	w.deliver(mail{subject: "hello", from: "riley@fabrikam.example", fromName: "Riley Chen", received: lastNovember})
 	w.deliver(mail{subject: "notice", from: "notices@quarry.example", fromName: "Quarry Notices", received: lastNovember,
 		headers: map[string]string{"List-Id": "<notices.quarry.example>"}}) // list mail with no way out: left out
@@ -120,13 +122,14 @@ func TestSubsPage(t *testing.T) {
 	}
 	text := string(md)
 	acorn := strings.Index(text, "## A\n\n- **Acorn (News)** (news@acorn.example): 1 mail, last ")
-	zephyr := strings.Index(text, "## Z\n\n- **Zephyr Deals** (deals@zephyr.example): 1 mail, last ")
+	zephyr := strings.Index(text, "## Z\n\n- **Zephyr Deals** (deals@zephyr.example): 2 mails, last Sun 15 Nov 2026 · to "+
+		applemailtest.GmailAddress+" and "+applemailtest.OutlookAddress+" · ")
 	if acorn < 0 || zephyr < acorn || strings.Contains(text, "Riley") ||
 		!strings.Contains(text, "## No unsubscribe link (1)\n") || !strings.Contains(text, "- **Quarry Notices** (notices@quarry.example): 1 mail, last ") ||
 		strings.Index(text, "Quarry") < zephyr {
 		t.Errorf("the page is not A to Z, or lists a person:\n%s", text)
 	}
-	for _, want := range []string{"[unsubscribe](mailto:leave@acorn.example)\n", "[unsubscribe](https://zephyr.example/out?u=%28made-up%29) (one click)\n"} {
+	for _, want := range []string{"· to " + applemailtest.GmailAddress + " · [unsubscribe](mailto:leave@acorn.example)\n", "[unsubscribe](https://zephyr.example/out?u=%28made-up%29) (one click)\n"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the page has no %q:\n%s", want, text)
 		}

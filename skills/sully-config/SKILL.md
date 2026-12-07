@@ -39,7 +39,7 @@ skipped. The Heads-up section cannot be skipped.
 | They want | Run |
 | --- | --- |
 | To leave sections out | `sully config set brief.skip travel,deliveries` |
-| No code notices or unsubscribe list | `sully config set brief.skip code,unsubscribe` |
+| No code notices or unsubscribe lists | `sully config set brief.skip code,unsubscribe,no-unsubscribe` |
 | Every section back | `sully config set brief.skip ""` |
 | A different order | `sully config set brief.order needs-you,money,deadlines` (`default` puts it back) |
 | A shorter or longer brief | `sully config set brief.length short` (short, standard, detailed) |

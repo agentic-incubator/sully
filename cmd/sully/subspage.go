@@ -89,6 +89,14 @@ func sendersPage(senders, noLink []query.ListSender, since *time.Time, now time.
 		b.WriteString("\nNo sender of list mail yet.\n")
 		return b.String()
 	}
+	// Name the accounts when the senders between them wrote to more than one.
+	several := manyListAccounts(senders, noLink)
+	to := func(s query.ListSender) string {
+		if !several || len(s.Accounts) == 0 {
+			return ""
+		}
+		return " · to " + pageText(accountList(s.Accounts))
+	}
 	letter := ""
 	for _, s := range senders {
 		label := strings.TrimSpace(s.Name)
@@ -103,7 +111,7 @@ func sendersPage(senders, noLink []query.ListSender, since *time.Time, now time.
 		if strings.TrimSpace(s.Name) != "" {
 			b.WriteString(" (" + pageText(s.Email) + ")")
 		}
-		b.WriteString(": " + count(s.Count, "mail") + ", last " + s.LastSeen.In(zone).Format("Mon 2 Jan 2006") + " · ")
+		b.WriteString(": " + count(s.Count, "mail") + ", last " + s.LastSeen.In(zone).Format("Mon 2 Jan 2006") + to(s) + " · ")
 		b.WriteString("[unsubscribe](" + pageLink(s.UnsubscribeLink) + ")")
 		if s.UnsubscribeOneClick {
 			b.WriteString(" (one click)")
@@ -123,10 +131,23 @@ func sendersPage(senders, noLink []query.ListSender, since *time.Time, now time.
 			if strings.TrimSpace(s.Name) != "" {
 				b.WriteString(" (" + pageText(s.Email) + ")")
 			}
-			b.WriteString(": " + count(s.Count, "mail") + ", last " + s.LastSeen.In(zone).Format("Mon 2 Jan 2006") + "\n")
+			b.WriteString(": " + count(s.Count, "mail") + ", last " + s.LastSeen.In(zone).Format("Mon 2 Jan 2006") + to(s) + "\n")
 		}
 	}
 	return b.String()
+}
+
+// manyListAccounts reports whether the senders between them wrote to more than one account.
+func manyListAccounts(lists ...[]query.ListSender) bool {
+	seen := map[string]bool{}
+	for _, list := range lists {
+		for _, s := range list {
+			for _, a := range s.Accounts {
+				seen[a] = true
+			}
+		}
+	}
+	return len(seen) > 1
 }
 
 // firstLetter is the heading a sender goes under: their first letter, or "#" for anything else.

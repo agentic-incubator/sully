@@ -32,6 +32,7 @@ const (
 	Code             = "code"
 	Security         = "security"
 	Unsubscribe      = "unsubscribe"
+	NoUnsubscribe    = "no-unsubscribe"
 	Filed            = "filed"
 	SuggestedReplies = "suggested-replies"
 	HeadsUp          = "heads-up"
@@ -163,6 +164,8 @@ var catalog = []entry{
 		Shows: "Sign-ins, password resets, new devices"}},
 	{SectionInfo: SectionInfo{Name: Unsubscribe, Heading: "Unsubscribe", Default: "on", CanSkip: true, Available: true, WrittenBy: BySully,
 		Shows: "The lists and services that mailed you in the brief's span of time, A to Z, each with the unsubscribe link from its newest mail"}},
+	{SectionInfo: SectionInfo{Name: NoUnsubscribe, Heading: "No unsubscribe link", Default: "on", CanSkip: true, Available: true, WrittenBy: BySully,
+		Shows: "The lists and services that mailed you in the brief's span of time and gave no way to unsubscribe, A to Z, each with a link to its newest mail"}},
 	{SectionInfo: SectionInfo{Name: Filed, Heading: "Filed", Default: "on", CanSkip: true, Available: true, WrittenBy: BySully,
 		Shows: "How much went into which month folder, Inbox and Sent, and what a rule kept back"}},
 	{SectionInfo: SectionInfo{Name: SuggestedReplies, Heading: "Suggested replies", Default: "coming later", CanSkip: true, Available: false, WrittenBy: ByModel,

@@ -206,22 +206,29 @@ func (st *stitcher) write() string {
 	for _, s := range st.r.Sections {
 		highest = max(highest, s.Show)
 	}
-	var ref int
-	for ref = highest - 1; ref >= 1 && visibleLines(text) > st.r.Lines; ref-- {
+	// The reference lists go down to one item each, then to none: only their lead and "and N more",
+	// with every item still under the fold.
+	ref := highest
+	for ref > foldAll && visibleLines(text) > st.r.Lines {
+		if ref--; ref == 0 {
+			ref = foldAll
+		}
 		text = st.layout(ref, 0)
 	}
-	ref = max(ref, 1)
 	for limit := highest - 1; limit >= 1 && visibleLines(text) > st.r.Lines; limit-- {
-		text = st.layout(min(ref, limit), limit)
+		text = st.layout(ref, limit)
 	}
 	return text
 }
+
+// foldAll, as a reference list's limit, shows none of its items: all of them go under the fold.
+const foldAll = -1
 
 // referenceList reports whether a section is a list to look things up in, which gives up its lines
 // before the sections about what needs the reader.
 func referenceList(name string) bool {
 	switch name {
-	case recipe.Attachments, recipe.Newsletters, recipe.Code, recipe.Unsubscribe:
+	case recipe.Attachments, recipe.Newsletters, recipe.Code, recipe.Unsubscribe, recipe.NoUnsubscribe:
 		return true
 	}
 	return false
@@ -255,7 +262,7 @@ func (st *stitcher) layout(ref, limit int) string {
 	}
 	for _, s := range st.r.Sections {
 		l := limit
-		if referenceList(s.Name) && ref > 0 {
+		if referenceList(s.Name) && ref != 0 {
 			l = ref
 		}
 		if body, n := st.section(s, l); body != "" {
@@ -415,7 +422,10 @@ func (st *stitcher) own(s recipe.Section, limit int) (string, int) {
 		show = limit
 	}
 	items, hidden := sec.items, []item(nil)
-	if show > 0 && len(items) > show {
+	switch {
+	case limit == foldAll:
+		items, hidden = nil, sec.items
+	case show > 0 && len(items) > show:
 		items, hidden = items[:show], items[show:]
 	}
 	for _, it := range items {

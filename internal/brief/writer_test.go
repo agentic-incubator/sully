@@ -495,8 +495,9 @@ func TestLengthBudget(t *testing.T) {
 			t.Errorf("%d items kept, want %d", got, 12*sections)
 		}
 		page, err := render.Page(md)
-		if err != nil || strings.Count(page, `<li class="more"><details>`) != sections {
-			t.Errorf("the page should fold %d lists (err %v)", sections, err)
+		// The model's lists fold, and so may the reference lists sully writes, which give up lines first.
+		if err != nil || strings.Count(page, `<li class="more"><details>`) < sections {
+			t.Errorf("the page should fold at least %d lists (err %v)", sections, err)
 		}
 		return md
 	}

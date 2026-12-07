@@ -26,6 +26,8 @@ type ListSender struct {
 	UnsubscribeLink string `json:"unsubscribe_link"`
 	// UnsubscribeOneClick is true when that mail said a single request to the web link is enough (RFC 8058).
 	UnsubscribeOneClick bool `json:"unsubscribe_one_click"`
+	// Accounts are the person's accounts their mail in the span arrived in, the one with most first.
+	Accounts []string `json:"accounts"`
 }
 
 // ListSenders lists every sender of list or automated mail received from start (included) to end (not
@@ -36,9 +38,10 @@ func (e *Engine) ListSenders(ctx context.Context, start, end time.Time) ([]ListS
 		return nil, errors.New("a span of time needs a start and a later end")
 	}
 	byEmail := map[string]*ListSender{}
+	perAccount := map[string]map[string]int{}
 	var order []string
 	err := e.each(ctx, schema.Lines(`
-		SELECT m.id, m.received_at, m.subject, coalesce(fa.email, ''), coalesce(fa.display_name, ''),`, bulkExpr, `,
+		SELECT m.id, m.received_at, ac.email, m.subject, coalesce(fa.email, ''), coalesce(fa.display_name, ''),`, bulkExpr, `,
 		  m.list_unsubscribe, m.list_unsubscribe_post`,
 		messageFrom, `
 		WHERE`, visible, `AND coalesce(fa.is_me, 0) = 0 AND f.role NOT IN ('trash', 'junk', 'drafts', 'sent')
@@ -47,11 +50,12 @@ func (e *Engine) ListSenders(ctx context.Context, start, end time.Time) ([]ListS
 		func(scan func(...any) error) error {
 			var (
 				id, at               int64
+				account              string
 				subject, email, name string
 				bulk, post           bool
 				header               string
 			)
-			if err := scan(&id, &at, &subject, &email, &name, &bulk, &header, &post); err != nil {
+			if err := scan(&id, &at, &account, &subject, &email, &name, &bulk, &header, &post); err != nil {
 				return err
 			}
 			link := unsubscribeLink(header)
@@ -70,6 +74,10 @@ func (e *Engine) ListSenders(ctx context.Context, start, end time.Time) ([]ListS
 				order = append(order, key)
 			}
 			s.Count++
+			if perAccount[key] == nil {
+				perAccount[key] = map[string]int{}
+			}
+			perAccount[key][account]++
 			if s.Name == "" {
 				s.Name = name
 			}
@@ -84,7 +92,20 @@ func (e *Engine) ListSenders(ctx context.Context, start, end time.Time) ([]ListS
 	}
 	out := make([]ListSender, 0, len(order))
 	for _, key := range order {
-		out = append(out, *byEmail[key])
+		s := *byEmail[key]
+		s.Accounts = make([]string, 0, len(perAccount[key]))
+		for account := range perAccount[key] {
+			s.Accounts = append(s.Accounts, account)
+		}
+		counts := perAccount[key]
+		sort.Slice(s.Accounts, func(i, j int) bool {
+			a, b := s.Accounts[i], s.Accounts[j]
+			if counts[a] != counts[b] {
+				return counts[a] > counts[b]
+			}
+			return a < b
+		})
+		out = append(out, s)
 	}
 	SortAToZ(out)
 	return out, nil

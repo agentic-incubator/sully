@@ -64,22 +64,19 @@ Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venu
 
 ## Attachments (10)
 
-- **garden-1.jpg** (image, 2.4 MB) from Aunt June · Sat 5 Dec · [open](https://example.com/sample-mail/9)
-- and 9 more
+- and 10 more
 
 ## Newsletters (42)
 
 42 newsletters and other bulk mails arrived. Those not listed in another section, by sender:
 
-- **Woodgrove Bank**: Your November statement is ready · [open](https://example.com/sample-mail/59)
-- and 19 more
+- and 20 more
 
 ## Code (5)
 
 5 mails about 2 repositories.
 
-- **example-org/garden-app**: 1 pull request, 1 issue, 1 failed run, 1 from Dependabot · [newest](https://example.com/sample-mail/61)
-- and 1 more
+- and 2 more
 
 ## Security (3)
 
@@ -89,10 +86,13 @@ Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venu
 
 ## Unsubscribe (9)
 
-- **CareerPath** (jobs@careerpath.example.com), 1 mail · [unsubscribe](https://careerpath.example.com/unsubscribe)
-- and 8 more
+- and 9 more
 
-Not listed: 26 senders of list mail in this span gave no way to unsubscribe. `sully subs --page` lists them apart.
+## No unsubscribe link (26)
+
+These sent list or automated mail and gave no way to unsubscribe. Your mail app's block or filter rules can stop them.
+
+- and 26 more
 
 ## Heads-up (3)
 

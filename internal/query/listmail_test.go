@@ -27,6 +27,9 @@ func TestListSenders(t *testing.T) {
 	}
 	// A web link beats the mailto in the same header, and one-click comes with it.
 	digest := by["digest@godigest.example"]
+	if !slices.Equal(digest.Accounts, []string{meGmail}) {
+		t.Errorf("digest accounts = %v", digest.Accounts)
+	}
 	if digest.Count != 1 || digest.UnsubscribeLink != "https://godigest.example/unsubscribe?u=123" || !digest.UnsubscribeOneClick {
 		t.Errorf("digest = %+v", digest)
 	}
@@ -38,7 +41,7 @@ func TestListSenders(t *testing.T) {
 	}
 	sorted := slices.Clone(got)
 	SortAToZ(sorted)
-	if !slices.Equal(got, sorted) {
+	if !slices.EqualFunc(got, sorted, func(a, b ListSender) bool { return a.Email == b.Email }) {
 		t.Errorf("not A to Z: %+v", got)
 	}
 
