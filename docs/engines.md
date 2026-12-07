@@ -304,8 +304,9 @@ The settings live under `[embed]`:
 | `embed.enabled` | Whether search by meaning is on. Off, `sully find` still searches by words | on |
 | `embed.base_url` | The address of the server that has the search model | Ollama on this computer |
 | `embed.model` | The search model's name | `nomic-embed-text` |
-| `embed.max_chars` | How much of each message goes into its fingerprint | 6,000 |
+| `embed.max_chars` | How much of each message goes into its fingerprint | 5,000 |
 | `embed.batch` | How many messages are sent in one request | 16 |
+| `embed.fetch_from_mail` | Whether to ask the mail program for text it has not downloaded yet (see below) | off |
 | `embed.dims` | How many numbers each fingerprint has. 0 means the model's own size | 0 |
 
 With Ollama, fetch the model once: `ollama pull nomic-embed-text`.
@@ -331,9 +332,44 @@ sully embed              # catch up on everything
 sully embed --limit 2000 # or only this many
 ```
 
+It reads the next messages while the model works on the ones before, and stores each batch in one
+step, so it keeps the model busy. When it is done it says how long it took and how many messages a
+second that was.
+
 You can stop it with Ctrl-C and run it again. It carries on where it stopped. When the search model
 does not answer, the watcher says so in one line and carries on with everything else. The nightly job
 stops and shows the problem in `sully schedule show`.
+
+**Mail your mail program has not downloaded.** Apple Mail and Thunderbird do not always keep the
+whole of every message on the computer. Older Gmail mail is often only partly there: its headers
+are, its text is not. By default sully reads only what is on the computer, because asking the mail
+program for each missing message is very slow (up to a minute a message). A message without its text
+here is prepared from its subject alone, and marked so. Each night, when there is time left, the
+nightly job looks again at that mail and prepares it again once the text has arrived. `sully embed
+--recheck` does the same now.
+
+To see how much text is on the computer, account by account:
+
+```sh
+sully embed --check
+```
+
+It lists, for each account, how many messages there are, how many have their text on this computer,
+how many do not, and how many were prepared from the subject alone. It only looks at the mail
+program's files: it asks the mail program for nothing and keeps no text. When much is missing, it
+says what to do in the mail program to have the rest downloaded.
+
+If you would rather sully asked the mail program for each missing message, and can wait, switch it
+on:
+
+```sh
+sully config set embed.fetch_from_mail true
+```
+
+**Why 5,000 characters.** A fingerprint stands for the start of the message, and most of what
+matters in a message is near its start. Fewer characters would be faster but would lose detail from
+longer messages; more would be slower and add mostly quoted replies and footers. `embed.max_chars`
+changes it for mail prepared from then on; fingerprints made before stay comparable.
 
 **Changing the search model.** Fingerprints can only be compared with fingerprints made the same way.
 So sully remembers how its fingerprints were made: which model, how many numbers, and which labels

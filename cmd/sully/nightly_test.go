@@ -1,6 +1,7 @@
 package main
 
 import (
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -92,12 +93,14 @@ func TestNightlyEmbedStopsAtUntil(t *testing.T) {
 		}
 		return tonight(5, 58)
 	}
+	// It stops once the batches already under way are done: at least one, and not all six.
 	res := w.ok("embed", "--scheduled")
-	if !strings.Contains(res.stdout, "it is 06:00 (embed.until): prepared 4 messages, and 2 messages are still waiting for the next night") {
-		t.Errorf("a night that ends with mail waiting:\n%s", res.stdout)
+	first := regexp.MustCompile(`it is 06:00 \(embed.until\): prepared (\d) messages?, and (\d) messages? (?:is|are) still waiting for the next night`).FindStringSubmatch(res.stdout)
+	if first == nil || first[1] == "0" || atoi(first[1])+atoi(first[2]) != 6 {
+		t.Fatalf("a night that ends with mail waiting:\n%s", res.stdout)
 	}
 	clock = func() time.Time { return tonight(2, 0).AddDate(0, 0, 1) }
-	if res := w.ok("embed", "--scheduled"); !strings.Contains(res.stdout, "prepared 2 messages; nothing is waiting") {
+	if res := w.ok("embed", "--scheduled"); !strings.Contains(res.stdout, "prepared "+count(atoi(first[2]), "message")+"; nothing is waiting") {
 		t.Errorf("the next night:\n%s", res.stdout)
 	}
 	if embedded, _ := m.sent(); len(embedded) != 6 {
@@ -117,4 +120,12 @@ func TestNightlyEmbedWithTheModelDown(t *testing.T) {
 	if res.code != exitFailure || !strings.Contains(res.stdout, "not answering at "+nowhereServer) || !strings.Contains(res.stderr, "stopped early") {
 		t.Errorf("a night with the model down: exit %d\nstdout: %s\nstderr: %s", res.code, res.stdout, res.stderr)
 	}
+}
+
+func atoi(s string) int {
+	n := 0
+	for _, c := range s {
+		n = n*10 + int(c-'0')
+	}
+	return n
 }

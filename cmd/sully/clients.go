@@ -339,6 +339,31 @@ func (m *mailApps) Body(ctx context.Context, ref bridge.MessageRef, maxChars int
 	return b.Body(ctx, ref, maxChars)
 }
 
+// LocalBody reads one message's text from what its mail app keeps on this computer, without asking the
+// app to fetch it. A mail app that cannot tell the two apart is asked as Body would.
+func (m *mailApps) LocalBody(ctx context.Context, ref bridge.MessageRef, maxChars int) (bridge.Body, error) {
+	b, err := m.forAccount(ctx, ref.AccountRef)
+	if err != nil {
+		return bridge.Body{}, err
+	}
+	if local, ok := b.(bridge.LocalReader); ok {
+		return local.LocalBody(ctx, ref, maxChars)
+	}
+	return b.Body(ctx, ref, maxChars)
+}
+
+// TextState says whether a message's text is on this computer, for a mail app that can tell.
+func (m *mailApps) TextState(ctx context.Context, ref bridge.MessageRef) (bridge.TextState, error) {
+	b, err := m.forAccount(ctx, ref.AccountRef)
+	if err != nil {
+		return bridge.TextUnknown, err
+	}
+	if check, ok := b.(bridge.TextChecker); ok {
+		return check.TextState(ctx, ref)
+	}
+	return bridge.TextUnknown, nil
+}
+
 // EnsureFolder and Move are the only two changes sully asks a mail app for. They go to the mail app of
 // the account, and only the filer calls them.
 func (m *mailApps) EnsureFolder(ctx context.Context, accountRef, path string) (bridge.Folder, error) {

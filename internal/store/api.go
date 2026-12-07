@@ -119,6 +119,16 @@ type EmbedJob struct {
 	Subject   string
 }
 
+// EmbeddingRow is one vector to store with PutEmbeddings.
+type EmbeddingRow struct {
+	MessageID int64
+	Vector    []int8
+	Norm      float64
+	// SubjectOnly is true when the vector was made from the subject alone, because the mail app had not
+	// downloaded the message's text.
+	SubjectOnly bool
+}
+
 // Purchase is one row of purchase.
 type Purchase struct {
 	ID          int64
@@ -194,6 +204,8 @@ type Writer interface {
 	// Embeddings.
 	EmbedQueue(ctx context.Context, model string, limit int) ([]EmbedJob, error)
 	PutEmbedding(ctx context.Context, messageID int64, model string, vector []int8, norm float64, at time.Time) error
+	// PutEmbeddings stores a batch of vectors in one step and returns how many it stored.
+	PutEmbeddings(ctx context.Context, model string, rows []EmbeddingRow, at time.Time) (int, error)
 	// ResetEmbeddings drops every vector and sets the MetaEmbedScheme setting ("" removes it) in one step.
 	ResetEmbeddings(ctx context.Context, scheme string) (dropped int64, err error)
 

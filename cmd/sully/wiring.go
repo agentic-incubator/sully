@@ -371,6 +371,8 @@ type prepared struct {
 	// StartedOver is true when the search model or its settings had changed, so that what was prepared
 	// the earlier way was dropped and all mail waits again.
 	StartedOver bool
+	// Stats says where the time went and how many messages were prepared without their text.
+	Stats embed.Stats
 }
 
 // startedOverNote is what a person is told when StartedOver is true.
@@ -384,17 +386,17 @@ var errSearchOff = errors.New("search by meaning is switched off (embed.enabled 
 // and drops the text. It first asks the server which models it has, which sends no text, so that no
 // message is read for a server that is not there.
 //
-// each is called after every step with how many messages are done so far; it may be nil.
+// each is called after every stored batch with how many messages are done so far; it may be nil.
 func (a *app) prepareForSearch(ctx context.Context, db *store.DB, src embed.BodyReader, cfg config.Config, limit int, each func(done int)) (prepared, error) {
 	client := embedClient(cfg)
 	if client == nil {
 		return prepared{}, errSearchOff
 	}
-	waiting, err := db.EmbedQueue(ctx, cfg.Embed.Model, 0)
+	waiting, err := db.EmbedWaiting(ctx, cfg.Embed.Model)
 	if err != nil {
-		return prepared{}, fmt.Errorf("could not list the mail waiting to be prepared for search: %w", err)
+		return prepared{}, fmt.Errorf("could not count the mail waiting to be prepared for search: %w", err)
 	}
-	out := prepared{Waiting: len(waiting)}
+	out := prepared{Waiting: waiting}
 	// The index says how its numbers were made. When the settings now ask for another model, other
 	// labels or another size, the first step below drops them all (embed.Indexer does), and every
 	// message waits again: also when nothing was waiting a moment ago.
@@ -406,47 +408,55 @@ func (a *app) prepareForSearch(ctx context.Context, db *store.DB, src embed.Body
 	if _, err := modelsAt(ctx, cfg.Embed.BaseURL, cfg.Engine.LocalOnly, keyEnvFor(cfg)); err != nil && (isDialError(err) || errors.Is(err, context.DeadlineExceeded)) {
 		return out, fmt.Errorf("%w at %s", embed.ErrServerDown, cfg.Embed.BaseURL)
 	}
-	ix := &embed.Indexer{
-		Store: db, Source: src, Client: client, Model: cfg.Embed.Model,
-		MaxChars: cfg.Embed.MaxChars, Batch: cfg.Embed.Batch, Now: a.now,
-	}
-	step := max(cfg.Embed.Batch, 1) * 4
+	ix := a.indexer(db, src, client, cfg, &out.Stats)
 	want := out.Waiting
 	if stale {
-		want = step // how much waits is known only after the first step
+		// The old numbers go with the first batch; how much waits is known only after it.
+		n, err := ix.Run(ctx, max(cfg.Embed.Batch, 1))
+		out.Done, out.StartedOver = n, true
+		if err != nil {
+			return out, err
+		}
+		if out.Waiting, err = db.EmbedWaiting(ctx, cfg.Embed.Model); err != nil {
+			return out, fmt.Errorf("could not count the mail waiting to be prepared for search: %w", err)
+		}
+		want = out.Done + out.Waiting
+		if each != nil && n > 0 {
+			each(out.Done)
+		}
 	}
 	if limit > 0 && limit < want {
 		want = limit
 	}
-	for out.Done < want {
-		n, err := ix.Run(ctx, min(step, want-out.Done))
-		out.Done += n
-		out.Waiting -= n
-		if stale && err == nil {
-			// The old numbers are gone. Count again what waits, and how far this round may go.
-			stale, out.StartedOver = false, true
-			again, listErr := db.EmbedQueue(ctx, cfg.Embed.Model, 0)
-			if listErr != nil {
-				return out, fmt.Errorf("could not list the mail waiting to be prepared for search: %w", listErr)
-			}
-			out.Waiting = len(again)
-			want = out.Done + out.Waiting
-			if limit > 0 && limit < want {
-				want = limit
-			}
-		}
-		if each != nil && n > 0 {
-			each(out.Done)
-		}
-		if err != nil {
-			return out, err
-		}
-		if n == 0 {
-			break // the mail that was waiting is gone from the index
+	first := out.Done
+	ix.Progress = func(done int) {
+		if each != nil {
+			each(first + done)
 		}
 	}
-	out.Waiting = max(out.Waiting, 0)
-	return out, nil
+	n, err := ix.Run(ctx, want-out.Done)
+	out.Done += n
+	out.Waiting = max(out.Waiting-n, 0)
+	return out, err
+}
+
+// indexer sets up the embedding pipeline from the settings. stats, when not nil, adds up how it went.
+func (a *app) indexer(db *store.DB, src embed.BodyReader, client *embed.Client, cfg config.Config, stats *embed.Stats) *embed.Indexer {
+	return &embed.Indexer{
+		Store: db, Source: src, Client: client, Model: cfg.Embed.Model,
+		MaxChars: cfg.Embed.MaxChars, Batch: cfg.Embed.Batch, Now: a.now,
+		FetchMissing: cfg.Embed.FetchFromMail, Stats: stats,
+	}
+}
+
+// recheckForSearch prepares again, with their text, up to limit messages that were prepared from their
+// subject alone and whose text the mail app has since downloaded to this computer.
+func (a *app) recheckForSearch(ctx context.Context, db *store.DB, src embed.BodyReader, cfg config.Config, limit int) (int, error) {
+	client := embedClient(cfg)
+	if client == nil {
+		return 0, errSearchOff
+	}
+	return a.indexer(db, src, client, cfg, nil).Recheck(ctx, limit)
 }
 
 // keyEnvFor names the environment variable whose key the embedding server gets: the engine's, when

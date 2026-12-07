@@ -144,7 +144,8 @@ CREATE TABLE IF NOT EXISTS embedding (
   model      TEXT NOT NULL,
   dims       INTEGER NOT NULL,
   vector     BLOB NOT NULL,                      -- int8, one byte per dimension, of the L2-normalised vector
-  norm       REAL NOT NULL                       -- L2 norm of the int8 vector, for cosine similarity
+  norm       REAL NOT NULL,                      -- L2 norm of the int8 vector, for cosine similarity
+  subject_only INTEGER NOT NULL DEFAULT 0        -- 1: made from the subject alone, the text was not on this computer
 ) WITHOUT ROWID;
 
 CREATE TABLE IF NOT EXISTS filing_log (

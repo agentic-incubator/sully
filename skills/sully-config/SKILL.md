@@ -110,6 +110,15 @@ An API key is read from an environment variable the person sets themselves. Alwa
 after a change: it uses a made-up mailbox and checks that the model does not obey an instruction planted
 in a message.
 
+## Search by meaning
+
+| They want | Run |
+| --- | --- |
+| To see how much mail text is on this computer, by account | `sully embed --check` |
+| sully to ask the mail app for text it has not downloaded (slow: up to a minute a message) | `sully config set embed.fetch_from_mail true` |
+| More or less of each message in its search fingerprint | `sully config set embed.max_chars 5000` (5,000 is the usual value) |
+| Mail that was prepared from its subject alone prepared again | `sully embed --recheck` (the nightly job also does this when it has time) |
+
 ## What sully remembers
 
 sully keeps a small index of its own: who wrote, when, subjects, folders, search fingerprints, what it

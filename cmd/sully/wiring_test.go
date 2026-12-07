@@ -402,10 +402,39 @@ func TestPrepareForSearch(t *testing.T) {
 	if len(embedded) != 3 {
 		t.Fatalf("the model was sent %d texts, want 3", len(embedded))
 	}
+	// "one" is not downloaded: by default it is prepared from its subject, and Mail is not asked.
 	for _, text := range embedded {
-		if !strings.Contains(text, bodySentinel) || !strings.Contains(text, "kitten") {
-			t.Errorf("a text sent to the model lacks the message's own text: %q", text)
+		withText := strings.Contains(text, bodySentinel) && strings.Contains(text, "kitten")
+		if notLocal := strings.HasSuffix(strings.TrimSpace(text), " one"); withText == notLocal {
+			t.Errorf("text sent to the model (not downloaded: %v): %q", notLocal, text)
 		}
+	}
+	if n := w.requests()[scripts.Body]; n != 0 {
+		t.Errorf("Mail was asked for %d texts with embed.fetch_from_mail off", n)
+	}
+	if n, _ := db.SubjectOnlyCount(ctx, cfg.Embed.Model); n != 1 {
+		t.Errorf("%d messages are marked as prepared without their text, want 1", n)
+	}
+
+	// Rechecking without fetching finds nothing new; with embed.fetch_from_mail on, Mail is asked for
+	// the one that is not downloaded, and it is prepared again with its text.
+	if again, err := a.recheckForSearch(ctx, db, mailApp, cfg, 0); err != nil || again != 0 {
+		t.Errorf("recheck with the text still not downloaded: %d, %v", again, err)
+	}
+	w.settings(m.settings() + "fetch_from_mail = true\n")
+	a, db, cfg = open()
+	mailApp, _ = a.bridge()
+	if again, err := a.recheckForSearch(ctx, db, mailApp, cfg, 0); err != nil || again != 1 {
+		t.Errorf("recheck asking Mail: %d, %v", again, err)
+	}
+	if n := w.requests()[scripts.Body]; n != 1 {
+		t.Errorf("Mail was asked for %d texts, want 1", n)
+	}
+	if n, _ := db.SubjectOnlyCount(ctx, cfg.Embed.Model); n != 0 {
+		t.Errorf("%d messages still marked as prepared without their text", n)
+	}
+	if embedded, _ := m.sent(); !strings.Contains(embedded[len(embedded)-1], "kitten one") {
+		t.Errorf("the text prepared again: %q", embedded[len(embedded)-1])
 	}
 
 	// A model the server does not have is said plainly.

@@ -41,7 +41,7 @@ Here is what happens to one new message, step by step.
    the mail it answers. The mail program then makes the same change on Gmail or Outlook.
 5. **sully writes it in the log.** Every move is recorded, so `sully unfile` can put any of it back.
 6. **sully makes a search fingerprint.** Last of all, a search model turns the subject and the start
-   of the text (up to 6,000 characters) into a list of numbers (an *embedding*), so you can later
+   of the text (up to 5,000 characters) into a list of numbers (an *embedding*), so you can later
    search by meaning and not only by exact words. Only the numbers are kept; the text is dropped.
 
 If the search model is not running, only step 6 waits. sully tries it again after 5 minutes, then 10,

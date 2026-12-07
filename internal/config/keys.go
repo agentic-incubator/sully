@@ -133,6 +133,7 @@ var settings = []setting{
 	intKey("embed.dims", func(c *Config) *int { return &c.Embed.Dims }),
 	intKey("embed.batch", func(c *Config) *int { return &c.Embed.Batch }),
 	intKey("embed.max_chars", func(c *Config) *int { return &c.Embed.MaxChars }),
+	boolKey("embed.fetch_from_mail", func(c *Config) *bool { return &c.Embed.FetchFromMail }),
 	textKey("embed.at", func(c *Config) *string { return &c.Embed.At }),
 	textKey("embed.until", func(c *Config) *string { return &c.Embed.Until }),
 

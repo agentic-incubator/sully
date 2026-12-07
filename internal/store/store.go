@@ -196,6 +196,10 @@ var addedColumns = []struct{ table, column, definition string }{
 	// The fingerprint of the listing last recorded (see listingHash). An empty one matches no listing,
 	// so the first sync after the column is added records every message once more and fills it in.
 	{"message", "listing_hash", `TEXT NOT NULL DEFAULT ''`},
+	// 1 when the vector was made from the subject and sender alone, because the mail app had not
+	// downloaded the message's text. The nightly job looks at these again (see SubjectOnlyQueue). A vector
+	// stored before the column was added counts as made with its text.
+	{"embedding", "subject_only", `INTEGER NOT NULL DEFAULT 0`},
 }
 
 // addColumns adds the columns of addedColumns that the index does not have yet. Only when one is
