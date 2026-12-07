@@ -321,7 +321,7 @@ func pace(done, total int, took time.Duration) string {
 func roundDuration(d time.Duration) string {
 	switch {
 	case d < time.Minute:
-		return fmt.Sprintf("%d seconds", max(int(d.Round(time.Second)/time.Second), 1))
+		return count(max(int(d.Round(time.Second)/time.Second), 1), "second")
 	case d < time.Hour:
 		return count(int(d.Round(time.Minute)/time.Minute), "minute")
 	}

@@ -146,7 +146,7 @@ func runEmbedCheck(ctx context.Context, a *app, asJSON bool) error {
 	a.out("Mail whose text is not downloaded is prepared from its subject only. Once your mail app has\n" +
 		"downloaded the text, the nightly job prepares it again with the text (or run `sully embed --recheck`).\n")
 	if n := notDownloaded[clientName(bridge.ClientAppleMail)]; n > 0 {
-		a.out("\nTo have Apple Mail download the text it does not keep yet (%s):\n", count(n, "message"))
+		a.out("\nTo have Apple Mail download the text it does not keep yet (%s messages):\n", thousands(n))
 		a.out("  1. In Mail, choose Mail > Settings > Accounts, pick the account, and in Account Information\n" +
 			"     set Download Attachments to All.\n" +
 			"  2. Select the account's mailboxes in the sidebar (for Gmail, All Mail) and choose\n" +
