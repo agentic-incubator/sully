@@ -24,6 +24,7 @@ func (c Config) Validate() error {
 		c.Brief.validate,
 		c.Engine.Validate,
 		c.validateEmbed,
+		c.Archive.validate,
 		c.Review.validate,
 		c.Tools.validate,
 	}

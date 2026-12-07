@@ -144,11 +144,12 @@ func Marshal(c Config) ([]byte, error) {
 	tail := struct {
 		Engine   Engine   `toml:"engine"`
 		Embed    Embed    `toml:"embed"`
+		Archive  Archive  `toml:"archive"`
 		Review   Review   `toml:"review"`
 		Tools    Tools    `toml:"tools"`
 		Obsidian Obsidian `toml:"obsidian"`
 		Notion   Notion   `toml:"notion"`
-	}{c.Engine, c.Embed, c.Review, c.Tools, c.Obsidian, c.Notion}
+	}{c.Engine, c.Embed, c.Archive, c.Review, c.Tools, c.Obsidian, c.Notion}
 	buf.WriteString("\n")
 	if err := encode(tail); err != nil {
 		return nil, err

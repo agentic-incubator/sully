@@ -137,6 +137,25 @@ var settings = []setting{
 	textKey("embed.at", func(c *Config) *string { return &c.Embed.At }),
 	textKey("embed.until", func(c *Config) *string { return &c.Embed.Until }),
 
+	{"archive.every",
+		func(c *Config) string { return c.Archive.Every },
+		func(c *Config, v string) error {
+			c.Archive.Every = strings.ToLower(strings.TrimSpace(v))
+			// A day that only made sense for the old cadence ("tue" for weekly, then monthly) goes back
+			// to the new cadence's default instead of making the change fail.
+			if !c.Archive.dayFits() {
+				c.Archive.Day = ""
+			}
+			return nil
+		},
+	},
+	textKey("archive.at", func(c *Config) *string { return &c.Archive.At }),
+	{"archive.day",
+		func(c *Config) string { return c.Archive.Day },
+		func(c *Config, v string) error { c.Archive.Day = strings.ToLower(strings.TrimSpace(v)); return nil },
+	},
+	intKey("archive.batch", func(c *Config) *int { return &c.Archive.Batch }),
+
 	listKey("review.skip", func(c *Config) *[]string { return &c.Review.Skip }),
 	textKey("review.currency", func(c *Config) *string { return &c.Review.Currency }),
 
