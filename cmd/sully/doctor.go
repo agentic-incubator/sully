@@ -431,6 +431,11 @@ func checkEmbedJob(ctx context.Context, a *app, cfg config.Config, jobs []schedu
 			default:
 				backlog = fmt.Sprintf(" %s waiting.", countAre(n, "message"))
 			}
+			if !startOver {
+				if bare, bareErr := db.SubjectOnlyCount(ctx, cfg.Embed.Model); bareErr == nil && bare > 0 {
+					backlog += fmt.Sprintf(" %s had no text on this computer, so %s prepared from the subject alone; `sully embed --check` shows which accounts.", count(bare, "message"), wasOrWere(bare))
+				}
+			}
 		}
 	}
 	night := fmt.Sprintf("each night from %s to %s", cfg.Embed.At, cfg.Embed.Until)

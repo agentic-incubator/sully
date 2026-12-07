@@ -228,7 +228,7 @@ func (c Config) validateEmbed() error {
 		return fmt.Errorf("embed.batch must be at least 1, got %d (16 is the usual value)", e.Batch)
 	}
 	if e.MaxChars < 1 {
-		return fmt.Errorf("embed.max_chars must be at least 1, got %d (6000 is the usual value)", e.MaxChars)
+		return fmt.Errorf("embed.max_chars must be at least 1, got %d (5000 is the usual value)", e.MaxChars)
 	}
 	if _, _, err := ParseClock(e.At); err != nil {
 		return fmt.Errorf("embed.at: %w", err)

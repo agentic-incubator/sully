@@ -169,7 +169,12 @@ type Embed struct {
 	Model    string `toml:"model"`     // the embedding model's name
 	Dims     int    `toml:"dims"`      // vector size; 0 = the model's own
 	Batch    int    `toml:"batch"`     // messages per request
-	MaxChars int    `toml:"max_chars"` // how much of a message is embedded
+	MaxChars int    `toml:"max_chars"` // how much of a message's text is embedded, in characters
+	// FetchFromMail lets sully ask the mail app for a message whose text is not on this computer when
+	// preparing it. Off by default: asking is slow (up to a minute a message in Apple Mail) and makes the
+	// app download the message. Off, such a message is prepared from its subject, and the nightly job
+	// prepares it again once the mail app has downloaded its text.
+	FetchFromMail bool `toml:"fetch_from_mail"`
 	// At and Until bound the nightly job that prepares the mail still waiting (`sully embed
 	// --scheduled`): it starts at At, stops at Until, and carries on the next night. "02:00" and
 	// "06:00"; the stretch may run past midnight.
@@ -237,7 +242,7 @@ func Default() Config {
 			BaseURL:  "http://127.0.0.1:11434/v1",
 			Model:    "nomic-embed-text",
 			Batch:    16,
-			MaxChars: 6000,
+			MaxChars: 5000,
 			At:       "02:00",
 			Until:    "06:00",
 		},

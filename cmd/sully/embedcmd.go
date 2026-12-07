@@ -13,6 +13,8 @@ var embedCommand = command{
 	name: "embed",
 	usage: []usageLine{
 		{"embed [--limit N] [--json]", "prepare mail for search by meaning (catch up)"},
+		{"embed --check", "how much mail text is on this computer"},
+		{"embed --recheck", "redo mail prepared without its text"},
 		{"embed --scheduled", "the nightly job: prepare what waits, until embed.until"},
 	},
 	notes: "Search by meaning finds mail by what it is about, not only by its words. To make a message\n" +
@@ -25,7 +27,15 @@ var embedCommand = command{
 		"nothing when nothing waits, stops at embed.until, and carries on the next night.\n\n" +
 		"This command works through everything that is still waiting now, newest first, and shows how far\n" +
 		"it is. You can stop it with Ctrl-C and run it again: it carries on where it stopped.\n\n" +
+		"Only the text your mail app already keeps on this computer is read. A message whose text it has\n" +
+		"not downloaded is prepared from its subject, and prepared again with its text once the app has\n" +
+		"downloaded it (the nightly job looks, and so does --recheck). To have sully ask the mail app for\n" +
+		"such text instead, which is slow and makes the app download it: sully config set\n" +
+		"embed.fetch_from_mail true. `sully embed --check` shows how much text is not downloaded yet.\n\n" +
 		"  --limit N     prepare at most N messages\n" +
+		"  --check       count, by account, the mail whose text is on this computer and the mail whose\n" +
+		"                text the mail app has not downloaded; nothing is prepared\n" +
+		"  --recheck     look again at mail prepared without its text\n" +
 		"  --scheduled   what the nightly job runs: outside embed.at to embed.until, or with nothing\n" +
 		"                waiting, it does nothing and says so in one line\n\n" +
 		"After you change embed.at, run `sully schedule install` again; embed.until is read each night.\n" +
@@ -44,6 +54,19 @@ type embedView struct {
 	// StartedOver is true when the model or its settings had changed: what was prepared the earlier way
 	// was dropped, and all mail waits again.
 	StartedOver bool `json:"started_over"`
+	// SubjectOnly is how many of the prepared messages had no text on this computer.
+	SubjectOnly int `json:"subject_only"`
+	// AskedMailApp is how many messages the mail app was asked to fetch (embed.fetch_from_mail).
+	AskedMailApp int `json:"asked_mail_app"`
+	// Seconds is how long the run took; PerSecond how many messages it prepared a second.
+	Seconds   float64 `json:"seconds"`
+	PerSecond float64 `json:"per_second"`
+	// Where the time went: reading messages (added up over the readers), the model, the index.
+	ReadSeconds  float64 `json:"read_seconds"`
+	ModelSeconds float64 `json:"model_seconds"`
+	StoreSeconds float64 `json:"store_seconds"`
+	// Rechecked is how many messages --recheck prepared again with their text.
+	Rechecked int `json:"rechecked,omitempty"`
 }
 
 func runEmbed(ctx context.Context, a *app, args []string) error {
@@ -51,8 +74,16 @@ func runEmbed(ctx context.Context, a *app, args []string) error {
 	limit := fs.Int("limit", 0, "")
 	asJSON := fs.Bool("json", false, "")
 	scheduled := fs.Bool("scheduled", false, "")
+	check := fs.Bool("check", false, "")
+	recheck := fs.Bool("recheck", false, "")
 	if err := noWords(a.parse(fs, args)); err != nil {
 		return err
+	}
+	if *check {
+		if err := optionsFor(fs, "embed --check", "check", "json"); err != nil {
+			return err
+		}
+		return runEmbedCheck(ctx, a, *asJSON)
 	}
 	if *scheduled {
 		if err := optionsFor(fs, "embed --scheduled", "scheduled"); err != nil {
@@ -62,6 +93,9 @@ func runEmbed(ctx context.Context, a *app, args []string) error {
 	}
 	if *limit < 0 {
 		return usagef("--limit takes a number of messages, like 500")
+	}
+	if *recheck && *limit > 0 {
+		return usagef("--recheck looks at all mail prepared without its text; leave out --limit")
 	}
 	cfg, err := a.config()
 	if err != nil {
@@ -79,16 +113,33 @@ func runEmbed(ctx context.Context, a *app, args []string) error {
 		return err
 	}
 	total := 0
-	if waiting, err := db.EmbedQueue(ctx, cfg.Embed.Model, 0); err == nil {
-		total = len(waiting)
+	if waiting, err := db.EmbedWaiting(ctx, cfg.Embed.Model); err == nil {
+		total = waiting
 		if *limit > 0 && *limit < total {
 			total = *limit
 		}
 	}
+	began := time.Now()
+	lastShown := time.Time{}
 	got, runErr := a.prepareForSearch(ctx, db, mail, cfg, *limit, func(done int) {
-		a.errf("prepared %d of %d\n", done, max(total, done))
+		// About once a second, with the pace so far and when it should be done.
+		if time.Since(lastShown) < time.Second && done < total {
+			return
+		}
+		lastShown = time.Now()
+		a.errf("prepared %d of %d%s\n", done, max(total, done), pace(done, max(total, done), time.Since(began)))
 	})
-	view := embedView{Prepared: got.Done, Waiting: got.Waiting, Model: cfg.Embed.Model, StartedOver: got.StartedOver}
+	took := time.Since(began)
+	view := embedView{Prepared: got.Done, Waiting: got.Waiting, Model: cfg.Embed.Model, StartedOver: got.StartedOver,
+		SubjectOnly: got.Stats.SubjectOnly, AskedMailApp: got.Stats.AskedClient,
+		Seconds: round1(took.Seconds()), ReadSeconds: round1(got.Stats.Read.Seconds()),
+		ModelSeconds: round1(got.Stats.Model.Seconds()), StoreSeconds: round1(got.Stats.Store.Seconds())}
+	if took > 0 {
+		view.PerSecond = round1(float64(got.Done) / took.Seconds())
+	}
+	if *recheck && runErr == nil {
+		view.Rechecked, runErr = a.recheckForSearch(ctx, db, mail, cfg, 0)
+	}
 	if got.StartedOver && !*asJSON {
 		a.out("Note: %s.\n", startedOverNote)
 	}
@@ -111,6 +162,16 @@ func runEmbed(ctx context.Context, a *app, args []string) error {
 			a.out("Prepared %s for search by meaning. Nothing is waiting.\n", count(view.Prepared, "message"))
 		default:
 			a.out("Prepared %s for search by meaning. %s still waiting.\n", count(view.Prepared, "message"), countAre(view.Waiting, "message"))
+		}
+		if view.Prepared > 0 {
+			a.out("That took %s, %.1f messages a second.\n", roundDuration(took), view.PerSecond)
+		}
+		if view.SubjectOnly > 0 {
+			a.out("%s had no text on this computer, so %s prepared from the subject; the nightly job prepares them again once your mail app has downloaded them. `sully embed --check` says how much is not downloaded.\n",
+				count(view.SubjectOnly, "message"), wasOrWere(view.SubjectOnly))
+		}
+		if *recheck {
+			a.out("Prepared %s again with the text your mail app has downloaded since.\n", count(view.Rechecked, "message"))
 		}
 	}
 	switch {
@@ -204,6 +265,19 @@ func runNightlyEmbed(ctx context.Context, a *app) error {
 			break
 		}
 	}
+	// With nothing left waiting and time to spare, look again at the mail prepared from its subject
+	// alone: the mail app may have downloaded its text since.
+	if runErr == nil && ctx.Err() == nil && left == 0 && !late() {
+		until, cancel := context.WithDeadline(ctx, end)
+		again, err := a.recheckForSearch(until, db, mail, cfg, 0)
+		cancel()
+		if again > 0 {
+			say("prepared %s again with the text your mail app has downloaded since", count(again, "message"))
+		}
+		if err != nil && until.Err() == nil && ctx.Err() == nil {
+			runErr = err
+		}
+	}
 	switch {
 	case ctx.Err() != nil:
 		say("stopped after preparing %s; the next night carries on", count(done, "message"))
@@ -229,3 +303,34 @@ func nightEnd(now time.Time, night config.Quiet) time.Time {
 	}
 	return end
 }
+
+// pace says how fast preparing goes and when it should be done, once there is enough to tell.
+func pace(done, total int, took time.Duration) string {
+	if done < 100 || took < 5*time.Second {
+		return ""
+	}
+	rate := float64(done) / took.Seconds()
+	left := time.Duration(float64(total-done)/rate) * time.Second
+	if done >= total {
+		return fmt.Sprintf(" (%.1f a second)", rate)
+	}
+	return fmt.Sprintf(" (%.1f a second, about %s left)", rate, roundDuration(left))
+}
+
+// roundDuration writes a length of time the way a person would say it.
+func roundDuration(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%d seconds", max(int(d.Round(time.Second)/time.Second), 1))
+	case d < time.Hour:
+		return count(int(d.Round(time.Minute)/time.Minute), "minute")
+	}
+	h := int(d / time.Hour)
+	m := int((d % time.Hour).Round(time.Minute) / time.Minute)
+	if m == 0 {
+		return count(h, "hour")
+	}
+	return count(h, "hour") + " " + count(m, "minute")
+}
+
+func round1(f float64) float64 { return float64(int(f*10+0.5)) / 10 }

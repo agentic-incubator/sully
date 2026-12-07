@@ -114,6 +114,10 @@ func writeCalls(f fixture, messageID, logID, inboxID, purchaseID int64) map[stri
 		"FailFiling":    func(d *DB) error { return d.FailFiling(ctx, logID, "no") },
 		"MarkUndone":    func(d *DB) error { return d.MarkUndone(ctx, logID, t0) },
 		"PutEmbedding":  func(d *DB) error { return d.PutEmbedding(ctx, messageID, "m", []int8{1}, 1, t0) },
+		"PutEmbeddings": func(d *DB) error {
+			_, err := d.PutEmbeddings(ctx, "m", []EmbeddingRow{{MessageID: messageID, Vector: []int8{1}, Norm: 1}}, t0)
+			return err
+		},
 		"ResetEmbeddings": func(d *DB) error {
 			_, err := d.ResetEmbeddings(ctx, "")
 			return err

@@ -389,6 +389,84 @@ func TestBodyFallsBackToMail(t *testing.T) {
 	})
 }
 
+// LocalBody never asks Mail, and TextState tells from the files alone whether the text is here.
+func TestLocalBodyAndTextState(t *testing.T) {
+	const fromMail = "Text that only Mail has."
+	full := strings.Join([]string{"Subject: Full", "Content-Type: text/plain; charset=utf-8", "", "The whole text is here.", ""}, "\r\n")
+	fullEmpty := strings.Join([]string{
+		"Subject: Only a file", `Content-Type: multipart/mixed; boundary="p"`, "",
+		"--p", "Content-Type: application/pdf; name=a.pdf", "Content-Disposition: attachment; filename=a.pdf", "", "JVBERi0=", "",
+		"--p--", "",
+	}, "\r\n")
+	partialNoText := strings.Join([]string{
+		"Subject: Big file", `Content-Type: multipart/mixed; boundary="p"`, "",
+		"--p", "Content-Type: application/pdf; name=big.pdf", "Content-Disposition: attachment; filename=big.pdf",
+		"X-Apple-Content-Length: 40891", "", "",
+		"--p--", "",
+	}, "\r\n")
+
+	cases := []struct {
+		name      string
+		raw       string // "" = no file at all
+		partial   bool
+		wantText  string
+		wantLocal error // LocalBody's error
+		wantState bridge.TextState
+		bodyRuns  int // body script runs for Body
+	}{
+		{"full file", full, false, "The whole text is here.", nil, bridge.TextOnComputer, 0},
+		{"full file without text: not asked of Mail", fullEmpty, false, "", nil, bridge.TextOnComputer, 0},
+		{"partial file without text", partialNoText, true, "", bridge.ErrBodyNotLocal, bridge.TextNotLocal, 1},
+		{"no file", "", false, "", bridge.ErrBodyNotLocal, bridge.TextNotLocal, 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var id int64
+			f := newFixture(t, applemailtest.VariantMacOS26, func(md *applemailtest.MailDir) {
+				id = md.AddMessage(applemailtest.Message{Labels: []string{"INBOX"}, Subject: "Text state", NoFile: true, Body: fromMail})
+				if c.raw != "" {
+					md.WriteEmlx(applemailtest.GmailAccount, "[Gmail]/All Mail", id, []byte(c.raw), c.partial)
+				}
+			})
+			f.runner.state.Running = true
+			ref := bridge.MessageRef{AccountRef: applemailtest.GmailAccount, FolderRef: f.md.MailboxURL(applemailtest.GmailAccount, "INBOX"), Ref: itoa(id)}
+
+			body, err := f.b.LocalBody(ctx, ref, 0)
+			if c.wantLocal != nil {
+				if !errors.Is(err, c.wantLocal) {
+					t.Fatalf("LocalBody err = %v, want %v", err, c.wantLocal)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if body.Text != c.wantText {
+				t.Errorf("LocalBody text %q, want %q", body.Text, c.wantText)
+			}
+			state, err := f.b.TextState(ctx, ref)
+			if err != nil || state != c.wantState {
+				t.Errorf("TextState = %v, %v; want %v", state, err, c.wantState)
+			}
+			if got := f.runner.calls("body"); got != 0 {
+				t.Fatalf("LocalBody and TextState ran the body script %d times; they must never ask Mail", got)
+			}
+
+			if _, err := f.b.Body(ctx, ref, 0); err != nil {
+				t.Fatal(err)
+			}
+			if got := f.runner.calls("body"); got != c.bodyRuns {
+				t.Errorf("Body ran the body script %d times, want %d", got, c.bodyRuns)
+			}
+		})
+	}
+
+	t.Run("an unknown message", func(t *testing.T) {
+		f := newFixture(t, applemailtest.VariantMacOS26, nil)
+		if _, err := f.b.TextState(ctx, bridge.MessageRef{Ref: "not-a-number"}); !errors.Is(err, bridge.ErrNotFound) {
+			t.Errorf("TextState err = %v, want ErrNotFound", err)
+		}
+	})
+}
+
 func TestBodyOfAnUnknownMessage(t *testing.T) {
 	f := newFixture(t, applemailtest.VariantMacOS26, func(md *applemailtest.MailDir) {
 		md.AddMessage(applemailtest.Message{Labels: []string{"INBOX"}, Deleted: true})

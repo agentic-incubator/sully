@@ -187,6 +187,29 @@ type Source interface {
 	ClientLink(messageID string) string
 }
 
+// LocalReader is implemented by bridges that can read a message's text from the files on this computer
+// alone, without asking the mail client to fetch it from the server. Search by meaning uses it for its
+// bulk work: asking the client message by message is slow (up to a minute each for Apple Mail) and makes
+// it download mail. LocalBody answers ErrBodyNotLocal when the text is not on this computer.
+type LocalReader interface {
+	LocalBody(ctx context.Context, ref MessageRef, maxChars int) (Body, error)
+}
+
+// TextState says whether a message's text is on this computer.
+type TextState int
+
+const (
+	TextUnknown    TextState = iota // the bridge cannot tell
+	TextOnComputer                  // the text (or a message with none) is on this computer
+	TextNotLocal                    // only the headers are: the client has not downloaded the text
+)
+
+// TextChecker is implemented by bridges that can tell, from the files on this computer alone, whether a
+// message's text has been downloaded. It never asks the mail client and never returns the text.
+type TextChecker interface {
+	TextState(ctx context.Context, ref MessageRef) (TextState, error)
+}
+
 // Notifier is implemented by bridges that hear about new mail at once (Thunderbird). The watcher polls
 // right away when a value arrives instead of waiting for its next check.
 type Notifier interface {

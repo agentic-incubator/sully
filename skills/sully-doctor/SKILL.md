@@ -78,6 +78,7 @@ the file is. Sharing it is the person's decision. Never post or upload it yourse
 | Mail is held where it is ("Mail held where it is") | A note, not a fault: the mail app would not move that mail, and sully does not ask again. `sully file --dry-run` lists why |
 | The same account shows up in two mail apps | A note: sully treats them as two accounts. Pick one mail app with `sully config set accounts.client applemail` (or `thunderbird`) |
 | Search by meaning finds less than before | The search model or its settings changed. `sully embed` prepares all mail again |
+| "Nightly search preparation" says mail was prepared from the subject alone | The mail app has not downloaded that mail's text. `sully embed --check` shows how much, by account, and what to do in the mail app. Then `sully embed --recheck`, or leave it to the nightly job |
 | Receipts are not being read for the yearly review | The model must be on this computer, or `engine.tools` must be on. `sully extract --year 2026` says which, and catches up |
 | The model is not answering | Start Ollama, LM Studio or the llama.cpp server, then `sully engine test` |
 | The test says the model obeyed a planted instruction | Suggest a larger model: `sully engine list`, then for example `sully engine use ollama qwen3.8:27b` |
