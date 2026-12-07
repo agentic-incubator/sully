@@ -25,9 +25,15 @@ func TestEmbedCheckAndRecheck(t *testing.T) {
 		t.Errorf("embed --check --json = %+v", views)
 	}
 	res = w.ok("embed", "--check")
-	for _, want := range []string{"NOT DOWNLOADED", "1 (25%)", "Synchronize", "fetch_from_mail"} {
+	for _, want := range []string{"NOT DOWNLOADED", "1 (25%)", "decides for itself", "fetch_from_mail"} {
 		if !strings.Contains(res.stdout, want) {
 			t.Errorf("embed --check does not say %q:\n%s", want, res.stdout)
+		}
+	}
+	// Neither of these makes Apple Mail download older messages' text.
+	for _, wrong := range []string{"Download Attachments", "Synchronize"} {
+		if strings.Contains(res.stdout, wrong) {
+			t.Errorf("embed --check points at %q, which does not download the text:\n%s", wrong, res.stdout)
 		}
 	}
 	if n := w.requests()[scripts.Body]; n != 0 {

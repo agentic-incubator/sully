@@ -146,20 +146,17 @@ func runEmbedCheck(ctx context.Context, a *app, asJSON bool) error {
 	a.out("Mail whose text is not downloaded is prepared from its subject only. Once your mail app has\n" +
 		"downloaded the text, the nightly job prepares it again with the text (or run `sully embed --recheck`).\n")
 	if n := notDownloaded[clientName(bridge.ClientAppleMail)]; n > 0 {
-		a.out("\nTo have Apple Mail download the text it does not keep yet (%s messages):\n", thousands(n))
-		a.out("  1. In Mail, choose Mail > Settings > Accounts, pick the account, and in Account Information\n" +
-			"     set Download Attachments to All.\n" +
-			"  2. Select the account's mailboxes in the sidebar (for Gmail, All Mail) and choose\n" +
-			"     Mailbox > Synchronize. Leave Mail open until it is done: it can take hours.\n" +
-			"  3. Run `sully embed --check` again to see how much is left.\n")
+		a.out("\nApple Mail decides for itself which messages' text it keeps on this computer (%s messages\n"+
+			"are without it here). No setting makes it keep all of it. Mail downloads a message's text when\n"+
+			"you open the message; the nightly job then prepares it again with its text.\n", thousands(n))
 	}
 	if n := notDownloaded[clientName(bridge.ClientThunderbird)]; n > 0 {
 		a.out("\nTo have Thunderbird keep the text on this computer (%s): in Account Settings > Synchronization\n"+
 			"& Storage, tick \"Keep messages for this account on this computer\", then let it download.\n", count(n, "message"))
 	}
 	if !cfg.Embed.FetchFromMail {
-		a.out("\nOr let sully ask the mail app for each message as it prepares it (slow, up to a minute a\n" +
-			"message in Apple Mail): sully config set embed.fetch_from_mail true\n")
+		a.out("\nTo have sully ask the mail app for each of these messages as it prepares it (slow: up to a\n" +
+			"minute a message in Apple Mail): sully config set embed.fetch_from_mail true\n")
 	}
 	return nil
 }
