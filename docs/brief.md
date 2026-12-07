@@ -79,6 +79,19 @@ options, and `sully config set brief.skip newsletters,attachments` leaves some o
 Change one with `sully config set`, for example `sully config set brief.days mon-fri`. The background
 job from `sully schedule install` writes the brief on that schedule; `sully brief` writes one now.
 
+## How long before "Waiting on" lists a conversation
+
+`brief.waiting-on.after` says how long sully waits for an answer before a conversation shows up under
+Waiting on. It starts as `3d` (three days). Set it longer if people often take a while:
+`sully config set brief.waiting-on.after 7d`.
+
+Each conversation is listed **once**, in the brief where its wait runs out, so the same reminder does
+not come back every day. If you would rather see it in every brief until someone answers, set it to
+<!-- TODO(waiting-on): the exact word for "keep listing until answered" is not settled yet on the
+branch that builds it. Replace "indefinite" below with the spelling it ships with, and check the
+example command. -->
+`indefinite`: `sully config set brief.waiting-on.after indefinite`.
+
 ## Trying it safely
 
 `sully brief preview` writes a brief from a made-up mailbox that ships with sully. None of your mail is
