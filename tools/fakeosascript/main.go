@@ -1,7 +1,7 @@
 // Command fakeosascript stands in for macOS's osascript in sully's tests and CI.
 //
 // sully's Apple Mail bridge runs:  osascript -l JavaScript - '<json>'  with a script on standard
-// input (-l AppleScript for the new_mailbox script). This program accepts exactly that call, works out which of sully's embedded scripts it was
+// input (-l AppleScript for the new_mailbox script and the archive pass's two). This program accepts exactly that call, works out which of sully's embedded scripts it was
 // given, and plays it against a small made-up Mail kept in a JSON file (see package fakemail). It
 // never runs JavaScript, never talks to Mail, and refuses any script that is not sully's own.
 //

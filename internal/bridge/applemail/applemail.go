@@ -4,11 +4,13 @@
 //
 //   - message metadata comes from Mail's "Envelope Index" SQLite file, opened read-only;
 //   - body text comes from Mail's .emlx files, read into memory and never written anywhere;
-//   - the only two changes, "create this folder" and "move this message", are asked of Mail itself
-//     through the small scripts in bridges/applemail, run by osascript. Mail then syncs them.
+//   - the two filing changes, "create this folder" and "move this message", are asked of Mail itself
+//     through the small scripts in bridges/applemail, run by osascript. Mail then syncs them;
+//   - one more, only when the person turned the archive pass on: on Gmail, take a message sully filed
+//     out of the Inbox through Mail's own Archive command (archive.go).
 //
 // Nothing in this package writes to Mail's files, and no script can send, delete, reply, forward or
-// change a flag (TestNeverSends checks every script).
+// change a flag (TestNeverSends and TestArchiveScripts check every script).
 //
 // UNVERIFIED: none of this has been run against a real Mail store yet. It is built from the cited
 // facts in the research sheet (see docs/bridges.md for the sources and their licences) and tested
