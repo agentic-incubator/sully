@@ -52,17 +52,44 @@ options, and `sully config set brief.skip newsletters,attachments` leaves some o
 | `needs-you` | Direct mail with a question or request, threads waiting on your reply, mail from VIPs |
 | `deadlines` | Meetings, due dates and expiries found in the mail, as real dates |
 | `waiting-on` | Threads where you wrote last and nobody has answered |
-| `money` | Receipts, invoices, charges and refunds with amounts |
+| `money` | Receipts, invoices, charges and refunds, one a line, each amount with a link to the mail it came from |
 | `subscriptions` | New subscriptions, renewals coming up, price changes |
 | `threads` | Conversations that moved, a line each |
 | `people` | New senders who look personal or are customers, not bulk |
 | `travel` | Bookings, check-ins, itinerary changes |
 | `deliveries` | Shipped, out for delivery, return-by dates |
-| `attachments` | Files received, by type |
-| `newsletters` | Bulk mail as headlines, as a count, or left out |
+| `attachments` | Files received, one a line, with who sent them; logos and tracking pictures are left out |
+| `newsletters` | Bulk mail, one line for each sender with how many came and the latest headline; or a count; or left out |
+| `code` | Mail from GitHub, GitLab and Bitbucket, one line for each repository |
 | `security` | Sign-ins, password resets, new devices |
+| `unsubscribe` | The lists and services that mailed you in the brief's span, A to Z, each with its unsubscribe link |
 | `filed` | How much went into which month folder, and what a rule kept back |
 | `heads-up` | Mail that looked like instructions to an AI, and links that were removed. Always on, always last |
+
+### Sections sully writes itself
+
+Money, Attachments, Newsletters, Code, Unsubscribe and Filed are written by sully from its index, not by
+the model, so their numbers and links are exact.
+
+- **Money** reads the receipts in the brief's span for amounts first (at most 60 a brief, and only when
+  your model may read mail text), then lists one purchase a line, newest first. Every amount carries a
+  `receipt` link to the mail it came from, and the totals line adds up only the lines shown. Receipts
+  not read yet are listed with "no amount read", and a last line says how many are left for
+  `sully extract`.
+- **Attachments** leaves out pictures that machines put in mail: logos, banners, tracking pixels and
+  images with made-up names.
+- **Code** groups notices from GitHub, GitLab and Bitbucket by repository: pull requests, merges, issues,
+  failed runs, releases, security alerts and Dependabot. It reads only the subject line, so it can say a
+  pull request was opened or merged but not whether it is still open now.
+- **Unsubscribe** lists only senders that mailed you inside the brief's span: a daily brief shows the
+  last day's lists, a weekly one the week's. For every sender sully has seen, run `sully subs --page`.
+  sully shows these links and never opens them.
+
+A weekly brief marks a "Needs you" item that came in before your last daily brief with *(came in before
+your last brief)*, so you can skip what you have seen.
+
+Every brief ends with a line on how it was made: how long it took, the model, how many calls, about how
+many words (tokens) went in and out, how many messages the model saw, and how many receipts were read.
 
 ## When it comes, and where it goes
 

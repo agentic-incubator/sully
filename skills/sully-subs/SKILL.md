@@ -33,6 +33,7 @@ register `sully mcp` and use its read-only subscriptions tool instead; it return
    | What renews soon | `sully subs --renewals --json` lists only those that look about to charge again in the next 30 days. The dates are guesses from the rhythm of past receipts: say so |
    | What a service costs | `sully ask "what did StreamCo charge me last time?"` reads the latest receipt |
    | Which newsletters they never open | Show the high-volume senders they have not opened, by volume |
+   | Every sender, A to Z, with unsubscribe links | `sully subs --page` writes it as a Markdown file and a page in the brief folder; `--since 2026-01-01` limits it. Give the person the path it prints (new in 0.3.0) |
    | A whole year of spending | `sully review --year 2025` (see the sully-brief skill) |
 
 ## What you must not do
