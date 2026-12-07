@@ -7,7 +7,7 @@
 -- clicks that menu item, once. It is the only change sully asks Mail for besides creating a folder
 -- and moving a message, and sully runs it only when the person turned the archive pass on.
 --
--- Input:  one JSON argument {accountId, messageId, timeout}. messageId is the Message-ID without
+-- Input:  one JSON argument {accountId, messageId, timeout, titleSeparator}. messageId is the Message-ID without
 --         angle brackets; timeout is in seconds.
 -- Output: {ok, data: {clicked, closed}, error: {code, message}}
 --
@@ -22,8 +22,7 @@
 --
 -- UNVERIFIED: the steps were run by hand on one Mac (macOS 27) in a spike, not this script as it is.
 -- Still to confirm on a real Mac: that osascript runs it from standard input with "-l AppleScript -"
--- and passes the argument; the AppleScriptObjC reading and writing of JSON; that a message window's
--- title is the message's subject; the error numbers for a missing Accessibility permission (-1719 and
+-- and passes the argument; the AppleScriptObjC reading and writing of JSON;  the error numbers for a missing Accessibility permission (-1719 and
 -- -25211 are expected; the word "assistive" in the error is matched as well).
 
 use AppleScript version "2.4"
@@ -53,10 +52,22 @@ on readRequest(theText)
 	return current application's NSJSONSerialization's JSONObjectWithData:theJSON options:0 |error|:(missing value)
 end readRequest
 
+-- A message window's title is its subject, or on newer macOS its subject followed by " — " and the
+-- account and mailbox, such as "Lunch — Personal (All Mail)" (seen on macOS 27). The separator comes
+-- in the request, because only plain ASCII is allowed outside comments.
+on isMessageTitle(theName, theSubject, theSeparator)
+	local theRest
+	if theName is theSubject then return true
+	if not (theName starts with theSubject) then return false
+	if (length of theName) is (length of theSubject) then return false
+	set theRest to text ((length of theSubject) + 1) thru -1 of theName
+	return theRest starts with theSeparator
+end isMessageTitle
+
 on closeShown(theSubject)
 	try
 		tell application "Mail"
-			if (count of (windows whose name is theSubject)) is 1 then close (first window whose name is theSubject)
+			if (count of (windows whose name starts with theSubject)) is 1 then close (first window whose name starts with theSubject)
 		end tell
 		return true
 	on error
@@ -65,16 +76,18 @@ on closeShown(theSubject)
 end closeShown
 
 on run argv
-	local theRequest, theAccountId, theMessageId, theTimeout, theAccount, theFound, theMessage, theSubject, theTries, theShown, theClosed
+	local theRequest, theAccountId, theMessageId, theTimeout, theAccount, theFound, theMessage, theSubject, theTries, theShown, theClosed, theSeparator
 	try
 		set theRequest to my readRequest(item 1 of argv)
 		set theAccountId to (theRequest's objectForKey:"accountId") as text
 		set theMessageId to (theRequest's objectForKey:"messageId") as text
 		set theTimeout to (theRequest's objectForKey:"timeout") as integer
+		set theSeparator to (theRequest's objectForKey:"titleSeparator") as text
 	on error
 		return my fail("BAD_REQUEST", "The request was not understood.")
 	end try
 	if theMessageId is "" then return my fail("BAD_REQUEST", "No Message-ID was given.")
+	if theSeparator is "" then return my fail("BAD_REQUEST", "No window title separator was given.")
 	if not (application "Mail" is running) then return my fail("MAIL_NOT_RUNNING", "Mail is closed.")
 
 	-- In Mail: find the one message, and open it in a window of its own.
@@ -88,14 +101,14 @@ on run argv
 				set theMessage to item 1 of theFound
 				set theSubject to subject of theMessage
 				if theSubject is "" then return my fail("NO_SUBJECT", "The message has no subject, so its window can't be told apart from others.")
-				if (count of (windows whose name is theSubject)) is not 0 then return my fail("WINDOW_IN_THE_WAY", "A window with the same title is open already.")
+				if (count of (windows whose name starts with theSubject)) is not 0 then return my fail("WINDOW_IN_THE_WAY", "A window with the same title is open already.")
 				activate
 				open theMessage
 				set theShown to false
 				repeat with theTries from 1 to 20
 					delay 0.25
-					if (count of (windows whose name is theSubject)) is 1 then
-						if name of window 1 is theSubject then
+					if (count of (windows whose name starts with theSubject)) is 1 then
+						if my isMessageTitle(name of window 1, theSubject, theSeparator) then
 							set theShown to true
 							exit repeat
 						end if
@@ -118,7 +131,7 @@ on run argv
 				tell process "Mail"
 					set frontmost to true
 					delay 0.5
-					if name of window 1 is not theSubject then
+					if not my isMessageTitle(name of window 1, theSubject, theSeparator) then
 						set theClosed to my closeShown(theSubject)
 						return my fail("WRONG_WINDOW", "The front window is not the message's window.")
 					end if

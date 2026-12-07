@@ -32,6 +32,7 @@ var archiveAllowedWords = set(
 	"true", "false", "missing", "value", "local", "set", "to", "try", "error", "if", "then", "else", "not",
 	"is", "and", "or", "of", "item", "count", "tell", "with", "timeout", "seconds", "repeat", "from", "exit",
 	"delay", "number", "as", "text", "integer", "contains", "first", "exists", "run", "argv", "current",
+	"starts", "length", "thru",
 	"application",
 	// Mail
 	"running", "account", "id", "mailbox", "messages", "message", "whose", "subject", "windows", "window",
@@ -205,8 +206,8 @@ func checkAppleScript(name, src string) []string {
 					bad(t, "open is only allowed as: open theMessage")
 				}
 			case "close":
-				if lineFrom(tokens, i) != "close ( first window whose name is theSubject )" {
-					bad(t, "close is only allowed as: close (first window whose name is theSubject)")
+				if lineFrom(tokens, i) != "close ( first window whose name starts with theSubject )" {
+					bad(t, "close is only allowed as: close (first window whose name starts with theSubject)")
 				}
 			case "set":
 				target := at(i + 1)
@@ -303,7 +304,7 @@ func TestArchiveScriptsCatchBadScripts(t *testing.T) {
 		{"unknown word", add(`tell application "Mail" to synchronize theAccount`), `"synchronize" is never allowed`},
 		{"unknown verb", add(`tell application "Mail" to bounce theMessage`), `"bounce" is never allowed`},
 		{"unlisted word", add(`tell application "Mail" to check for new mail`), `"check" is never allowed`},
-		{"close another window", swap("close (first window whose name is theSubject)", "close window 1"), "close is only allowed as"},
+		{"close another window", swap("close (first window whose name starts with theSubject)", "close window 1"), "close is only allowed as"},
 		{"a new pipe key", swap(`|clicked|:true`, `|sent|:true`), "|sent| is not on the list"},
 		{"escape", add(`set theShown to "a\u"`), "escapes in strings"},
 	}

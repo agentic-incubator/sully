@@ -12,6 +12,11 @@ import (
 	"github.com/agentic-incubator/sully/internal/bridge"
 )
 
+// messageTitleSeparator comes between the subject and "account (mailbox)" in the title of a message
+// window on newer macOS, such as "Lunch — Personal (All Mail)" (seen on macOS 27). The archive
+// script gets it from here because its guard allows only plain ASCII outside comments.
+const messageTitleSeparator = " — "
+
 // ---- the archive pass ----
 //
 // On Gmail, Mail's scripting can only add a label: a message sully filed shows in its month folder
@@ -260,10 +265,11 @@ func (b *Bridge) Archive(ctx context.Context, ref bridge.MessageRef, label strin
 	}
 
 	arg := struct {
-		AccountID string `json:"accountId"`
-		MessageID string `json:"messageId"`
-		Timeout   int    `json:"timeout"`
-	}{t.account, t.id, b.innerTimeoutSeconds()}
+		AccountID      string `json:"accountId"`
+		MessageID      string `json:"messageId"`
+		Timeout        int    `json:"timeout"`
+		TitleSeparator string `json:"titleSeparator"`
+	}{t.account, t.id, b.innerTimeoutSeconds(), messageTitleSeparator}
 	var data struct {
 		Clicked bool `json:"clicked"`
 		Closed  bool `json:"closed"`
