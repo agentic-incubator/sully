@@ -38,6 +38,34 @@ function textOf(e) {
   return t;
 }
 
+// boxAt finds the folder at a path such as "2026/12". Gmail accounts list a nested folder by its
+// full path, but Exchange accounts (seen on macOS 27) do not find it that way from the account: the
+// parent folder lists it under its full path or its last level. If nothing is found, the account's
+// own lookup comes back, so the caller's exists() check says the folder is missing.
+function boxAt(acct, path) {
+  var whole = acct.mailboxes.byName(path);
+  if (whole.exists()) {
+    return whole;
+  }
+  var parts = path.split('/');
+  var cur = acct.mailboxes.byName(parts[0]);
+  if (!cur.exists()) {
+    return whole;
+  }
+  for (var i = 1; i < parts.length; i++) {
+    var full = cur.mailboxes.byName(parts.slice(0, i + 1).join('/'));
+    var leaf = cur.mailboxes.byName(parts[i]);
+    if (full.exists()) {
+      cur = full;
+    } else if (leaf.exists()) {
+      cur = leaf;
+    } else {
+      return whole;
+    }
+  }
+  return cur;
+}
+
 function run(argv) {
   try {
     var req = JSON.parse(argv[0]);
@@ -54,7 +82,7 @@ function run(argv) {
     if (!acct.exists()) {
       return fail('ACCOUNT_MISSING', 'Mail has no account with that id.');
     }
-    var box = acct.mailboxes.byName(String(req.mailbox));
+    var box = boxAt(acct, String(req.mailbox));
     if (!box.exists()) {
       return fail('MAILBOX_MISSING', 'Mail has no folder with that name.');
     }

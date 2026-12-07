@@ -47,6 +47,24 @@ function textOf(e) {
   return t;
 }
 
+// findBox returns the folder at path, or null. Mail does not name a nested folder the same way on
+// every account: on Gmail the account lists "2026/12" by its full path, but on an Exchange account
+// (seen on macOS 27) the account's own list does not find it by that name, while the parent folder
+// lists it under its full path. So look in the account, then in the parent by full path, then in
+// the parent by the last level.
+function findBox(acct, parent, path, leaf) {
+  var tries = [acct.mailboxes.byName(path)];
+  if (parent !== acct) {
+    tries = tries.concat([parent.mailboxes.byName(path), parent.mailboxes.byName(leaf)]);
+  }
+  for (var j = 0; j < tries.length; j++) {
+    if (tries[j].exists()) {
+      return tries[j];
+    }
+  }
+  return null;
+}
+
 function run(argv) {
   try {
     var req = JSON.parse(argv[0]);
@@ -70,8 +88,8 @@ function run(argv) {
     var parent = acct;
     for (var i = 0; i < parts.length; i++) {
       var path = parts.slice(0, i + 1).join('/');
-      var box = acct.mailboxes.byName(path);
-      if (box.exists()) {
+      var box = findBox(acct, parent, path, parts[i]);
+      if (box !== null) {
         parent = box;
         continue;
       }
@@ -86,20 +104,20 @@ function run(argv) {
         if (i === 0 || lost) {
           return fail(why, textOf(refused));
         }
-        if (!acct.mailboxes.byName(path).exists()) {
+        if (findBox(acct, parent, path, parts[i]) === null) {
           acct.mailboxes.push(Mail.Mailbox({ name: path }));
         }
       }
-      var seen = false;
-      while (!seen) {
+      var seen = null;
+      while (seen === null) {
         if (Date.now() - started > budget) {
           return fail('MAILBOX_NOT_CONFIRMED', 'Mail did not show the new folder in time: ' + path);
         }
         delay(0.25);
-        seen = acct.mailboxes.byName(path).exists();
+        seen = findBox(acct, parent, path, parts[i]);
       }
       created = created.concat([path]);
-      parent = acct.mailboxes.byName(path);
+      parent = seen;
     }
     return done({ accountId: String(acct.id()), path: String(req.path), created: created });
   } catch (e) {
