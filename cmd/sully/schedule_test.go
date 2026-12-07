@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -201,7 +202,12 @@ func TestScheduleTheNightlyJob(t *testing.T) {
 	}
 
 	show := w.ok("schedule", "show")
-	for _, want := range []string{"nightly job (sully embed --scheduled)", "each night from 01:15 to 05:00", "The nightly job is not set up", "sully.embed"} {
+	// The file the nightly job would be written to: a launchd plist on macOS, a systemd timer on Linux.
+	unit := schedule.EmbedLabel
+	if runtime.GOOS != "darwin" {
+		unit = schedule.EmbedTimer
+	}
+	for _, want := range []string{"nightly job (sully embed --scheduled)", "each night from 01:15 to 05:00", "The nightly job is not set up", unit} {
 		if !strings.Contains(show.stdout, want) {
 			t.Errorf("schedule show does not hold %q:\n%s", want, show.stdout)
 		}
