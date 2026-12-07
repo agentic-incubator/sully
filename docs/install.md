@@ -39,12 +39,12 @@ your agent.
   ```
 
 Setup checks what is on your computer, installs only what is missing, finds your accounts, connects
-your mail program (two permissions in System Settings for Apple Mail, a small add-on for Thunderbird),
-shows you what filing would do before anything moves, lets you shape the brief, tests the model, and
-writes a sample brief from a made-up mailbox before a real one.
+your mail program (two permissions in System Settings for Apple Mail, a third for Outlook folders, a
+small add-on for Thunderbird), shows you what filing would do before anything moves, lets you shape
+the brief, tests the model, and writes a sample brief from a made-up mailbox before a real one.
 
-> In 0.1.0, stop at the filing preview: do not turn on filing or the watcher until 0.1.1. See
-> [known issues](filing.md#known-issues-in-010).
+> With 0.1.0, stop at the filing preview: do not turn on filing or the watcher. 0.1.1 fixes filing;
+> read its [known limits](filing.md#known-limits) first.
 
 ## Without Homebrew
 

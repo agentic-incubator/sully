@@ -495,14 +495,15 @@ func TestSetupFollowsTheDesign(t *testing.T) {
 		}
 	}
 
-	// The two System Settings shortcuts are the ones docs/bridges.md documents.
+	// The System Settings shortcuts are the ones docs/bridges.md documents: Full Disk Access,
+	// Automation, and Accessibility (for Outlook folders).
 	bridges, err := os.ReadFile(filepath.Join("..", "docs", "bridges.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	links := regexp.MustCompile(`(?m)^open "x-apple\.systempreferences:[^"]+"$`).FindAllString(string(bridges), -1)
-	if len(links) != 2 {
-		t.Fatalf("docs/bridges.md has %d System Settings shortcuts, want 2", len(links))
+	if len(links) != 3 {
+		t.Fatalf("docs/bridges.md has %d System Settings shortcuts, want 3", len(links))
 	}
 	for _, name := range []string{"sully-setup", "sully-doctor"} {
 		for _, link := range links {

@@ -243,8 +243,12 @@ Then ask, one at a time:
    sully file --backfill --dry-run
    ```
 
-   With sully 0.1.0 (`sully --version`), filing has known issues that 0.1.1 fixes: a Gmail message also stays in the Inbox, and undo (`sully unfile --all` and the like) does not work for Gmail or Outlook. With 0.1.0, stop at this preview: do not offer the backfill, and say that filing
-   comes with 0.1.1.
+   With sully 0.1.0 (`sully --version`), filing has bugs that 0.1.1 fixes (a Gmail move was reported as done, and undo did not work). With 0.1.0, stop at this preview: do not offer the backfill, and say that filing
+   comes with 0.1.1. With 0.1.1 or newer, before the backfill say the two limits: on Gmail a filed
+   message also stays in the Inbox (archive it in Mail to clear it), and on Outlook new month folders
+   need the Accessibility permission for the app that runs sully (shortcut:
+   `open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"`; on macOS 27 the switch may be under
+   Device Control and Data Access).
 
    Show the counts per month, then ask:
    - Leave older mail where it is for now (recommended): try filing on new mail for a few days first.

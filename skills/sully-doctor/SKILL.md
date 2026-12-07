@@ -72,6 +72,7 @@ the file is. Sharing it is the person's decision. Never post or upload it yourse
 | Problem | Do |
 | --- | --- |
 | No brief arrived, or mail is not being filed | `sully schedule show --json`. If a job is missing, `sully schedule install` after a yes (with 0.1.0, `sully schedule install --no-watch`: filing waits for 0.1.1) |
+| Outlook filing stops with "permission needed (Accessibility)" or "(Automation for System Events)" | sully creates Outlook month folders through Mail's New Mailbox menu. Switch on the app that runs sully in System Settings > Privacy & Security > Accessibility (on macOS 27 possibly under Device Control and Data Access), and allow it to control System Events under Automation. Shortcut: `open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"`. Then quit and reopen that app |
 | The brief is late or empty | `sully schedule show --json` says when one is due and why not now. `sully brief --now --dry-run` shows the error directly |
 | A setting of the brief is wrong ("Brief settings" fails) | The check names the setting. Fix it with the sully-config skill |
 | Mail is held where it is ("Mail held where it is") | A note, not a fault: the mail app would not move that mail, and sully does not ask again. `sully file --dry-run` lists why |

@@ -13,8 +13,8 @@ and "move this message".
 
 > **Today (December 2026).** Both bridges are built, and every command works through either one.
 > The Apple Mail bridge has now been run with the real Apple Mail on macOS 27: reading works, and
-> filing has known issues in 0.1.0 that are being fixed in 0.1.1. See
-> [Tried on a real Mac](#tried-on-a-real-mac). The Thunderbird bridge has still only met stand-ins:
+> filing works in 0.1.1 with two known limits (Gmail mail also stays in the Inbox; Outlook folders
+> need the Accessibility permission). See [Tried on a real Mac](#tried-on-a-real-mac). The Thunderbird bridge has still only met stand-ins:
 > see [Not yet tried for real](#not-yet-tried-for-real).
 
 **Which mail program sully uses.** The setting `accounts.client` decides. It starts as `auto`, which
@@ -27,7 +27,7 @@ mail waits. Set `accounts.client` to `applemail` or `thunderbird` to use one onl
 
 On this page:
 
-- [Apple Mail in one picture](#apple-mail-in-one-picture), [the two permissions](#the-two-permissions)
+- [Apple Mail in one picture](#apple-mail-in-one-picture), [the permissions](#the-permissions)
   and [good to know](#good-to-know)
 - [Thunderbird in one picture](#thunderbird-in-one-picture), [what the add-on may do](#what-the-thunderbird-add-on-may-do),
   [setting it up](#setting-thunderbird-up) and [good to know](#good-to-know-about-thunderbird)
@@ -55,16 +55,26 @@ sender, date, subject and folder of each message. When sully needs the words of 
 the file Mail saved for it. The words are held in memory only and are never written to disk.
 
 **Changing.** sully can ask Mail for two things, and only these two: create a folder, and move a
-message into a folder. It asks through five small scripts that live in `bridges/applemail/`. macOS
+message into a folder. It asks through six small scripts that live in `bridges/applemail/`. macOS
 runs them with its built-in `osascript` program. Mail then syncs the change to Gmail or Outlook.
+
+One of the six is different. On Outlook (Exchange) accounts, a folder made by Mail's scripting stays
+on your Mac and never reaches Outlook. So there sully creates a missing month folder the way you
+would: it picks the parent folder in Mail's sidebar, chooses **Mailbox > New Mailbox**, checks that
+the window says the folder will go in the right place, types the one name, and clicks OK. Then it
+checks in Mail's index that exactly that folder appeared and nothing else. If anything does not
+match, it cancels the window, creates nothing, and stops filing. This needs one more permission
+(below), and only when a new month folder is needed.
 
 **What it can never do.** No script can send, reply, forward, delete, flag, or mark a message as
 read. A test called `TestNeverSends` reads every script on every build and fails if one of those
-words appears, or if a script does anything outside a short allowed list.
+words appears, or if a script does anything outside a short allowed list. The New Mailbox script has
+its own test, `TestMenuScripts`: it may reach only the New Mailbox menu item and the window's OK and
+Cancel buttons, and click OK only once.
 
-## The two permissions
+## The permissions
 
-macOS protects your mail. sully needs you to say yes twice. Both usually go to **the app that runs
+macOS protects your mail. sully needs you to say yes twice, and a third time if you file Outlook mail. Both usually go to **the app that runs
 sully**, not to sully by name: Terminal when you type sully commands there, or the agent app (for
 example a desktop AI app) when an agent runs sully for you. Each app that runs sully needs its own
 yes. For the background jobs, Full Disk Access can go to the `sully` program alone: see
@@ -103,12 +113,35 @@ Shortcut:
 open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Automation"
 ```
 
+### 3. Accessibility: only for Outlook folders
+
+sully needs this only to create a new month folder on an Outlook (Exchange) account, through Mail's
+New Mailbox command. It lets the app that runs sully use the menus of other apps. Moving mail, and
+everything on Gmail, works without it.
+
+1. Open **System Settings**.
+2. Go to **Privacy & Security**, then **Accessibility**. (On macOS 27 it may be listed under
+   **Device Control and Data Access**.)
+3. Switch on the app that runs sully. Use the **+** button if it is not in the list.
+4. Quit that app and open it again.
+
+The first time, macOS may also ask whether that app may control **System Events**. Choose **Allow**.
+
+Shortcut:
+
+```
+open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
+```
+
+While sully creates the folder, Mail comes to the front for a moment and its New Mailbox window
+opens and closes. Leave Mail open with its main window showing.
+
 ### When sully runs in the background
 
 `sully schedule install` sets up two background jobs for your Mac's own job runner, launchd: the
 watcher (`sully watch`) and the brief (`sully brief --scheduled`). They run as you, only while you
-are signed in. (The watcher files mail. In 0.1.0, use `sully schedule install --no-watch` to set up
-the brief only: see [known issues](filing.md#known-issues-in-010).) launchd starts the `sully` program itself, not Terminal or any other app. So for these
+are signed in. (The watcher files mail. With 0.1.0, use `sully schedule install --no-watch` to set up
+the brief only: see [known limits](filing.md#known-limits).) launchd starts the `sully` program itself, not Terminal or any other app. So for these
 jobs, macOS asks about **the `sully` program alone**, and you can give Full Disk Access to it instead
 of to a whole app:
 
@@ -279,7 +312,7 @@ the saved add-on file, and tells you how to remove the add-on inside Thunderbird
 find sully, Remove). Your mail and its month folders stay as they are.
 
 Plain `sully bridge install`, with no `--client`, goes through each mail program in use. For Apple
-Mail there is nothing to install: it says so and names the [two permissions](#the-two-permissions)
+Mail there is nothing to install: it says so and names the [permissions](#the-permissions)
 instead. For a Thunderbird that is already set up, it writes the helper file and the add-on file
 again. When Thunderbird is not in use, it ends by saying that
 `sully bridge install --client thunderbird` sets it up.
@@ -356,25 +389,24 @@ to look the same.
 ## Tried on a real Mac
 
 sully 0.1.0 was run with the real Apple Mail on macOS 27, on a large mailbox with several Gmail and
-Outlook (Exchange) accounts in it.
+Outlook (Exchange) accounts in it. 0.1.1 was then tried on the same Mac, on test messages only.
 
 **What worked:** reading the accounts, folders and messages; search (`sully find`); whole
 conversations; "more like this" (`sully find --similar`); and the list of subscriptions
 (`sully subs`).
 
-**Known issues in 0.1.0, being fixed in 0.1.1:**
+**What 0.1.0 got wrong, and what 0.1.1 does:**
 
-| What | What happened |
-| --- | --- |
-| Filing a Gmail message out of the Inbox | The month label was added, but the message also stayed in the Inbox. |
-| Undo (`sully unfile`) for Gmail | It did not work. |
-| Undo (`sully unfile`) for Outlook | It failed. Exchange gives a message a new id when it moves, so sully could not find the message it had moved. |
-| The first full sync of a very large mailbox | It was very slow. |
+| What | In 0.1.0 | In 0.1.1 |
+| --- | --- | --- |
+| Filing a Gmail message out of the Inbox | The month label was added, the message also stayed in the Inbox, and sully said it had moved. | The same in Mail, which can only add a label by script, but sully now says so and does not try again. Archive it in Mail to clear the Inbox. |
+| Creating a folder on Outlook | The folder was made on the Mac only (and, once, a stray extra level). Outlook never saw it, and a "moved" message stayed in Outlook's Inbox. | Made with Mail's New Mailbox command, one level at a time, and checked in the index. |
+| Undo (`sully unfile`) for Outlook | It failed: Exchange gives a message a new id when it moves. | sully finds the message by its Message-ID. Filing a test message and moving it back both worked. |
+| Undo (`sully unfile`) for Gmail | It did not work. | Fixed in the code and its tests; not yet tried on a real Mac. |
+| The first full sync of a very large mailbox | It was very slow. | Faster, and later syncs skip what is already known. |
 
-Until 0.1.1, only **preview** filing: `sully file --dry-run` and `sully file --backfill --dry-run`
-show what would move, and move nothing. Do not run `sully file` without `--dry-run`, or the watcher
-(`sully watch`), on mail you care about. To schedule only the brief, use
-`sully schedule install --no-watch`. More in [filing.md](filing.md#known-issues-in-010).
+Start with **preview** filing: `sully file --dry-run` and `sully file --backfill --dry-run` show
+what would move, and move nothing. More in [filing.md](filing.md#known-limits).
 
 ## Not yet tried for real
 
@@ -407,11 +439,12 @@ The Apple Mail bridge was built from published notes by people who studied Mail'
 What only a run on a real Mac can confirm. The run on macOS 27 [above](#tried-on-a-real-mac)
 answered the first two in part:
 
-1. That the five scripts work in Mail at all. On macOS 27, filing and undo were tried, with the
-   known issues above. macOS 15 and 26 are still untried.
+1. That the six scripts work in Mail at all. On macOS 27, filing and undo were tried, with the
+   results above. macOS 15 and 26 are still untried, and so is the New Mailbox window on a Mac set
+   to a language other than English.
 2. What a move does in Gmail: sully expected the Inbox label to go and the message to stay in All
-   Mail. On macOS 27 in 0.1.0 the month label was added but the Inbox label stayed; this is being
-   fixed in 0.1.1. How Mail files Gmail's sent mail is part of the same question.
+   Mail. On macOS 27 the month label is added but the Inbox label stays: Mail's scripting can only
+   add a Gmail label. How Mail files Gmail's sent mail is part of the same question.
 3. Which folder Mail wants when sully looks a Gmail message up by its number.
 4. The exact words macOS prints when it refuses a script, which sully reads to tell "Mail is closed"
    from "permission is missing".

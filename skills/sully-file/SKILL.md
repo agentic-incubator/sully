@@ -32,9 +32,21 @@ Mail when needed; it never opens Thunderbird, so mail in Thunderbird waits until
 
 The background watcher files new mail by itself, a minute after it arrives by default.
 
-With sully 0.1.0 (`sully --version`), filing has known issues that 0.1.1 fixes: a Gmail message also stays in the Inbox, and undo (`sully unfile --all` and the like) does not work for Gmail or Outlook. With 0.1.0, use only `sully file --dry-run` (and `--backfill --dry-run`), and keep
+With sully 0.1.0 (`sully --version`), filing has bugs that 0.1.1 fixes (a Gmail move was reported as done, and undo did not work). With 0.1.0, use only `sully file --dry-run` (and `--backfill --dry-run`), and keep
 the watcher off: `sully schedule install --no-watch` sets up the brief alone. Say so before any command
 that moves mail.
+
+With 0.1.1 or newer, filing works with two limits to say before the first real run:
+
+- **Gmail:** a filed message gets its month label but also stays in the Inbox, because Mail's
+  scripting can only add a Gmail label. sully reports these as "left where it was" and does not try
+  them again. To clear the Inbox, the person selects them in Mail and clicks Archive; the month label
+  stays.
+- **Outlook:** sully creates each new month folder with Mail's own Mailbox > New Mailbox command (a
+  folder made by Mail's scripting never reaches Outlook). That needs the Accessibility permission for
+  the app that runs sully (System Settings > Privacy & Security > Accessibility), and Mail comes to the
+  front for a moment while it happens. If filing stops with "permission needed (Accessibility)", walk
+  the person through that switch, then run `sully file` again.
 
 | They want | Run |
 | --- | --- |
