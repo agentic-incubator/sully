@@ -99,6 +99,8 @@ type Bridge struct {
 
 	mu  sync.Mutex
 	idx *index
+
+	headers headerCache // header reads remembered between listings (see messages.go)
 }
 
 // Seams for tests: which system this is and where the home folder is.
