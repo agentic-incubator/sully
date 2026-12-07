@@ -140,7 +140,7 @@ var asAllowedWords = wordSet(
 	"true", "false", "missing", "value", "local", "set", "to", "try", "error", "if", "then", "else", "not",
 	"is", "and", "or", "of", "item", "count", "tell", "with", "timeout", "seconds", "repeat", "from", "exit",
 	"delay", "number", "as", "text", "integer", "contains", "exists", "run", "argv", "current", "list",
-	"last", "in", "does", "contain", "contents",
+	"last", "in", "does", "contain", "contents", "starts",
 	"application",
 	// Mail
 	"running", "account", "id", "mailbox", "message", "viewer", "viewers", "selected", "mailboxes", "name",
@@ -409,6 +409,8 @@ func TestMenuScripts(t *testing.T) {
 		`if theLeaf is "" or theLeaf contains "/" then return my fail("BAD_REQUEST"`,
 		`if theTexts does not contain {theWanted} then`,
 		`if (count of my dialogs()) is not 0 then`,
+		`if not (theMenuItem starts with "New Mailbox") then return my fail("BAD_REQUEST"`,
+		`if theOpened then my cancelDialogs()`,
 	} {
 		if !strings.Contains(src, need) {
 			t.Errorf("new_mailbox.applescript: missing %q", need)

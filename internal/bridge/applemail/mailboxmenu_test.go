@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 
 	scripts "github.com/agentic-incubator/sully/bridges/applemail"
 	"github.com/agentic-incubator/sully/internal/bridge"
@@ -155,5 +156,42 @@ func TestMenuScriptErrorsAreWorded(t *testing.T) {
 	}
 	if menuScriptError("-1728") != nil {
 		t.Error("a shared code was taken as the menu script's own")
+	}
+}
+
+// After the New Mailbox command failed for an account, sully leaves it alone for an hour, so the
+// watcher does not bring Mail to the front every few minutes for a failure that needs the person.
+func TestEnsureFolderOnExchangeHoldsAfterAFailure(t *testing.T) {
+	f := newFixture(t, applemailtest.VariantMacOS26, nil)
+	outlook := applemailtest.OutlookAccount
+	clock := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+	f.b.now = func() time.Time { return clock }
+	f.runner.state.MenuFail = "NEEDS_ACCESSIBILITY"
+
+	if _, err := f.b.EnsureFolder(ctx, outlook, "2027/01"); !errors.Is(err, ErrNeedsAccessibility) {
+		t.Fatalf("first try: %v", err)
+	}
+	clock = clock.Add(30 * time.Minute)
+	if _, err := f.b.EnsureFolder(ctx, outlook, "2027/01"); !errors.Is(err, ErrNeedsAccessibility) {
+		t.Fatalf("while held: %v", err)
+	}
+	if n := f.runner.calls(scripts.NewMailbox); n != 1 {
+		t.Fatalf("New Mailbox ran %d times while on hold, want 1", n)
+	}
+	// Moving into a folder that is there needs no menu, hold or not.
+	if _, err := f.b.EnsureFolder(ctx, outlook, "Archive"); err != nil {
+		t.Errorf("an existing folder was refused while on hold: %v", err)
+	}
+	if n := f.runner.calls(scripts.NewMailbox); n != 1 {
+		t.Fatalf("New Mailbox ran for a folder that is there")
+	}
+
+	f.runner.state.MenuFail = ""
+	clock = clock.Add(31 * time.Minute)
+	if _, err := f.b.EnsureFolder(ctx, outlook, "2027/01"); err != nil {
+		t.Fatalf("after the hold: %v", err)
+	}
+	if !f.runner.state.HasMailbox(outlook, "2027/01") {
+		t.Error("the folder was not made after the hold")
 	}
 }

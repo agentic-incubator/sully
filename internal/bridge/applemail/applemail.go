@@ -101,6 +101,7 @@ type Bridge struct {
 	sleep     func(ctx context.Context, d time.Duration) error
 	osVersion func(ctx context.Context) (string, error)
 	lookPath  func(file string) (string, error)
+	now       func() time.Time
 
 	scriptMu sync.Mutex // one script at a time: Mail answers Apple Events one by one anyway
 
@@ -108,6 +109,9 @@ type Bridge struct {
 	idx *index
 
 	headers headerCache // header reads remembered between listings (see messages.go)
+
+	menuMu   sync.Mutex
+	menuHold map[string]menuHold // per account: a New Mailbox failure, and until when not to try again
 }
 
 // Seams for tests: which system this is and where the home folder is.
@@ -141,6 +145,7 @@ func New(o Options) (*Bridge, error) {
 		sleep:          sleepCtx,
 		osVersion:      macOSVersion,
 		lookPath:       exec.LookPath,
+		now:            time.Now,
 	}
 	home, homeErr := userHomeDir()
 	if b.mailDir == "" || b.accountsDB == "" {

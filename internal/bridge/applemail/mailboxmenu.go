@@ -2,8 +2,10 @@ package applemail
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	scripts "github.com/agentic-incubator/sully/bridges/applemail"
 	"github.com/agentic-incubator/sully/internal/bridge"
@@ -102,6 +104,16 @@ func hasBox(boxes []mailbox, account, path string) bool {
 	return false
 }
 
+// menuHoldFor is how long sully leaves Mail's New Mailbox command alone for an account after it
+// failed there. The watcher tries again every few minutes, and each try brings Mail to the front, so
+// a failure that needs the person (a permission, a Mac in another language) is not repeated sooner.
+const menuHoldFor = time.Hour
+
+type menuHold struct {
+	until time.Time
+	err   error
+}
+
 // ensureByMenu makes sure path exists in an Exchange account, creating each missing level through
 // Mail's New Mailbox command and checking each one in the index before the next.
 func (b *Bridge) ensureByMenu(ctx context.Context, ix *index, account, path string) error {
@@ -115,14 +127,42 @@ func (b *Bridge) ensureByMenu(ctx context.Context, ix *index, account, path stri
 		if hasBox(before, account, level) {
 			continue
 		}
-		if err := b.newMailboxByMenu(ctx, account, parts[:i], parts[i]); err != nil {
-			return err
+		if held := b.heldMenu(account); held != nil {
+			return held
 		}
-		if err := b.confirmMenuFolder(ctx, ix, before, account, level); err != nil {
+		err = b.newMailboxByMenu(ctx, account, parts[:i], parts[i])
+		if err == nil {
+			err = b.confirmMenuFolder(ctx, ix, before, account, level)
+		}
+		if err != nil {
+			if ctx.Err() == nil && !errors.Is(err, bridge.ErrClientNotRunning) {
+				b.holdMenu(account, err)
+			}
 			return err
 		}
 	}
 	return nil
+}
+
+// heldMenu returns the error that put the account's New Mailbox command on hold, or nil.
+func (b *Bridge) heldMenu(account string) error {
+	b.menuMu.Lock()
+	defer b.menuMu.Unlock()
+	h, ok := b.menuHold[account]
+	if !ok || !b.now().Before(h.until) {
+		return nil
+	}
+	return fmt.Errorf("%w (sully tried Mail's New Mailbox command for this account at %s and waits until %s before trying again; restart sully to try sooner)",
+		h.err, h.until.Add(-menuHoldFor).Format("15:04"), h.until.Format("15:04"))
+}
+
+func (b *Bridge) holdMenu(account string, err error) {
+	b.menuMu.Lock()
+	defer b.menuMu.Unlock()
+	if b.menuHold == nil {
+		b.menuHold = map[string]menuHold{}
+	}
+	b.menuHold[account] = menuHold{until: b.now().Add(menuHoldFor), err: err}
 }
 
 // newMailboxByMenu runs the new_mailbox script for one level.

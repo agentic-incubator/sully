@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
+	"github.com/agentic-incubator/sully/internal/bridge/applemail"
 	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/recipe"
 	"github.com/agentic-incubator/sully/internal/store"
@@ -185,6 +186,13 @@ func explain(err error) string {
 			"  the folder's label but can't take the Inbox label off. To clear it from the Inbox, archive it in your\n" +
 			"  mail app. Your mail is easy to find either way: search All Mailboxes, or use `sully find`.\n" +
 			"  `sully file --dry-run` shows the mail that is held back and why."
+	case errors.Is(err, applemail.ErrNeedsAccessibility), errors.Is(err, applemail.ErrNeedsAutomation):
+		// For creating folders on Outlook through Mail's New Mailbox menu. sully doctor does not check
+		// these two, so the steps are in the error itself.
+		return "sully needs a permission it does not have yet, to create a month folder on an Outlook account.\n" +
+			"  What happened: " + err.Error() + "\n" +
+			"  What to do: switch it on as the line above says, quit and reopen the app you run sully from, then run\n" +
+			"  sully again. Mail you file into folders that are already there does not need it."
 	case errors.Is(err, bridge.ErrPermission):
 		return "sully needs a permission it does not have yet.\n" +
 			"  What happened: " + err.Error() + "\n" +

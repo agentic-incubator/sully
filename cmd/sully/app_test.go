@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
+	"github.com/agentic-incubator/sully/internal/bridge/applemail"
 	"github.com/agentic-incubator/sully/internal/config"
 )
 
@@ -20,6 +21,7 @@ func TestFriendlyErrors(t *testing.T) {
 		want []string
 	}{
 		{fmt.Errorf("move: %w", bridge.ErrPermission), []string{"needs a permission", "What to do: run `sully doctor`"}},
+		{fmt.Errorf("folder: %w", applemail.ErrNeedsAccessibility), []string{"to create a month folder on an Outlook account", "switch it on as the line above says"}},
 		{fmt.Errorf("move: %w", bridge.ErrClientNotRunning), []string{"your mail app is not open", "open your mail app and run the same command again", "`sully doctor`"}},
 		{fmt.Errorf("%w: no Apple Mail here", bridge.ErrUnsupported), []string{"your mail app can't do what sully asked for", "run `sully doctor`", "`sully file --dry-run` shows what is held back"}},
 		{fmt.Errorf("move: %w", errors.Join(bridge.ErrRefused, bridge.ErrUnsupported)), []string{"your mail app's rules don't allow this move", "sully will not try this move again"}},

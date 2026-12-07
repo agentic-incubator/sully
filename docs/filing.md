@@ -22,6 +22,10 @@ holds both sides of a conversation. Nothing is deleted, and one command moves it
 >   [the permissions](bridges.md#3-accessibility-only-for-outlook-folders)). Moving mail into a folder
 >   that is already there does not need it. Mail's New Mailbox window is read in English: on a Mac set
 >   to another language, sully stops and creates nothing.
+> - **Outlook folders that 0.1.0 made exist on your Mac only.** If you ran `sully file` with 0.1.0 on
+>   an Outlook account, delete the month folders it made (such as `2026/12`, and a stray
+>   `2026/2026/12`) in Mail before filing with 0.1.1, after moving anything in them back to the Inbox.
+>   sully 0.1.1 files into a folder that is already there, and can't tell a Mac-only one apart.
 > - **The first full sync of a very large mailbox is slow.** Later syncs skip what is already known.
 >
 > Always start with `sully file --dry-run` to see what would move. It moves nothing. Details:

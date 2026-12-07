@@ -262,8 +262,11 @@ func (s *State) newMailbox(argJSON string) (string, error) {
 	if req.Leaf == "" || strings.Contains(req.Leaf, "/") {
 		return fail("BAD_REQUEST", "The folder name must be one level, with no slash.")
 	}
-	if req.MenuItem == "" || req.OpenQuote == "" || req.CloseQuote == "" {
-		return fail("BAD_REQUEST", "The menu item or the quote marks were not given.")
+	if req.OpenQuote == "" || req.CloseQuote == "" {
+		return fail("BAD_REQUEST", "The quote marks were not given.")
+	}
+	if !strings.HasPrefix(req.MenuItem, "New Mailbox") {
+		return fail("BAD_REQUEST", "The only menu item allowed here is New Mailbox.")
 	}
 	if len(req.ParentLevels) != len(req.ParentPaths) {
 		return fail("BAD_REQUEST", "The parent folder's levels and paths differ.")

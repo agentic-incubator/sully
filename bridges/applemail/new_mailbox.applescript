@@ -103,7 +103,7 @@ end putBack
 
 on run argv
 	local theRequest, theAccountId, theLevels, thePaths, theLeaf, theMenuItem, theOpen, theClose, theTimeout
-	local theAccount, theAccountName, theParent, theTry, theIndex, theNext, theWanted, theOld, theTries, theReady, theSheet, theTexts, theFound, theTyped, theGone
+	local theAccount, theAccountName, theParent, theTry, theIndex, theNext, theWanted, theOld, theTries, theReady, theSheet, theTexts, theFound, theTyped, theGone, theOpened
 	try
 		set theRequest to my readRequest(item 1 of argv)
 		set theAccountId to (theRequest's objectForKey:"accountId") as text
@@ -118,7 +118,8 @@ on run argv
 		return my fail("BAD_REQUEST", "The request was not understood.")
 	end try
 	if theLeaf is "" or theLeaf contains "/" then return my fail("BAD_REQUEST", "The folder name must be one level, with no slash.")
-	if theMenuItem is "" or theOpen is "" or theClose is "" then return my fail("BAD_REQUEST", "The menu item or the quote marks were not given.")
+	if theOpen is "" or theClose is "" then return my fail("BAD_REQUEST", "The quote marks were not given.")
+	if not (theMenuItem starts with "New Mailbox") then return my fail("BAD_REQUEST", "The only menu item allowed here is New Mailbox.")
 	if (count of theLevels) is not (count of thePaths) then return my fail("BAD_REQUEST", "The parent folder's levels and paths differ.")
 	if not (application "Mail" is running) then return my fail("MAIL_NOT_RUNNING", "Mail is closed.")
 
@@ -168,7 +169,9 @@ on run argv
 		return my fail(errNumber as text, "Mail refused or failed.")
 	end try
 
-	-- Through the menus: open the dialog, check where it will put the folder, name it, click OK.
+	-- Through the menus: open the dialog, check where it will put the folder, name it, click OK. A
+	-- dialog is cancelled only once sully opened its own (theOpened).
+	set theOpened to false
 	try
 		with timeout of theTimeout seconds
 			tell application "System Events"
@@ -201,6 +204,7 @@ on run argv
 						return my fail("NO_MENU_ITEM", "Mail's New Mailbox menu item is greyed out.")
 					end if
 					click menu item theMenuItem of menu 1 of menu bar item "Mailbox" of menu bar 1
+					set theOpened to true
 					set theFound to {}
 					repeat with theTries from 1 to 20
 						delay 0.25
@@ -240,7 +244,7 @@ on run argv
 			end tell
 		end timeout
 	on error errText number errNumber
-		my cancelDialogs()
+		if theOpened then my cancelDialogs()
 		my putBack(theOld)
 		if errNumber is -1743 or errNumber is -1744 then return my fail("NEEDS_AUTOMATION", "macOS has not allowed sully to control System Events.")
 		if errNumber is -25211 or errText contains "assistive" then return my fail("NEEDS_ACCESSIBILITY", "macOS has not allowed sully to use the menus of other apps.")

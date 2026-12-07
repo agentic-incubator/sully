@@ -133,8 +133,15 @@ Shortcut:
 open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
 ```
 
-While sully creates the folder, Mail comes to the front for a moment and its New Mailbox window
-opens and closes. Leave Mail open with its main window showing.
+While sully creates the folder, Mail comes to the front for a moment, the parent folder is selected
+in its sidebar, and its New Mailbox window opens and closes. Leave Mail open with its main window
+showing. sully puts the sidebar selection back afterwards when Mail can say what it was; sometimes it
+can't, and then a different folder stays selected. If creating a folder fails, the watcher waits an
+hour before trying the New Mailbox window again for that account, so Mail is not pulled to the front
+every few minutes.
+
+Not tried yet: the background watcher (launchd) creating an Outlook folder. There the Accessibility
+switch is probably needed for the `sully` program itself, as with Full Disk Access below.
 
 ### When sully runs in the background
 
@@ -425,6 +432,7 @@ them.
 | Notion | A small server inside the tests |
 | A Linux computer | The tests run on Linux in CI, but the Linux-only parts were written from manuals |
 | A real release | A practice build |
+| Creating an Outlook folder from the background watcher (launchd), and Accessibility for the `sully` program | Only `sully file` typed in an app that has Accessibility was tried |
 
 ### Real Apple Mail
 
