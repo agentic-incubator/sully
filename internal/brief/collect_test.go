@@ -85,7 +85,7 @@ func TestCollectNumbersAndBlocks(t *testing.T) {
 		t.Errorf("needs-you entries = %+v", needs.entries)
 	}
 	waiting, _ := blockOf(b, recipe.WaitingOn)
-	if len(waiting.entries) != 1 || waiting.entries[0].note != "the reader wrote this on Fri 4 Dec (less than a day ago) and has no answer; waiting for Sam Okafor <sam@acme.example.com>" {
+	if len(waiting.entries) != 1 || waiting.entries[0].note != "the reader wrote this on Tue 1 Dec (3 days ago) and has no answer; waiting for Sam Okafor <sam@acme.example.com>" {
 		t.Errorf("waiting-on entries = %+v", waiting.entries)
 	}
 	threads, _ := blockOf(b, recipe.Threads)
@@ -436,8 +436,9 @@ func TestInDomains(t *testing.T) {
 	}
 }
 
-// Every section stays inside the brief's window: an open conversation whose last mail came before the
-// window began, or after it ended, is in no section, however long it has waited.
+// Every section stays inside the brief's window: a conversation waiting for the person whose last mail
+// came before the window began, or after it ended, is not listed. Waiting on lists the person's own mail
+// in the brief whose window holds the moment its wait runs out, and in no other.
 func TestCollectStaysInsideTheWindow(t *testing.T) {
 	idx, mail := testMail()
 	at := func(id int64, when time.Time, from query.Address, subject string) query.MessageSummary {
@@ -456,12 +457,16 @@ func TestCollectStaysInsideTheWindow(t *testing.T) {
 	atStart := at(43, testStart, riley, "At the start of the window")
 	lastSecond := at(44, testEnd.Add(-time.Second), sam, "In the last second of the window")
 	atEnd := at(45, testEnd, sam, "At the end of the window")
+	// Waiting on goes by the moment the three-day wait (the default waiting-on.after) runs out.
+	const wait = 3 * 24 * time.Hour
 	octSent := at(46, time.Date(2026, 10, 2, 9, 0, 0, 0, pst), query.Address{Email: me}, "Sent in October")
-	sentBefore := at(47, testStart.Add(-time.Minute), query.Address{Email: me}, "Sent just before the window")
-	sentIn := at(48, testStart.Add(time.Hour), query.Address{Email: me}, "Sent inside the window")
-	sentAfter := at(49, testEnd.Add(time.Minute), query.Address{Email: me}, "Sent after the window")
+	ranOutBefore := at(47, testStart.Add(-wait-time.Second), query.Address{Email: me}, "Wait ran out a second early")
+	ranOutAtStart := at(48, testStart.Add(-wait), query.Address{Email: me}, "Wait runs out as the window opens")
+	ranOutAtEnd := at(49, testEnd.Add(-wait), query.Address{Email: me}, "Wait runs out as the window closes")
+	ranOutLast := at(50, testEnd.Add(-wait-time.Second), query.Address{Email: me}, "Wait runs out in its last second")
+	sentIn := at(51, testStart.Add(time.Hour), query.Address{Email: me}, "Sent inside, has not waited long")
 	idx.needs = []query.Loop{loop(octNeeds), loop(expired), loop(justBefore), loop(atStart), loop(lastSecond), loop(atEnd)}
-	idx.waiting = []query.Loop{loop(octSent), loop(sentBefore), loop(sentIn), loop(sentAfter)}
+	idx.waiting = []query.Loop{loop(octSent), loop(ranOutBefore), loop(ranOutAtStart), loop(ranOutLast), loop(ranOutAtEnd), loop(sentIn)}
 
 	b := collect(t, idx, mail, testRecipe(t, nil))
 	if !idx.asked.Since.Equal(testStart) {
@@ -480,10 +485,13 @@ func TestCollectStaysInsideTheWindow(t *testing.T) {
 	if got, want := ids(recipe.NeedsYou), []int64{43, 44}; !reflect.DeepEqual(got, want) {
 		t.Errorf("needs-you lists %v, want %v", got, want)
 	}
-	if got, want := ids(recipe.WaitingOn), []int64{48}; !reflect.DeepEqual(got, want) {
+	if got, want := ids(recipe.WaitingOn), []int64{48, 50}; !reflect.DeepEqual(got, want) {
 		t.Errorf("waiting-on lists %v, want %v", got, want)
 	}
-	for _, id := range []int64{40, 41, 42, 45, 46, 47, 49} {
+	if idx.waitAfter != wait || !idx.waitSince.Equal(testStart.Add(-wait)) {
+		t.Errorf("WaitingOnSince was asked for %s since %v", idx.waitAfter, idx.waitSince)
+	}
+	for _, id := range []int64{40, 41, 42, 45, 46, 47, 49, 51} {
 		if b.messageByID(id) != nil {
 			t.Errorf("message %d is outside the window and is in the brief's input", id)
 		}
@@ -492,7 +500,7 @@ func TestCollectStaysInsideTheWindow(t *testing.T) {
 	for _, in := range b.inputs(testFence, 0, testEnd, nil) {
 		input += in.text
 	}
-	for _, bad := range []string{"October", "sign-in link", "Just before", "At the end of the window", "after the window"} {
+	for _, bad := range []string{"October", "sign-in link", "Just before", "At the end of the window", "a second early", "as the window closes", "has not waited"} {
 		if strings.Contains(input, bad) {
 			t.Errorf("the model's input holds %q, from outside the window", bad)
 		}

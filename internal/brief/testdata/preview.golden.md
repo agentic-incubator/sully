@@ -23,6 +23,10 @@ Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venu
 - **Thu 10 Dec, 14:00**: Q1 plan sign-off, and the quarterly review with Acme (Riley Chen, Jordan Lee)
 - **Tue 29 Dec**: cabinets arrive, the garage must be free (Tom Becker)
 
+## Waiting on (1)
+
+- **Pat Molina**: you asked for the renewal quote on Tue 1 Dec. [open](https://example.com/sample-mail/21)
+
 ## Money (5)
 
 | What | Amount | Date |

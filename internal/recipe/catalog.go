@@ -47,11 +47,16 @@ const (
 	TypeList     = "list"     // a list of text: ["*@acme.example", "partner@example.com"]
 	TypeBool     = "bool"     // true or false
 	TypeDuration = "duration" // a length of time in quotes: "14d"
+	TypeWait     = "wait"     // a length of time in quotes, or "until answered"
 	TypeNumber   = "number"   // a number: 12.5
 	TypeInt      = "int"      // a whole number: 8
 	TypeChoice   = "choice"   // one of the allowed values
 	TypeText     = "text"     // any text
 )
+
+// UntilAnswered is the value of waiting-on.after that lists every unanswered thread in every brief,
+// until someone answers it.
+const UntilAnswered = "until answered"
 
 // Newsletter modes.
 const (
@@ -113,7 +118,7 @@ var catalog = []entry{
 	{SectionInfo: SectionInfo{Name: WaitingOn, Heading: "Waiting on", Default: "on", CanSkip: true, Available: true, WrittenBy: ByModel,
 		Shows: "Threads where you wrote last and nobody has answered"},
 		options: []option{
-			{OptionInfo{Name: "after", Type: TypeDuration, Default: "3d", About: "How long without an answer before a thread is listed"}, "3d"},
+			{OptionInfo{Name: "after", Type: TypeWait, Default: "3d", About: "How long without an answer before a thread is listed, once, in the brief that covers that moment. \"until answered\" lists every unanswered thread in every brief until someone answers"}, "3d"},
 		}},
 	{SectionInfo: SectionInfo{Name: Money, Heading: "Money", Default: "on", CanSkip: true, Available: true, WrittenBy: ByModel,
 		Shows: "Receipts, invoices, charges and refunds with amounts"},

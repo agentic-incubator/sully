@@ -21,7 +21,7 @@ import (
 type Index interface {
 	Window(ctx context.Context, start, end time.Time) (query.WindowData, error)
 	NeedsYou(ctx context.Context, opts query.LoopOptions) ([]query.Loop, error)
-	WaitingOn(ctx context.Context, after time.Duration) ([]query.Loop, error)
+	WaitingOnSince(ctx context.Context, after time.Duration, since time.Time) ([]query.Loop, error)
 	Renewals(ctx context.Context, within time.Duration) ([]query.Renewal, error)
 	Senders(ctx context.Context, f query.SenderFilters) ([]query.Sender, error)
 	Ref(ctx context.Context, id int64) (bridge.MessageRef, error)
@@ -312,7 +312,7 @@ func (c *collector) needsYou() error {
 
 // inWindow keeps the conversations whose last mail is inside the brief's window. A brief tells what
 // happened in its window and nothing older: a conversation that went quiet before it began was told in
-// an earlier brief.
+// an earlier brief. (Waiting on goes by when a wait ran out instead: see waitingOn.)
 func (c *collector) inWindow(loops []query.Loop) []query.Loop {
 	var out []query.Loop
 	for _, l := range loops {
@@ -331,12 +331,26 @@ func (c *collector) waitingOn() error {
 	if !ok {
 		return nil
 	}
-	loops, err := c.src.Index.WaitingOn(c.ctx, s.Duration("after"))
+	// With a wait of so long (waiting-on.after), a conversation is listed once: in the brief whose
+	// window holds the moment its wait ran out. With "until answered" it is listed in every brief until
+	// somebody answers, however long ago the person wrote.
+	until, after := s.UntilAnswered("after"), s.Duration("after")
+	since := c.w.Start.Add(-after)
+	if until {
+		since, after = time.Time{}, 0
+	}
+	loops, err := c.src.Index.WaitingOnSince(c.ctx, after, since)
 	if err != nil {
 		return fmt.Errorf("reading who you are waiting for from the index: %w", err)
 	}
+	var due []query.Loop
+	for _, l := range loops {
+		if (until && l.Since.Before(c.w.End)) || (!until && c.within(l.Since.Add(after))) {
+			due = append(due, l)
+		}
+	}
 	bl := block{section: s.Name, title: s.Heading}
-	for _, l := range first(c.inWindow(loops), c.loopLimit(s)) {
+	for _, l := range first(due, c.loopLimit(s)) {
 		var names []string
 		for _, a := range first(l.With, 4) {
 			names = append(names, who(a))

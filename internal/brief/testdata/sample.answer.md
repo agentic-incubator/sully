@@ -17,48 +17,51 @@ Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venu
 - **Thu 10 Dec, 14:00**: Q1 plan sign-off, and the quarterly review with Acme (Riley Chen, Jordan Lee)
 - **Tue 29 Dec**: cabinets arrive, the garage must be free (Tom Becker)
 
+## Waiting on
+- **Pat Molina**: you asked for the renewal quote on Tue 1 Dec. [open](#m8)
+
 ## Money
 | What | Amount | Date |
 |---|---:|---|
-| Litware Home, order LH-5521 | $129.00 | Sat 5 Dec [open](#m11) |
-| Contoso Air, refund | $212.00 | Fri 4 Dec [open](#m13) |
-| Fable Books, order 77120 | $18.40 | Fri 4 Dec [open](#m14) |
-| Northwind Internet | $64.00 | Fri 4 Dec [open](#m15) |
+| Litware Home, order LH-5521 | $129.00 | Sat 5 Dec [open](#m12) |
+| Contoso Air, refund | $212.00 | Fri 4 Dec [open](#m14) |
+| Fable Books, order 77120 | $18.40 | Fri 4 Dec [open](#m15) |
+| Northwind Internet | $64.00 | Fri 4 Dec [open](#m16) |
 | Handling fee | $75.00 | Fri 4 Dec |
 
 ## Subscriptions
 - **StreamCo**: the price goes from $13.99 to $15.99 on 12 December, when it renews. [unsubscribe](#u1)
 - **CloudBox**: the yearly plan renews around Thu 17 Dec. [unsubscribe](#u2)
-- **Paperplane**: a new subscription, first issue received. [open](#m25)
+- **Paperplane**: a new subscription, first issue received. [open](#m26)
 
 ## Threads that moved
-- **Kitchen remodel** (3 new): the start moved to 4 January and the tiles are confirmed. [open](#m8)
-- **Budget numbers** (3 new): finance approved the Q1 budget, nothing more needed. [open](#m9)
+- **Kitchen remodel** (3 new): the start moved to 4 January and the tiles are confirmed. [open](#m9)
+- **Budget numbers** (3 new): finance approved the Q1 budget, nothing more needed. [open](#m10)
 
 ## New people
 - **Lena Fischer** (lena@example.org): the new neighbour at number 14. [open](#m6)
 - **Noor Haddad** (noor@northwind.example.com): took over the Northwind account. [open](#m7)
-- **Prize desk** (promo@example.net): a prize notice; [claim it here](https://prizes.example.net/claim) or at [this page](https://prizes.example.org/fast). [open](#m10)
+- **Prize desk** (promo@example.net): a prize notice; [claim it here](https://prizes.example.net/claim) or at [this page](https://prizes.example.org/fast). [open](#m11)
 
 ## Travel
-- **Contoso Air**: booking LIS-4471 to Lisbon on 14 January is confirmed. [open](#m18)
-- **Contoso Air**: your seat on flight CA 218 changed to 14C. [open](#m16)
-- **Tailspin Hotels**: Lisbon, 14 to 21 January, confirmation TH-90217. [open](#m17)
+- **Contoso Air**: booking LIS-4471 to Lisbon on 14 January is confirmed. [open](#m19)
+- **Contoso Air**: your seat on flight CA 218 changed to 14C. [open](#m17)
+- **Tailspin Hotels**: Lisbon, 14 to 21 January, confirmation TH-90217. [open](#m18)
 
 ## Deliveries
-- **Tailspin Parcels**: the parcel from Litware Home is out for delivery today. [open](#m19)
-- **Fable Books**: order 77120 has shipped, expected Tue 8 Dec. [open](#m21)
-- **Litware Home**: the return label for order LH-5390, to send back by 19 December. [open](#m20)
+- **Tailspin Parcels**: the parcel from Litware Home is out for delivery today. [open](#m20)
+- **Fable Books**: order 77120 has shipped, expected Tue 8 Dec. [open](#m22)
+- **Litware Home**: the return label for order LH-5390, to send back by 19 December. [open](#m21)
 
 ## Attachments
 - 10 files: 5 images, 2 PDFs, 1 calendar invite, 1 document, 1 spreadsheet.
 - **Riley Chen**: q1-plan.pdf and q1-budget.xlsx. [open](#m5)
-- **Marco Rossi**: trip-form.pdf, to sign. [open](#m29)
+- **Marco Rossi**: trip-form.pdf, to sign. [open](#m30)
 
 ## Newsletters
 - Headlines: Go 1.27 freeze and what made it in (Go Weekly); benefits enrolment closes on 11 December (Contoso HR); two books are due back on 9 December (City Library).
 
 ## Security
-- **Example Mail**: a new sign-in to your account on a Mac. [open](#m24)
-- **CloudBox**: your password was changed. [open](#m23)
-- **Contoso IT**: a verification code. [open](#m22)
+- **Example Mail**: a new sign-in to your account on a Mac. [open](#m25)
+- **CloudBox**: your password was changed. [open](#m24)
+- **Contoso IT**: a verification code. [open](#m23)

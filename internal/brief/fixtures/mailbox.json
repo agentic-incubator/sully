@@ -70,7 +70,7 @@
     {"id": 20, "minutes_ago": 350, "account": "casey@example.com", "kind": "sent", "thread": 4, "seen": true,
      "from": {"name": "Casey", "email": "casey@example.com"}, "to": [{"name": "Tom Becker", "email": "tom@example.net"}],
      "subject": "Re: Kitchen remodel: start moved", "body": "Understood. I will clear the garage before the 29th."},
-    {"id": 21, "minutes_ago": 7200, "account": "casey@contoso.example.com", "kind": "sent", "thread": 21, "seen": true,
+    {"id": 21, "minutes_ago": 5000, "account": "casey@contoso.example.com", "kind": "sent", "thread": 21, "seen": true,
      "from": {"name": "Casey", "email": "casey@contoso.example.com"}, "to": [{"name": "Pat Molina", "email": "pat@acme.example.com"}],
      "subject": "Quote for the Acme renewal", "body": "Pat, could you confirm the renewal quote by Friday? I would like to send the contract next week.\n\nCasey"},
     {"id": 22, "minutes_ago": 11520, "account": "casey@example.com", "kind": "sent", "thread": 22, "seen": true,

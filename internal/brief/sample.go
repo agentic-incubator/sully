@@ -302,11 +302,12 @@ func (s *sampleMail) NeedsYou(_ context.Context, opts query.LoopOptions) ([]quer
 	return loops, nil
 }
 
-// WaitingOn lists the sample mail the person wrote that has had no answer for at least after.
-func (s *sampleMail) WaitingOn(_ context.Context, after time.Duration) ([]query.Loop, error) {
+// WaitingOnSince lists the sample mail the person wrote at or after since that has had no answer for
+// at least after.
+func (s *sampleMail) WaitingOnSince(_ context.Context, after time.Duration, since time.Time) ([]query.Loop, error) {
 	var out []query.Loop
 	for _, l := range s.loops(s.file.WaitingOn, true) {
-		if s.now.Sub(l.Since) >= after {
+		if s.now.Sub(l.Since) >= after && !l.Since.Before(since) {
 			out = append(out, l)
 		}
 	}

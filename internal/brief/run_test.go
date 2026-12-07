@@ -674,7 +674,7 @@ func (f forbidden) NeedsYou(context.Context, query.LoopOptions) ([]query.Loop, e
 	return nil, nil
 }
 
-func (f forbidden) WaitingOn(context.Context, time.Duration) ([]query.Loop, error) {
+func (f forbidden) WaitingOnSince(context.Context, time.Duration, time.Time) ([]query.Loop, error) {
 	f.touched("the index (WaitingOn)")
 	return nil, nil
 }
@@ -811,7 +811,7 @@ func TestPreviewWithDefaultSettings(t *testing.T) {
 			return "## At a glance\nA busy day.\n\n## Needs you\n- **Acme billing** (Outlook, VIP): disputes invoice 2291. [open](#m1)\n"
 		}
 		if strings.Contains(input, "== Security ==") {
-			return "## Security\n- **CloudBox**: your password was changed. [open](#m23)\n"
+			return "## Security\n- **CloudBox**: your password was changed. [open](#m24)\n"
 		}
 		return ""
 	}}
