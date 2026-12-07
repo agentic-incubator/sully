@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.1](https://github.com/agentic-incubator/sully/compare/v0.1.0...v0.1.1) (2026-12-07)
+
+
+### 🐛 Bug fixes
+
+* keep the recorded add-on version in step with each release ([#6](https://github.com/agentic-incubator/sully/issues/6)) ([28363d9](https://github.com/agentic-incubator/sully/commit/28363d9f25a668adf209f943b35ad6a6ea964419))
+* real Apple Mail fixes for 0.1.1 (sync speed, filing checks, brief window) ([#4](https://github.com/agentic-incubator/sully/issues/4)) ([8a319c9](https://github.com/agentic-incubator/sully/commit/8a319c955adb105c2f67742cdd07943dedb1a33b))
+* **release:** pass the tap token so the Homebrew cask can be pushed ([f28dd82](https://github.com/agentic-incubator/sully/commit/f28dd8273b6c280fd6a5ea50c273d945b54a720a))
+
 ## 0.1.0 (2026-12-06)
 
 
