@@ -128,3 +128,25 @@ func (f *Filer) noteCantMove(messageID int64) {
 	f.given[messageID] = true
 	delete(f.retries, messageID)
 }
+
+// ---- Gmail mail that is only labelled ----
+//
+// On Gmail through Apple Mail, a filing only adds the month label: the mail app reports the message
+// "labelled "2026/12" but still in the Inbox", a bridge.ErrCopiedNotMoved, so the filing log keeps
+// that try as one sully will not ask again. The archive pass (internal/archive) looks for exactly
+// those entries.
+
+// labelledOpening is how a cant-move reason starts.
+const labelledOpening = reasonNotAgain + ": "
+
+// CantMoveReason is the filing-log reason Run writes for a move the mail app cannot make.
+func CantMoveReason(err error) string { return notAgainReason(err) }
+
+// LabelledInInbox reports whether a filing log entry is a filing out of the Inbox that the mail app
+// could only label: not confirmed, not undone, and its reason says it was labelled but is still in
+// the Inbox.
+func LabelledInInbox(e store.FilingEntry) bool {
+	return e.ConfirmedAt.IsZero() && e.UndoneAt.IsZero() && strings.EqualFold(e.FromFolder, "INBOX") &&
+		strings.HasPrefix(e.Error, labelledOpening) && strings.Contains(e.Error, "labelled \"") &&
+		strings.Contains(e.Error, "but still in the Inbox")
+}

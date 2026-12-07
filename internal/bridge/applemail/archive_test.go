@@ -10,6 +10,8 @@ import (
 	scripts "github.com/agentic-incubator/sully/bridges/applemail"
 	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/bridge/applemail/applemailtest"
+	"github.com/agentic-incubator/sully/internal/filer"
+	"github.com/agentic-incubator/sully/internal/store"
 )
 
 // archiveFixture is a made-up Gmail account with one message sully filed into 2026/12 that Gmail
@@ -243,5 +245,19 @@ func TestArchiveThroughTheStandIn(t *testing.T) {
 	}
 	if n := len(applemailtest.ReadState(t, statePath).CallsOf(scripts.Archive)); n != 1 {
 		t.Errorf("%d archive runs", n)
+	}
+}
+
+// TestLabelledReasonIsRecognised pins the words of a Gmail filing that only labelled to what the
+// archive pass looks for in the filing log: change one and this fails.
+func TestLabelledReasonIsRecognised(t *testing.T) {
+	err := error(&labelledError{source: "INBOX", destination: "2026/12"})
+	entry := store.FilingEntry{FromFolder: "INBOX", ToFolder: "2026/12", Error: filer.CantMoveReason(err)}
+	if !filer.LabelledInInbox(entry) {
+		t.Errorf("the archive pass would not find this entry: %q", entry.Error)
+	}
+	back := store.FilingEntry{FromFolder: "2026/12", ToFolder: "INBOX", Error: filer.CantMoveReason(&labelledError{source: "2026/12", destination: "INBOX"})}
+	if filer.LabelledInInbox(back) {
+		t.Errorf("an undo that only labelled must not be archived: %q", back.Error)
 	}
 }
