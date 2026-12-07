@@ -87,10 +87,14 @@ Waiting on. It starts as `3d` (three days). Set it longer if people often take a
 
 Each conversation is listed **once**, in the brief where its wait runs out, so the same reminder does
 not come back every day. If you would rather see it in every brief until someone answers, set it to
-<!-- TODO(waiting-on): the exact word for "keep listing until answered" is not settled yet on the
-branch that builds it. Replace "indefinite" below with the spelling it ships with, and check the
-example command. -->
-`indefinite`: `sully config set brief.waiting-on.after indefinite`.
+`until answered` in the settings file (`sully config path` prints where it is):
+
+```toml
+[brief.waiting-on]
+after = "until answered"
+```
+
+Upper and lower case and extra spaces do not matter. Only this setting takes `until answered`.
 
 ## Trying it safely
 
