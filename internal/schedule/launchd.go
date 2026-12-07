@@ -105,18 +105,33 @@ func (j job) watchPlist() string {
 func (j job) briefPlist() string {
 	p := j.plistStart(BriefLabel, j.briefArgs())
 	c := j.cadence
+	extra := j.extraStarts()
 	switch {
-	case c.daily:
+	case c.daily && len(extra) == 0:
 		p.key("StartCalendarInterval")
 		p.calendar(c.at)
 	case c.interval:
 		p.key("StartInterval")
 		p.num(int(c.every.Seconds()))
+		if len(extra) > 0 {
+			p.key("StartCalendarInterval")
+			p.open("array")
+			for _, s := range extra {
+				p.rhythmCalendar(s)
+			}
+			p.close("array")
+		}
 	default:
 		p.key("StartCalendarInterval")
 		p.open("array")
+		if c.daily {
+			p.calendar(c.at)
+		}
 		for _, s := range c.slots {
 			p.calendar(s)
+		}
+		for _, s := range extra {
+			p.rhythmCalendar(s)
 		}
 		p.close("array")
 	}
@@ -160,6 +175,41 @@ func (j job) archivePlist() string {
 	p.key("LowPriorityIO")
 	p.flag(true)
 	return p.finish(j.archiveLog())
+}
+
+// extraStarts are the rhythms' starts that the main brief's own starts do not already cover: a daily
+// brief at 06:00 already starts the job at 06:00 on every day of the week, month and year.
+func (j job) extraStarts() []rhythmStart {
+	var out []rhythmStart
+	for _, s := range j.rhythms {
+		if j.cadence.daily && s.at == j.cadence.at {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// rhythmCalendar writes one StartCalendarInterval entry for a rhythm's start.
+func (p *plist) rhythmCalendar(s rhythmStart) {
+	p.open("dict")
+	if s.month > 0 {
+		p.key("Month")
+		p.num(s.month)
+	}
+	if s.day > 0 {
+		p.key("Day")
+		p.num(s.day)
+	}
+	if s.weekday >= 0 {
+		p.key("Weekday")
+		p.num(s.weekday)
+	}
+	p.key("Hour")
+	p.num(s.at.hour)
+	p.key("Minute")
+	p.num(s.at.minute)
+	p.close("dict")
 }
 
 // calendar writes one StartCalendarInterval entry. A key that is left out means "every": no Hour key

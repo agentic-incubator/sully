@@ -130,46 +130,9 @@ func runExtract(ctx context.Context, a *app, args []string) error {
 	case *limit < 0:
 		return usagef("--limit takes a number of mails, like 50")
 	}
-	cfg, err := a.config()
+	view, runErr, err := extractYear(ctx, a, *year, *limit)
 	if err != nil {
 		return err
-	}
-	// Nothing is opened, and no mail is read, for an engine that may not be shown message text.
-	if !cfg.Engine.MayReadBodies() {
-		return errEngineMayNotRead
-	}
-	model, err := a.writingModel(cfg)
-	if err != nil {
-		return err
-	}
-	db, err := a.existingIndex()
-	if err != nil {
-		return err
-	}
-	l, err := a.lookup()
-	if err != nil {
-		return err
-	}
-	mail, err := a.bridge()
-	if err != nil {
-		return err
-	}
-	opts := review.ExtractOptions{Year: *year, Limit: *limit, Progress: func(done, total int) {
-		if done%10 == 0 || done == total {
-			a.errf("looked at %d of %s\n", done, count(total, "receipt-like mail"))
-		}
-	}}
-	rep, runErr := review.Extract(ctx, reviewDeps(a, cfg, l, db, mail, model), opts)
-	view := extractView{
-		Year: *year, Waiting: rep.Waiting, Read: rep.Read, StillWaiting: max(rep.Waiting-rep.Read, 0), Purchases: rep.Purchases,
-		Rejected: []rejectionView{}, Duplicates: rep.Duplicates, NotDownloaded: rep.NotDownloaded, Unreadable: rep.Unreadable,
-		Instructions: append([]int64{}, rep.Instructions...),
-	}
-	for _, r := range rep.Rejected {
-		view.Rejected = append(view.Rejected, rejectionView{MessageID: r.MessageID, Reason: r.Reason})
-	}
-	if runErr != nil {
-		view.Stopped, view.Problem = true, extractProblem(ctx, runErr)
 	}
 	if *asJSON {
 		if err := a.printJSON(view); err != nil {
@@ -183,6 +146,54 @@ func runExtract(ctx context.Context, a *app, args []string) error {
 		return errReported
 	}
 	return nil
+}
+
+// extractYear reads the receipt-like mail of a year not read yet, and says what it did. err is a
+// problem before any mail was read; runErr one that stopped the reading part way, which view.Problem
+// puts in sully's words.
+func extractYear(ctx context.Context, a *app, year, limit int) (view extractView, runErr, err error) {
+	cfg, err := a.config()
+	if err != nil {
+		return view, nil, err
+	}
+	// Nothing is opened, and no mail is read, for an engine that may not be shown message text.
+	if !cfg.Engine.MayReadBodies() {
+		return view, nil, errEngineMayNotRead
+	}
+	model, err := a.writingModel(cfg)
+	if err != nil {
+		return view, nil, err
+	}
+	db, err := a.existingIndex()
+	if err != nil {
+		return view, nil, err
+	}
+	l, err := a.lookup()
+	if err != nil {
+		return view, nil, err
+	}
+	mail, err := a.bridge()
+	if err != nil {
+		return view, nil, err
+	}
+	opts := review.ExtractOptions{Year: year, Limit: limit, Progress: func(done, total int) {
+		if done%10 == 0 || done == total {
+			a.errf("looked at %d of %s\n", done, count(total, "receipt-like mail"))
+		}
+	}}
+	rep, runErr := review.Extract(ctx, reviewDeps(a, cfg, l, db, mail, model), opts)
+	view = extractView{
+		Year: year, Waiting: rep.Waiting, Read: rep.Read, StillWaiting: max(rep.Waiting-rep.Read, 0), Purchases: rep.Purchases,
+		Rejected: []rejectionView{}, Duplicates: rep.Duplicates, NotDownloaded: rep.NotDownloaded, Unreadable: rep.Unreadable,
+		Instructions: append([]int64{}, rep.Instructions...),
+	}
+	for _, r := range rep.Rejected {
+		view.Rejected = append(view.Rejected, rejectionView{MessageID: r.MessageID, Reason: r.Reason})
+	}
+	if runErr != nil {
+		view.Stopped, view.Problem = true, extractProblem(ctx, runErr)
+	}
+	return view, runErr, nil
 }
 
 // extractProblem says why a run stopped, in sully's own words. A check of the settings (the year) is
@@ -293,22 +304,42 @@ func runReview(ctx context.Context, a *app, args []string) error {
 	if *year == 0 {
 		return usagef("say which year: `sully review --year %d`", a.now().In(a.zone).Year()-1)
 	}
-	cfg, err := a.config()
+	view, err := reviewYear(ctx, a, reviewFlags{year: *year, csvFile: *csvFile, out: *out, noModel: *noModel, dryRun: *dryRun, open: *open})
 	if err != nil {
 		return err
 	}
-	if *out != "" {
-		cfg.Brief.OutputDir = *out
+	if *asJSON {
+		return a.printJSON(view)
+	}
+	printReview(a, view)
+	return nil
+}
+
+// reviewFlags is what the person asked of `sully review`.
+type reviewFlags struct {
+	year                  int
+	csvFile, out          string
+	noModel, dryRun, open bool
+}
+
+// reviewYear writes the review of a year and says what it did.
+func reviewYear(ctx context.Context, a *app, f reviewFlags) (reviewView, error) {
+	cfg, err := a.config()
+	if err != nil {
+		return reviewView{}, err
+	}
+	if f.out != "" {
+		cfg.Brief.OutputDir = f.out
 	}
 	cfg.Brief.Deliver = []string{config.FormatMarkdown, config.FormatHTML} // a review is always these two files
 	dir := config.Expand(strings.TrimSpace(cfg.Brief.OutputDir))
-	name := fmt.Sprintf("review-%d", *year)
+	name := fmt.Sprintf("review-%d", f.year)
 	view := reviewView{
-		Year: *year, DryRun: *dryRun, MarkdownFile: filepath.Join(dir, name+".md"), HTMLFile: filepath.Join(dir, name+".html"),
+		Year: f.year, DryRun: f.dryRun, MarkdownFile: filepath.Join(dir, name+".md"), HTMLFile: filepath.Join(dir, name+".html"),
 		Money: []moneyView{}, Sections: []string{}, EmptySections: []string{},
 	}
-	if *csvFile != "" {
-		view.CSVFile = absolute(config.Expand(*csvFile))
+	if f.csvFile != "" {
+		view.CSVFile = absolute(config.Expand(f.csvFile))
 	}
 
 	// The engine writes a few words around the numbers. It is asked only when it may be shown mail:
@@ -316,7 +347,7 @@ func runReview(ctx context.Context, a *app, args []string) error {
 	var model review.Model
 	note := ""
 	switch {
-	case *noModel, *dryRun:
+	case f.noModel, f.dryRun:
 	case !cfg.Engine.MayReadBodies():
 		note = "Your engine is not on this computer and engine.tools is off, so sully wrote the review's few words itself. The numbers are the same."
 	default:
@@ -329,53 +360,49 @@ func runReview(ctx context.Context, a *app, args []string) error {
 
 	l, err := a.lookup() // a review only reads sully's index
 	if err != nil {
-		return err
+		return reviewView{}, err
 	}
 	var sheet strings.Builder
-	opts := review.Options{Year: *year, NoModel: model == nil, Skip: cfg.Review.Skip}
-	if view.CSVFile != "" && !*dryRun {
+	opts := review.Options{Year: f.year, NoModel: model == nil, Skip: cfg.Review.Skip}
+	if view.CSVFile != "" && !f.dryRun {
 		opts.CSV = &sheet
 	}
 	res, err := review.Run(ctx, reviewDeps(a, cfg, l, nil, nil, model), opts)
 	if err != nil {
-		return reviewProblem(err)
+		return reviewView{}, reviewProblem(err)
 	}
 	fillReview(&view, res, note)
 	view.Running = res.Totals.End.After(a.now())
 
-	if !*dryRun {
+	if !f.dryRun {
 		page, err := render.Page(res.Markdown)
 		if err != nil {
-			return fmt.Errorf("the review's page could not be made: %w", err)
+			return view, fmt.Errorf("the review's page could not be made: %w", err)
 		}
 		doc := deliver.Brief{Title: render.Title(res.Markdown), Markdown: res.Markdown, HTML: page, Date: a.now().In(a.zone), File: name}
 		for _, format := range cfg.Brief.Deliver {
 			if _, err := deliver.One(ctx, cfg, format, doc); err != nil {
-				return fmt.Errorf("the review could not be written: %w. Choose another folder with --out DIR", err)
+				return view, fmt.Errorf("the review could not be written: %w. Choose another folder with --out DIR", err)
 			}
 		}
 		if view.CSVFile != "" {
 			if err := atomicfile.Write(view.CSVFile, []byte(sheet.String()), 0o600); err != nil {
-				return fmt.Errorf("the review was written, but the spreadsheet was not: %w", err)
+				return view, fmt.Errorf("the review was written, but the spreadsheet was not: %w", err)
 			}
 		}
 		view.Written = true
-		if *open {
+		if f.open {
 			program, err := opener(runtime.GOOS)
 			if err != nil {
-				return fmt.Errorf("the review is at %s, but sully can't open files on this kind of computer", view.HTMLFile)
+				return view, fmt.Errorf("the review is at %s, but sully can't open files on this kind of computer", view.HTMLFile)
 			}
 			if err := launch(ctx, program, view.HTMLFile); err != nil {
-				return fmt.Errorf("the review is at %s, but it could not be opened: %w", view.HTMLFile, err)
+				return view, fmt.Errorf("the review is at %s, but it could not be opened: %w", view.HTMLFile, err)
 			}
 			view.Opened = true
 		}
 	}
-	if *asJSON {
-		return a.printJSON(view)
-	}
-	printReview(a, view)
-	return nil
+	return view, nil
 }
 
 // reviewProblem keeps a failure in sully's own words (see writer).

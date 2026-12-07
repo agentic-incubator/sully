@@ -264,7 +264,9 @@ func TestPlutilAcceptsThePlists(t *testing.T) {
 		t.Skip("plutil is not on this computer (it is part of macOS)")
 	}
 	dir := t.TempDir()
-	for _, p := range []Plan{all3(), awkward()} {
+	withRhythms := all3()
+	withRhythms.Rhythms, withRhythms.BriefAt = allRhythms(), "06:00"
+	for _, p := range []Plan{all3(), awkward(), withRhythms} {
 		for _, every := range []time.Duration{0, 30 * time.Minute, 90 * time.Minute, 7 * time.Hour} {
 			p.Every = every
 			for name, doc := range fileMap(t, mac, p) {

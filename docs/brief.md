@@ -79,6 +79,66 @@ options, and `sully config set brief.skip newsletters,attachments` leaves some o
 Change one with `sully config set`, for example `sully config set brief.days mon-fri`. The background
 job from `sully schedule install` writes the brief on that schedule; `sully brief` writes one now.
 
+## Weekly and monthly briefs, and the yearly review
+
+Beside the main brief, sully can write a brief for each week, one for each calendar month, and the
+review of each year. Each is off until you turn it on, and each keeps its own clock: writing one never
+moves the others.
+
+| Setting | Starts as | What it does |
+| --- | --- | --- |
+| `rhythms.weekly.enabled` | `false` | a brief once a week, covering the week before |
+| `rhythms.weekly.day` | `mon` | which day: `mon` to `sun` |
+| `rhythms.weekly.at` | empty | its time of day; empty means `brief.at` |
+| `rhythms.monthly.enabled` | `false` | a brief on the 1st of each month, covering the month just ended |
+| `rhythms.monthly.month` | empty | one past month to write once, such as `2026-02` |
+| `rhythms.monthly.at` | empty | its time on the 1st; empty means `brief.at` |
+| `rhythms.yearly.enabled` | `false` | the year in review on 1 January, for the year just ended |
+| `rhythms.yearly.year` | empty | one past year to review once, such as `2025` |
+| `rhythms.yearly.at` | empty | its time on 1 January; empty means `brief.at` |
+
+For example, a brief every Saturday morning and one for each month:
+
+```toml
+[rhythms.weekly]
+enabled = true
+day = "sat"
+at = "08:00"
+
+[rhythms.monthly]
+enabled = true
+```
+
+Then run `sully schedule install` so the brief job also starts on those days and times.
+
+How each one decides what it covers:
+
+- **Weekly** covers the mail since the last weekly brief ended. If the computer was off for a week, the
+  next weekly brief covers both weeks. After four weeks or more without one, it covers the last 7 days
+  only. It can't be on while `brief.every` is `7d`: the main brief is weekly already.
+- **Monthly** always covers a whole calendar month, from the 1st at midnight to the last day, however
+  many days the month has (28, 29, 30 or 31). There is no day to pick: it is written on the 1st. A month
+  missed while the computer was off gets its own brief later, oldest first, up to a year back.
+- **Yearly** first reads the year's receipts (like `sully extract --year`), then writes the review (like
+  `sully review --year`). If your model may not read mail text, it still writes the review from the
+  receipts read before, and says so.
+
+A month or year with no mail at all is not written and stays due, so mail synced later still gets its
+brief. Files are named by what they cover: `2026-12-05-weekly.md`, `2026-11-monthly.md`,
+`review-2025.md`.
+
+To write one now, by hand:
+
+```sh
+sully brief --rhythm weekly
+sully brief --rhythm monthly            # the month just ended
+sully brief --month 2026-02             # any month that has ended
+sully extract --year 2025 && sully review --year 2025
+```
+
+A brief written by hand moves no schedule: the scheduled one still comes. `sully brief --next` says when
+each brief is next due and what it will cover.
+
 ## How long before "Waiting on" lists a conversation
 
 `brief.waiting-on.after` says how long sully waits for an answer before a conversation shows up under

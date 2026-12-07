@@ -59,10 +59,15 @@ archive pass, and how to schedule it with `archive.every`, `archive.at` and `arc
 | `sully brief` | write a brief of your mail since the last one |
 | `sully brief sections` | the sections a brief can have, and their options |
 | `sully brief preview` | try your brief's settings on a made-up mailbox |
+| `sully brief --rhythm weekly` | write the weekly brief now: the mail since the last weekly one |
+| `sully brief --rhythm monthly` | write the monthly brief now: the calendar month just ended |
+| `sully brief --month 2026-02` | write the monthly brief of a month that has ended |
+| `sully brief --next` | when each brief is next due, and what it will cover |
 | `sully review --year Y` | write the year in your mail: money first, then the rest |
 | `sully extract --year Y` | read a year's receipts, so the review can add them up |
 
-What a brief looks like, and every section it can have, is in [brief.md](brief.md).
+What a brief looks like, every section it can have, and the weekly, monthly and yearly briefs are in
+[brief.md](brief.md).
 
 ## The model
 

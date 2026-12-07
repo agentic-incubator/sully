@@ -201,3 +201,70 @@ func slicesEqual(a, b []string) bool {
 	}
 	return true
 }
+
+// Each rhythm keeps its own last brief: a weekly or monthly brief never moves where the main brief
+// starts, a brief by hand never counts as a rhythm's scheduled one, and a month already written is known.
+func TestBriefRhythmsKeepTheirOwnLastBrief(t *testing.T) {
+	f := newFixture(t)
+	day := 24 * time.Hour
+	record := func(b BriefRecord) int64 {
+		t.Helper()
+		id, err := f.RecordBrief(ctx, b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	main := record(BriefRecord{WindowStart: t0.Add(-day), WindowEnd: t0, Scheduled: true})
+	weekly := record(BriefRecord{WindowStart: t0.Add(-7 * day), WindowEnd: t0.Add(time.Hour), Scheduled: true, Rhythm: "weekly"})
+	record(BriefRecord{WindowStart: t0, WindowEnd: t0.Add(2 * time.Hour), Rhythm: "weekly"}) // by hand
+	monthStart := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	record(BriefRecord{WindowStart: monthStart, WindowEnd: monthStart.AddDate(0, 1, 0), Scheduled: true, Rhythm: "monthly"})
+
+	if got, err := f.LastBrief(ctx); err != nil || got.ID != main {
+		t.Errorf("LastBrief = %+v, %v; want the main brief, not a weekly one that ends later", got, err)
+	}
+	if got, err := f.LastScheduledBrief(ctx); err != nil || got.ID != main || got.Rhythm != "" {
+		t.Errorf("LastScheduledBrief = %+v, %v; want the main brief", got, err)
+	}
+	if got, err := f.LastRhythmBrief(ctx, "weekly"); err != nil || got.ID != weekly || got.Rhythm != "weekly" {
+		t.Errorf("LastRhythmBrief(weekly) = %+v, %v; want the scheduled weekly brief, not the one by hand", got, err)
+	}
+	if _, err := f.LastRhythmBrief(ctx, "yearly"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("LastRhythmBrief(yearly) with none: %v, want ErrNotFound", err)
+	}
+	if ok, err := f.HasRhythmBrief(ctx, "monthly", monthStart); err != nil || !ok {
+		t.Errorf("HasRhythmBrief(monthly, November) = %v, %v; want true", ok, err)
+	}
+	if ok, err := f.HasRhythmBrief(ctx, "monthly", monthStart.AddDate(0, -1, 0)); err != nil || ok {
+		t.Errorf("HasRhythmBrief(monthly, October) = %v, %v; want false", ok, err)
+	}
+}
+
+// An index made before the rhythm column existed gets it when it is opened, and every brief in it
+// counts as a main brief.
+func TestOpenAddsRhythmToAnOlderIndex(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sully.db")
+	d, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.rw.Exec(`ALTER TABLE brief DROP COLUMN rhythm`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.rw.Exec(`INSERT INTO brief (window_start, window_end, created_at, scheduled) VALUES (1, 2, 3, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	d, err = Open(path)
+	if err != nil {
+		t.Fatalf("open an index without the rhythm column: %v", err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	got, err := d.LastScheduledBrief(ctx)
+	if err != nil || got.Rhythm != "" || got.WindowEnd.Unix() != 2 {
+		t.Errorf("the older brief after the column was added: %+v, %v; want a main brief", got, err)
+	}
+}

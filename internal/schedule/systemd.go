@@ -110,7 +110,7 @@ func (j job) timerUnit() string {
 Description=sully: start the mail brief ` + j.cadence.describe() + `
 
 [Timer]
-` + j.cadence.timerLines() + `
+` + j.cadence.timerLines() + j.rhythmTimerLines() + `
 [Install]
 WantedBy=timers.target
 `
@@ -144,6 +144,23 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 `
+}
+
+// rhythmTimerLines adds the rhythms' starts to the brief's timer. Persistent=true, which the calendar
+// lines need to catch up after sleep, is added here only for an interval, whose lines have none.
+func (j job) rhythmTimerLines() string {
+	extra := j.extraStarts()
+	if len(extra) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for _, s := range extra {
+		b.WriteString("OnCalendar=" + s.onCalendar() + "\n")
+	}
+	if j.cadence.interval {
+		b.WriteString("Persistent=true\n")
+	}
+	return b.String()
 }
 
 func (c cadence) timerLines() string {

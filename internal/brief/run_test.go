@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -840,4 +841,52 @@ func TestPreviewWithDefaultSettings(t *testing.T) {
 	if res.Path != "preview-2026-12-05-0600.md" {
 		t.Errorf("path = %q", res.Path)
 	}
+}
+
+// A rhythm's brief covers the window it is given, asks nothing about the main brief, is noted under its
+// rhythm, and is named after it.
+func TestRunRhythm(t *testing.T) {
+	t.Run("monthly: its calendar month, noted as monthly", func(t *testing.T) {
+		h := newHarness(t)
+		month := MonthWindow(testEnd.AddDate(0, -1, 0))
+		res, err := Run(context.Background(), h.deps, Options{Now: testEnd, Scheduled: true, Rhythm: config.RhythmMonthly,
+			Label: month.Start.Format("2006-01"), Since: month.Start, Until: month.End})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h.asked != 0 {
+			t.Errorf("a monthly brief asked where the last main brief ended (%d times)", h.asked)
+		}
+		if !res.Window.Start.Equal(month.Start) || !res.Window.End.Equal(month.End) {
+			t.Errorf("window %v to %v, want the month %v to %v", res.Window.Start, res.Window.End, month.Start, month.End)
+		}
+		if len(h.records.rows) != 1 || h.records.rows[0].Rhythm != config.RhythmMonthly || !h.records.rows[0].Scheduled {
+			t.Fatalf("rows = %+v, want one scheduled monthly brief", h.records.rows)
+		}
+		want := "briefs/" + month.Start.Format("2006-01") + "-monthly.md"
+		if got := files(t, h.root); !slices.Contains(got, want) {
+			t.Errorf("files %v, want %s", got, want)
+		}
+	})
+
+	t.Run("weekly up to now", func(t *testing.T) {
+		h := newHarness(t)
+		res, err := Run(context.Background(), h.deps, Options{Now: testEnd, Rhythm: config.RhythmWeekly, Since: testEnd.AddDate(0, 0, -7)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.Window.End.Equal(testEnd) || len(h.records.rows) != 1 || h.records.rows[0].Rhythm != config.RhythmWeekly || h.records.rows[0].Scheduled {
+			t.Errorf("window end %v, rows %+v; want a weekly brief by hand up to now", res.Window.End, h.records.rows)
+		}
+		if got := files(t, h.root); !slices.Contains(got, "briefs/"+testEnd.Format("2006-01-02")+"-weekly.md") {
+			t.Errorf("files %v", got)
+		}
+	})
+
+	t.Run("no span of time is refused", func(t *testing.T) {
+		h := newHarness(t)
+		if _, err := Run(context.Background(), h.deps, Options{Now: testEnd, Rhythm: config.RhythmWeekly}); err == nil {
+			t.Error("a weekly brief with no start was written")
+		}
+	})
 }

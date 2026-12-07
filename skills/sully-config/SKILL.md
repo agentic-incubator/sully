@@ -55,6 +55,26 @@ After a change to the brief, offer `sully brief preview`: it writes a brief from
 the new shape can be seen without touching real mail. `sully schedule show --json` says when the next
 brief is due.
 
+## Weekly and monthly briefs, and the yearly review
+
+Each is off until turned on, and each has its own day and time. After any change here, run
+`sully schedule install` so the brief job starts on the new days (`--no-watch` as above).
+
+| They want | Run |
+| --- | --- |
+| A brief every week | `sully config set rhythms.weekly.enabled true` |
+| On another day | `sully config set rhythms.weekly.day sat` (mon to sun; it starts as mon) |
+| At its own time | `sully config set rhythms.weekly.at 08:00` (empty means brief.at) |
+| A brief for each calendar month | `sully config set rhythms.monthly.enabled true` (written on the 1st; there is no day to pick) |
+| One past month, once | `sully config set rhythms.monthly.month 2026-02` (or write it now with `sully brief --month 2026-02`) |
+| The year in review each 1 January | `sully config set rhythms.yearly.enabled true` |
+| One past year, once | `sully config set rhythms.yearly.year 2025` |
+
+The yearly run reads the year's receipts before it writes the review, which shows the model the text of
+receipt mail. With a cloud model that needs `engine.tools` (see "Who writes"); without it the review is
+still written from receipts read before. The weekly brief can't be on while `brief.every` is `7d`.
+`sully brief --next --json` says when each one is next due.
+
 ## Where the brief goes
 
 A brief can be a Markdown file, a styled HTML page, an Obsidian note or a Notion page. Any mix works.

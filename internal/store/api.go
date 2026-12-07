@@ -158,6 +158,10 @@ type BriefRecord struct {
 	// Scheduled is true for a brief that ran on the schedule, false for one a person asked for by hand.
 	// The day the next scheduled brief is due is worked out from the scheduled ones only.
 	Scheduled bool
+	// Rhythm is "" for the main brief, or the extra rhythm it belongs to (config.RhythmWeekly ...). Each
+	// rhythm starts where its own last brief ended, and the main brief never starts where a weekly or
+	// monthly one ended.
+	Rhythm string
 }
 
 // Writer is every write the rest of sully makes. *DB implements it; tests may use a fake.

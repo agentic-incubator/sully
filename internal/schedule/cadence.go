@@ -136,3 +136,62 @@ func archiveWhenOf(a config.Archive) (*archiveWhen, error) {
 	}
 	return w, nil
 }
+
+// rhythmStart is one extra start of the brief job, for a weekly or monthly brief or the yearly review
+// ([rhythms]): a calendar time on which `sully brief --scheduled` finds that rhythm due.
+type rhythmStart struct {
+	name    string // weekly, monthly or yearly
+	at      clock
+	weekday int // launchd's Weekday, 0 (Sunday) to 6; -1 when any
+	day     int // day of the month; 0 when any
+	month   int // month of the year; 0 when any
+}
+
+// rhythmStarts lists the starts of the rhythms that are on. brief is [brief], for the time a rhythm
+// with no time of its own runs at. config has checked the values; the errors here only guard a Plan
+// made by hand.
+func rhythmStarts(r config.Rhythms, brief config.Brief) ([]rhythmStart, error) {
+	var out []rhythmStart
+	for _, name := range config.AllRhythms {
+		if !r.On(name) {
+			continue
+		}
+		hour, minute, err := r.Clock(name, brief)
+		if err != nil {
+			return nil, fmt.Errorf("the time the %s brief runs (rhythms.%s.at): %w", name, name, err)
+		}
+		s := rhythmStart{name: name, at: clock{hour, minute}, weekday: -1}
+		switch name {
+		case config.RhythmWeekly:
+			wd, err := r.Weekly.Weekday()
+			if err != nil {
+				return nil, err
+			}
+			s.weekday = int(wd)
+		case config.RhythmMonthly:
+			s.day = 1
+		case config.RhythmYearly:
+			s.day, s.month = 1, 1
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+// systemdWeekdays are the names systemd's OnCalendar takes, by time.Weekday.
+var systemdWeekdays = [7]string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
+
+// onCalendar is the start as a systemd OnCalendar value.
+func (s rhythmStart) onCalendar() string {
+	date := "*-*-*"
+	switch {
+	case s.month > 0:
+		date = fmt.Sprintf("*-%02d-%02d", s.month, s.day)
+	case s.day > 0:
+		date = fmt.Sprintf("*-*-%02d", s.day)
+	}
+	if s.weekday >= 0 {
+		date = systemdWeekdays[s.weekday] + " " + date
+	}
+	return fmt.Sprintf("%s %02d:%02d:00", date, s.at.hour, s.at.minute)
+}

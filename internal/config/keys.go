@@ -107,6 +107,22 @@ var settings = []setting{
 	textKey("brief.output_dir", func(c *Config) *string { return &c.Brief.OutputDir }),
 	listKey("brief.my_names", func(c *Config) *[]string { return &c.Brief.MyNames }),
 
+	boolKey("rhythms.weekly.enabled", func(c *Config) *bool { return &c.Rhythms.Weekly.Enabled }),
+	{"rhythms.weekly.day",
+		func(c *Config) string { return c.Rhythms.Weekly.Day },
+		func(c *Config, v string) error {
+			c.Rhythms.Weekly.Day = strings.ToLower(strings.TrimSpace(v))
+			return nil
+		},
+	},
+	textKey("rhythms.weekly.at", func(c *Config) *string { return &c.Rhythms.Weekly.At }),
+	boolKey("rhythms.monthly.enabled", func(c *Config) *bool { return &c.Rhythms.Monthly.Enabled }),
+	textKey("rhythms.monthly.month", func(c *Config) *string { return &c.Rhythms.Monthly.Month }),
+	textKey("rhythms.monthly.at", func(c *Config) *string { return &c.Rhythms.Monthly.At }),
+	boolKey("rhythms.yearly.enabled", func(c *Config) *bool { return &c.Rhythms.Yearly.Enabled }),
+	yearKey("rhythms.yearly.year", func(c *Config) *int { return &c.Rhythms.Yearly.Year }),
+	textKey("rhythms.yearly.at", func(c *Config) *string { return &c.Rhythms.Yearly.At }),
+
 	textKey("engine.preset", func(c *Config) *string { return &c.Engine.Preset }),
 	{"engine.base_url",
 		func(c *Config) string { return c.Engine.BaseURL },

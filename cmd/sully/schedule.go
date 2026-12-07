@@ -54,10 +54,13 @@ var (
 
 // scheduleView is `sully schedule show --json`.
 type scheduleView struct {
-	Jobs          []jobView     `json:"jobs"`
-	Brief         briefSchedule `json:"brief"`
-	InstallWrites []string      `json:"install_writes"` // the files `sully schedule install` would write
-	InstallRuns   []string      `json:"install_runs"`   // the commands it would run
+	Jobs  []jobView     `json:"jobs"`
+	Brief briefSchedule `json:"brief"`
+	// Rhythms are the weekly and monthly briefs and the yearly review, on or off, and when each is next
+	// due (`sully brief --next` shows the same).
+	Rhythms       []nextRow `json:"rhythms"`
+	InstallWrites []string  `json:"install_writes"` // the files `sully schedule install` would write
+	InstallRuns   []string  `json:"install_runs"`   // the commands it would run
 }
 
 type jobView struct {
@@ -136,7 +139,8 @@ func schedulePlan(a *app, cfg config.Config, watch, withBrief, withEmbed bool) (
 	}
 	plan := schedule.Plan{
 		Sully: sully, Watch: watch, Brief: withBrief, Every: cfg.Brief.Every.Std(), At: cfg.Brief.At,
-		Embed: withEmbed && cfg.Embed.Enabled, EmbedAt: cfg.Embed.At, Archive: cfg.Archive, Env: map[string]string{},
+		Embed: withEmbed && cfg.Embed.Enabled, EmbedAt: cfg.Embed.At, Archive: cfg.Archive, Rhythms: cfg.Rhythms, BriefAt: cfg.Brief.At,
+		Env: map[string]string{},
 	}
 	// A background job starts with an almost empty environment. When this run was pointed at a settings
 	// file or an index of its own, the job must be pointed at the same ones.
@@ -317,7 +321,12 @@ func scheduleShow(ctx context.Context, a *app, asJSON bool) error {
 	if err != nil {
 		return err
 	}
-	view := scheduleView{Jobs: []jobView{}, InstallWrites: []string{}, InstallRuns: []string{}, Brief: briefScheduleNow(ctx, a, cfg)}
+	view := scheduleView{Jobs: []jobView{}, InstallWrites: []string{}, InstallRuns: []string{}, Brief: briefScheduleNow(ctx, a, cfg), Rhythms: []nextRow{}}
+	if db, err := a.readIndex(); err == nil {
+		if rows, err := nextRows(ctx, db, cfg, a.now().In(a.zone)); err == nil {
+			view.Rhythms = rows[1:]
+		}
+	}
 	jobs, statusErr := scheduleStatus(ctx)
 	briefJob, embedJob := false, false
 	for _, j := range jobs {
@@ -372,6 +381,22 @@ func scheduleShow(ctx context.Context, a *app, asJSON bool) error {
 			a.out("The next one is due %s.\n", next.In(a.zone).Format(layout))
 		default:
 			a.out("sully can't tell when the next one is due: %s.\n", view.Brief.Reason)
+		}
+		for _, r := range view.Rhythms {
+			if !r.On {
+				continue
+			}
+			line := fmt.Sprintf("The %s brief: %s (rhythms.%s).", r.Rhythm, r.When, r.Rhythm)
+			if r.Rhythm == config.RhythmYearly {
+				line = fmt.Sprintf("The yearly review: %s (rhythms.yearly).", r.When)
+			}
+			switch next, err := time.Parse(time.RFC3339, r.Next); {
+			case r.DueNow:
+				line += " One is due now: " + r.Covers + "."
+			case err == nil:
+				line += " Next: " + next.In(a.zone).Format(layout) + "."
+			}
+			a.out("%s\n", line)
 		}
 		if !briefJob {
 			a.out("The brief job is not set up, so no brief is written by itself. `sully brief` writes one now.\n")

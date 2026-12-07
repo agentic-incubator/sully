@@ -80,6 +80,16 @@ type Options struct {
 	// A preview covers the sample's one day, goes to brief.output_dir only, under a name that starts
 	// with "preview-", and is not noted. Since and Scheduled mean nothing to it.
 	Preview bool
+	// Rhythm names the extra rhythm this brief belongs to (config.RhythmWeekly, config.RhythmMonthly), or
+	// "" for the main brief. A rhythm's brief covers Since to Until (Until: Now when zero), which the
+	// caller worked out (WeeklyDue, MonthlyDue): Run neither asks whether it is due nor where the last
+	// main brief ended. It is noted under its rhythm, so it never moves where the main brief starts, and
+	// its file name ends in the rhythm.
+	Rhythm string
+	// Label names a monthly brief's month, "2026-11", for its file name.
+	Label string
+	// Until ends a rhythm's window; see Rhythm.
+	Until time.Time
 }
 
 // Result is what Run did.
@@ -161,6 +171,15 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 		d.Index, d.Mail, d.Kept, d.Purchases = sample, sample, sample.kept, sample.purchases
 		d.LastBrief, d.LastScheduled, d.Records = nil, nil, nil
 		res.Window = Window{Start: now.Add(-sampleSpan), End: now}
+	case o.Rhythm != "":
+		end := o.Until
+		if end.IsZero() || end.After(now) {
+			end = now
+		}
+		if o.Since.IsZero() || !o.Since.Before(end) {
+			return res, fmt.Errorf("the %s brief has no span of time to cover", o.Rhythm)
+		}
+		res.Window = Window{Start: o.Since, End: end}
 	default:
 		var last time.Time
 		if d.LastBrief != nil && (o.Scheduled || o.Since.IsZero()) {
@@ -226,8 +245,11 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 	res.Title, res.Full, res.Markdown, res.HTML = render.Title(md), md, render.Short(md), page
 
 	out := deliver.Brief{Title: res.Title, Markdown: res.Markdown, HTML: page, Date: now}
-	if o.Preview {
+	switch {
+	case o.Preview:
 		out.File = "preview-" + deliver.Name(now)
+	case o.Rhythm != "":
+		out.File = RhythmFile(o.Rhythm, o.Label, now)
 	}
 	if o.DryRun || o.Preview {
 		cfg.Brief.Deliver = filesOnly(cfg.Brief.Deliver)
@@ -262,12 +284,22 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 	id, err := d.Records.RecordBrief(ctx, store.BriefRecord{
 		Recipe: r.JSON(), WindowStart: res.Window.Start.UTC(), WindowEnd: res.Window.End.UTC(),
 		Engine: cfg.Engine.Preset, Model: cfg.Engine.Model, Path: res.Path, Scheduled: o.Scheduled, CreatedAt: now.UTC(),
+		Rhythm: o.Rhythm,
 	})
 	if err != nil {
 		return res, fmt.Errorf("the brief is at %s, but sully could not note that it was written, so the next brief may cover the same mail again: %w", res.Path, err)
 	}
 	res.RecordID = id
 	return res, nil
+}
+
+// RhythmFile is the file name of a rhythm's brief, without its extension: "2026-12-14-weekly",
+// "2026-11-monthly".
+func RhythmFile(rhythm, label string, now time.Time) string {
+	if label == "" {
+		label = now.Format("2006-01-02")
+	}
+	return label + "-" + rhythm
 }
 
 // Preview writes a brief from the made-up sample mailbox: Run with Options.Preview set.

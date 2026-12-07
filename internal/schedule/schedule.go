@@ -64,6 +64,10 @@ type Plan struct {
 	// Archive is the archive pass's settings. Its job, `sully archive --scheduled`, is installed only
 	// when Archive.Scheduled() (every is nightly, weekly or monthly), and only on macOS.
 	Archive config.Archive
+	// Rhythms are the weekly and monthly briefs and the yearly review. Each one that is on adds a start
+	// of the brief job on its own day and time (BriefAt fills in a rhythm with no time of its own).
+	Rhythms config.Rhythms
+	BriefAt string
 	LogDir  string            // where stdout and stderr go; DefaultLogDir when empty
 	Env     map[string]string // extra environment (for example SULLY_CONFIG), usually empty
 }
@@ -234,6 +238,7 @@ type job struct {
 	embedAt clock
 	archive *archiveWhen // nil: no archive pass
 	cadence cadence
+	rhythms []rhythmStart // extra starts of the brief job
 	logDir  string
 	env     []envVar // sorted by name, PATH included
 }
@@ -267,6 +272,11 @@ func (p Plan) resolve(t target) (job, error) {
 	}
 	if j.cadence, err = cadenceFor(p.Every, at); err != nil {
 		return job{}, err
+	}
+	if p.Brief {
+		if j.rhythms, err = rhythmStarts(p.Rhythms, config.Brief{At: p.BriefAt}); err != nil {
+			return job{}, err
+		}
 	}
 	if j.embedAt, err = parseEmbedAt(p.EmbedAt); err != nil {
 		return job{}, err
