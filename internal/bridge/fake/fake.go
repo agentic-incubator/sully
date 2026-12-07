@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -37,7 +38,17 @@ type Client struct {
 	Down bool
 	// FailMove makes Move report an error for these Message-IDs.
 	FailMove map[string]error
+	// Habits makes an account treat a move differently, by account ref. The one habit is
+	// HabitKeepsSource. Every other move does what Exchange does on a real Mac: the message gets a
+	// new ref, its old ref no longer finds it, and Move reports the new one.
+	Habits map[string]string
 }
+
+// HabitKeepsSource is Gmail through Apple Mail's scripting on macOS 27: a move only adds the
+// destination label, and the message stays in the folder it came from. Move reports that as an
+// error that is a bridge.ErrCopiedNotMoved ("labelled ... but still in ..."), as the Apple Mail
+// bridge does.
+const HabitKeepsSource = "keeps-source"
 
 type entry struct {
 	seq int
@@ -326,19 +337,60 @@ func (c *Client) Move(_ context.Context, refs []bridge.MessageRef, to bridge.Fol
 			out = append(out, res)
 			continue
 		}
-		res.Err = bridge.ErrNotFound
-		for _, e := range c.messages {
-			if e.msg.MessageID == ref.MessageID && e.msg.AccountRef == ref.AccountRef {
-				c.nextRef++
-				e.msg.FolderRef = to.Ref
-				e.msg.Ref = strconv.Itoa(c.nextRef)
-				res.NewRef, res.Err = e.msg.Ref, nil
-				break
+		e := c.findLocked(ref)
+		switch {
+		case e == nil:
+			res.Err = bridge.ErrNotFound
+		case c.Habits[ref.AccountRef] == HabitKeepsSource:
+			if !slices.Contains(e.msg.Labels, to.Path) {
+				e.msg.Labels = append(e.msg.Labels, to.Path)
+				sort.Strings(e.msg.Labels)
 			}
+			res.Err = fmt.Errorf("%w: labelled %q but still in %s", bridge.ErrCopiedNotMoved, to.Path, c.pathLocked(e.msg.AccountRef, e.msg.FolderRef))
+		default:
+			c.nextRef++
+			e.msg.FolderRef = to.Ref
+			e.msg.Ref = strconv.Itoa(c.nextRef)
+			res.NewRef = e.msg.Ref
 		}
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+// findLocked finds the message a ref points at: by its Message-ID when the ref has one (as the Apple
+// Mail bridge does; a ref gone stale after a renumbering move still finds it), else by its ref in its
+// folder.
+func (c *Client) findLocked(ref bridge.MessageRef) *entry {
+	if ref.MessageID == "" {
+		for _, e := range c.messages {
+			if ref.Ref != "" && e.msg.Ref == ref.Ref && e.msg.AccountRef == ref.AccountRef && e.msg.FolderRef == ref.FolderRef {
+				return e
+			}
+		}
+	}
+	if ref.MessageID == "" {
+		return nil
+	}
+	for _, e := range c.messages {
+		if e.msg.MessageID == ref.MessageID && e.msg.AccountRef == ref.AccountRef {
+			return e
+		}
+	}
+	return nil
+}
+
+// pathLocked names a folder of an account for an error: "the Inbox", or its path in quotes.
+func (c *Client) pathLocked(accountRef, folderRef string) string {
+	for _, f := range c.folders[accountRef] {
+		if f.Ref == folderRef {
+			if f.Role == bridge.RoleInbox {
+				return "the Inbox"
+			}
+			return strconv.Quote(f.Path)
+		}
+	}
+	return strconv.Quote(folderRef)
 }
 
 func links(body string) []string {

@@ -3,6 +3,7 @@ package applemail
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -34,7 +35,27 @@ import (
 const (
 	defaultMoveCheckTries = 40
 	defaultMoveCheckEvery = 250 * time.Millisecond
+	// gmailSettleTries is how many checks a Gmail message may show in both folders before sully
+	// decides the move only added a label (about two seconds with the defaults).
+	gmailSettleTries = 8
 )
+
+// ErrLabelledNotMoved means Gmail added the destination label but the message is still in the
+// folder it came from: Mail can add a Gmail label but has not taken the old one off. It is also a
+// bridge.ErrCopiedNotMoved: the message shows in both folders and asking again changes nothing.
+var ErrLabelledNotMoved = errors.New("labelled but not moved")
+
+// labelledError is ErrLabelledNotMoved for one message, in words.
+type labelledError struct{ source, destination string }
+
+func (e *labelledError) Error() string {
+	return fmt.Sprintf("labelled %s but still in %s: Gmail shows the message in both, because Mail can add a Gmail label but did not take the old one off",
+		folderWords(e.destination), folderWords(e.source))
+}
+
+func (e *labelledError) Is(target error) bool {
+	return target == ErrLabelledNotMoved || target == bridge.ErrCopiedNotMoved
+}
 
 // folderWords names a folder for a person: "the Inbox", or its path in quotes.
 func folderWords(path string) string {
@@ -44,8 +65,8 @@ func folderWords(path string) string {
 	return strconv.Quote(path)
 }
 
-// mover is how one kind of account moves messages in Mail. Another way of moving plugs in here:
-// everything around it (finding the message, checking the index, the bounded wait) stays.
+// mover is how one kind of account moves messages in Mail. A later way of moving Gmail mail plugs
+// in here: everything around it (finding the message, checking the index, the bounded wait) stays.
 type mover interface {
 	// move asks Mail to move messages, by number, from source to destination: one script run. It
 	// returns one error (or nil, for "Mail says done") per number, in order.
@@ -73,8 +94,35 @@ func (plainMove) askWhenInBoth() bool { return true }
 
 func (plainMove) settleTries(tries int) int { return tries }
 
-// moverFor picks the way to move mail for an account.
-func moverFor([]mailbox, string) mover { return plainMove{} }
+// gmailLabels is Gmail through Mail's scripting as it works today: the move adds the destination
+// label and leaves the source label, so the message shows in both. sully reports that plainly and
+// does not ask again for a message that already shows in both.
+type gmailLabels struct{}
+
+func (gmailLabels) move(ctx context.Context, b *Bridge, account, source, destination string, ids []int64) ([]error, error) {
+	return b.moveBatch(ctx, account, source, destination, ids)
+}
+
+func (gmailLabels) inBoth(source, destination string) error {
+	return &labelledError{source: source, destination: destination}
+}
+
+func (gmailLabels) askWhenInBoth() bool { return false }
+
+func (gmailLabels) settleTries(tries int) int { return min(tries, gmailSettleTries) }
+
+// moverFor picks the way to move mail for an account: Gmail when it has Gmail's own folders.
+func moverFor(boxes []mailbox, account string) mover {
+	for _, mb := range boxes {
+		if mb.account != account {
+			continue
+		}
+		if lower := strings.ToLower(mb.path); strings.HasPrefix(lower, "[gmail]/") || strings.HasPrefix(lower, "[google mail]/") {
+			return gmailLabels{}
+		}
+	}
+	return plainMove{}
+}
 
 // who is how one message is found in the index: by its Message-ID, by the global message number
 // its row had, or (when neither is known) not at all.
