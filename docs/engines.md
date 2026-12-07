@@ -356,8 +356,13 @@ sully embed --check
 
 It lists, for each account, how many messages there are, how many have their text on this computer,
 how many do not, and how many were prepared from the subject alone. It only looks at the mail
-program's files: it asks the mail program for nothing and keeps no text. When much is missing, it
-says what to do in the mail program to have the rest downloaded.
+program's files: it asks the mail program for nothing and keeps no text.
+
+Apple Mail decides for itself which messages' text it keeps on the computer, and no setting makes it
+keep all of it. Synchronizing a mailbox brings in new and changed mail, not the text of older
+messages. Mail downloads a message's text when you open the message. Thunderbird keeps the text of an
+account's mail when "Keep messages for this account on this computer" is ticked in that account's
+Synchronization & Storage settings.
 
 If you would rather sully asked the mail program for each missing message, and can wait, switch it
 on:
