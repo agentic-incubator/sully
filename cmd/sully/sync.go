@@ -5,6 +5,9 @@ import (
 	"errors"
 	"time"
 
+	"github.com/agentic-incubator/sully/internal/config"
+	"github.com/agentic-incubator/sully/internal/embed"
+	"github.com/agentic-incubator/sully/internal/store"
 	"github.com/agentic-incubator/sully/internal/syncer"
 )
 
@@ -17,10 +20,9 @@ var syncCommand = command{
 		"again instead of only what is new.\n\n" +
 		"The first sync also notes the time. Mail that was already in your Inbox before that moment is left\n" +
 		"alone; only `sully file --backfill` files it. Mail that arrives afterwards is filed as it comes.\n\n" +
-		"After recording, a sync prepares up to 500 messages for search by meaning, when that is switched on\n" +
-		"and its model answers: it reads each message's text from your mail app's copy, asks the model for\n" +
-		"a list of numbers that stands for the text, keeps the numbers and drops the text. When the model\n" +
-		"does not answer, the sync says so in one line and is still a good sync. `sully embed` does the rest.\n",
+		"A sync only records. When search by meaning is switched on, it says in one line how many messages\n" +
+		"wait to be prepared for it. They are prepared in the background: `sully watch` does new mail after\n" +
+		"filing it, and `sully embed` does them all now.\n",
 	run: runSync,
 }
 
@@ -34,8 +36,9 @@ type syncView struct {
 	MovedByYou   int    `json:"moved_by_you"`  // mail that left the Inbox or Sent by your own hand
 	FirstSync    bool   `json:"first_sync"`
 	FilingSince  string `json:"filing_since"` // mail that arrived before this is the backlog
-	// PreparedForSearch counts the messages this sync made searchable by meaning; WaitingForSearch the
-	// ones still waiting (`sully embed` works through them). Both are 0 when search by meaning is off.
+	// PreparedForSearch is always 0: a sync no longer prepares mail for search by meaning. It stays so
+	// that scripts written for 0.1.0 still find it. WaitingForSearch counts the messages waiting to be
+	// prepared (all of them when the model or its settings changed); 0 when search by meaning is off.
 	PreparedForSearch int `json:"prepared_for_search"`
 	WaitingForSearch  int `json:"waiting_for_search"`
 	// NotRead names the mail apps in use that did not answer (thunderbird, when it is closed). Their
@@ -52,9 +55,21 @@ func clientsOf(away []awayApp) []string {
 	return out
 }
 
-// syncEmbedRound is how many messages one `sully sync` prepares for search by meaning at most, so that
-// a first sync of a large mailbox still ends. `sully embed` and the watcher do the rest.
-var syncEmbedRound = 500
+// searchBacklog counts the messages waiting to be prepared for search by meaning, without asking the
+// model anything. startOver is true when the index's numbers were made by another model or with other
+// settings: then the next round drops them all, and every message counts as waiting.
+func searchBacklog(ctx context.Context, db *store.DB, cfg config.Config) (waiting int, startOver bool, err error) {
+	made, recorded, err := embed.ReadScheme(ctx, db.Reader())
+	if err != nil {
+		return 0, false, err
+	}
+	model := cfg.Embed.Model
+	if startOver = recorded && !made.MadeFor(cfg.Embed.Model, cfg.Embed.Dims); startOver {
+		model = "" // every stored vector has a model name, so this counts every message
+	}
+	waiting, err = db.EmbedWaiting(ctx, model)
+	return waiting, startOver, err
+}
 
 func runSync(ctx context.Context, a *app, args []string) error {
 	fs := a.flags()
@@ -101,19 +116,14 @@ func runSync(ctx context.Context, a *app, args []string) error {
 			a.errf("sully could not work out who writes how often (%v); `sully subs` may show an older list.\n", err)
 		}
 	}
-	// Recording comes first; preparing mail for search by meaning comes after, in a bounded round. A
-	// search model that does not answer is one plain line, never a failed sync.
-	var search prepared
+	// A sync only records. Preparing mail for search by meaning reads every body and waits on a model,
+	// so it happens in the background; the sync only says how much waits.
+	var waiting int
+	var startOver bool
 	if runErr == nil && cfg.Embed.Enabled {
 		var err error
-		search, err = a.prepareForSearch(ctx, db, mail, cfg, syncEmbedRound, func(done int) {
-			a.errf("prepared %s for search by meaning\n", count(done, "message"))
-		})
-		if err != nil && ctx.Err() == nil {
-			a.errf("Search by meaning: %s.\n", prepareProblem(err, cfg))
-		}
-		if search.StartedOver {
-			a.errf("Note: %s. `sully embed` does it in one go.\n", startedOverNote)
+		if waiting, startOver, err = searchBacklog(ctx, db, cfg); err != nil {
+			a.errf("sully could not count the mail waiting for search by meaning (%v).\n", err)
 		}
 	}
 
@@ -121,7 +131,7 @@ func runSync(ctx context.Context, a *app, args []string) error {
 		if err := a.printJSON(syncView{
 			Accounts: res.Accounts, Folders: res.Folders, MessagesRead: res.Seen, New: res.New,
 			CheckedAgain: res.Refreshed, MovedByYou: res.Left, FirstSync: first, FilingSince: since.Format(time.RFC3339),
-			PreparedForSearch: search.Done, WaitingForSearch: search.Waiting, NotRead: clientsOf(away),
+			WaitingForSearch: waiting, NotRead: clientsOf(away),
 		}); err != nil {
 			return err
 		}
@@ -131,13 +141,8 @@ func runSync(ctx context.Context, a *app, args []string) error {
 	if res.Left > 0 {
 		a.out("%s had left the Inbox or Sent since the last look (moved or deleted by you); sully leaves them where they are.\n", count(res.Left, "message"))
 	}
-	switch {
-	case search.Done > 0 && search.Waiting > 0:
-		a.out("Prepared %s for search by meaning; %s waiting (`sully embed` does them all).\n", count(search.Done, "message"), countAre(search.Waiting, "more message"))
-	case search.Done > 0:
-		a.out("Prepared %s for search by meaning.\n", count(search.Done, "message"))
-	case search.Waiting > 0:
-		a.out("%s not prepared for search by meaning yet (`sully embed` does that).\n", countAre(search.Waiting, "message"))
+	if waiting > 0 {
+		a.out("%s %s.\n", searchWaitingLine(waiting, startOver), howSearchCatchesUp(cfg))
 	}
 	if first {
 		a.out("\nThis was sully's first look at your mail. The mail that was already in your Inbox stays there:\n" +
@@ -145,4 +150,17 @@ func runSync(ctx context.Context, a *app, args []string) error {
 			"Mail that arrives from now on is filed by `sully watch` (set it up with `sully schedule install`).\n")
 	}
 	return runErr
+}
+
+// searchWaitingLine is the start of the one line a sync prints about search by meaning.
+func searchWaitingLine(waiting int, startOver bool) string {
+	if startOver {
+		return "The model for search by meaning, or its settings, changed, so all " + count(waiting, "message") + " wait to be prepared again:"
+	}
+	return countAre(waiting, "message") + " waiting for search by meaning:"
+}
+
+// howSearchCatchesUp says how the mail waiting for search by meaning gets prepared.
+func howSearchCatchesUp(config.Config) string {
+	return "`sully watch` prepares them in the background, or `sully embed` does them all now"
 }

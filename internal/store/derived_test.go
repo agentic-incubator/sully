@@ -43,6 +43,9 @@ func TestEmbedQueueAndPutEmbedding(t *testing.T) {
 	if got := queue("nomic-embed-text", 1); !slices.Equal(got, []int64{newer}) {
 		t.Errorf("limit 1: %v", got)
 	}
+	if n, err := f.EmbedWaiting(ctx, "nomic-embed-text"); err != nil || n != 3 {
+		t.Errorf("EmbedWaiting = %d, %v; want 3, the same mail the queue lists", n, err)
+	}
 	jobs, _ := f.EmbedQueue(ctx, "nomic-embed-text", 0)
 	if jobs[0].Subject != "Newer" || jobs[0].Ref != (bridge.MessageRef{AccountRef: "g", FolderRef: inboxG, Ref: "ref-e2@example.org", MessageID: "e2@example.org"}) {
 		t.Errorf("job = %+v", jobs[0])

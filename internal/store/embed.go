@@ -28,6 +28,13 @@ var embedQueueSQL = schema.Lines(`
 	ORDER BY m.received_at DESC, m.id DESC
 	LIMIT ?`)
 
+// EmbedWaiting counts the messages EmbedQueue would list for model, without listing them.
+func (d *DB) EmbedWaiting(ctx context.Context, model string) (int, error) {
+	var n int
+	err := d.ro.QueryRowContext(ctx, `SELECT count(*) FROM (`+embedQueueSQL+`)`, model, -1).Scan(&n)
+	return n, err
+}
+
 // EmbedQueue lists messages of accounts that are turned on which have no embedding made by model (none
 // at all, or one from another model). Newest first, so fresh mail becomes searchable first. limit 0
 // means no limit. Mail that left its folder and was put aside (ElsewherePath) is not listed.

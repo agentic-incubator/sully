@@ -58,18 +58,18 @@ func TestEmbed(t *testing.T) {
 		t.Errorf("embed before the first sync: exit %d, stderr %q", res.code, res.stderr)
 	}
 
-	// The model does not answer. The sync is still a good sync, says so in one line, and reads no
-	// message for a server that is not there.
+	// A sync only records: it says how much waits for search by meaning, and never asks the model,
+	// so a model that does not answer changes nothing about it.
 	w.threeMessages()
 	res := w.ok("sync", "--json")
 	v := w.parse("sync --json", res.stdout)
 	if path(t, v, "prepared_for_search") != float64(0) || path(t, v, "waiting_for_search") != float64(3) || path(t, v, "new") != float64(3) {
 		t.Errorf("sync --json with the model down = %v", v)
 	}
-	if strings.Count(res.stderr, "Search by meaning:") != 1 || !strings.Contains(res.stderr, "not answering at "+nowhereServer) {
+	if strings.Contains(res.stderr, "Search by meaning:") || strings.Contains(res.stderr, "not answering") {
 		t.Errorf("sync with the model down said: %q", res.stderr)
 	}
-	if res := w.ok("sync"); !strings.Contains(res.stdout, "3 messages are not prepared for search by meaning yet (`sully embed` does that).") {
+	if res := w.ok("sync"); !strings.Contains(res.stdout, syncWaitingLine(3)) {
 		t.Errorf("sync with the model down printed:\n%s", res.stdout)
 	}
 	res = w.sully("embed")
@@ -118,12 +118,16 @@ func TestEmbed(t *testing.T) {
 		t.Errorf("find after embed = %v", got)
 	}
 
-	// A new message, and a sync with the model there: recorded, then prepared, in one go.
+	// A new message, and a sync with the model there: recorded, and left for the background.
 	w.deliver(mail{subject: "parking permit", received: start.Add(time.Minute)})
 	w.now = start.Add(2 * time.Minute)
+	sentBefore, _ := m.sent()
 	res = w.ok("sync")
-	if !strings.Contains(res.stdout, "Prepared 1 message for search by meaning.") || strings.Contains(res.stderr, "Search by meaning:") {
+	if !strings.Contains(res.stdout, syncWaitingLine(1)) || strings.Contains(res.stderr, "Search by meaning:") {
 		t.Errorf("sync with the model there: stdout %q, stderr %q", res.stdout, res.stderr)
+	}
+	if embedded, _ := m.sent(); len(embedded) != len(sentBefore) {
+		t.Errorf("a sync sent the model %d texts", len(embedded)-len(sentBefore))
 	}
 
 	// The server answers but does not have the model: one plain line that says how to get it.
@@ -133,13 +137,10 @@ func TestEmbed(t *testing.T) {
 	w.deliver(mail{subject: "library card", received: start.Add(3 * time.Minute)})
 	w.now = start.Add(4 * time.Minute)
 	res = w.ok("sync", "--json")
-	if v := w.parse("sync --json", res.stdout); path(t, v, "prepared_for_search") != float64(0) || path(t, v, "waiting_for_search") != float64(1) {
+	if v := w.parse("sync --json", res.stdout); path(t, v, "prepared_for_search") != float64(0) || path(t, v, "waiting_for_search") != float64(2) {
 		t.Errorf("sync --json without the model = %v", v)
 	}
-	if strings.Count(res.stderr, "Search by meaning:") != 1 || !strings.Contains(res.stderr, "ollama pull tiny-embed") {
-		t.Errorf("sync without the model said: %q", res.stderr)
-	}
-	if res := w.sully("embed"); res.code != exitFailure || !strings.Contains(res.stderr, "is not installed") {
+	if res := w.sully("embed"); res.code != exitFailure || !strings.Contains(res.stderr, "is not installed") || !strings.Contains(res.stderr, "ollama pull tiny-embed") {
 		t.Errorf("embed without the model: exit %d, stderr %q", res.code, res.stderr)
 	}
 
@@ -149,7 +150,7 @@ func TestEmbed(t *testing.T) {
 	m.mu.Lock()
 	m.noEmbedModel, m.embedQuotes = false, true
 	m.mu.Unlock()
-	for _, args := range [][]string{{"embed"}, {"embed", "--json"}, {"sync"}, {"watch", "--once"}} {
+	for _, args := range [][]string{{"embed"}, {"embed", "--json"}, {"watch", "--once"}} {
 		res := w.sully(args...)
 		if !strings.Contains(res.stdout+res.stderr, "did not work this time") || !strings.Contains(res.stdout+res.stderr, "sully engine test") {
 			t.Errorf("sully %v with a server that quotes its input: exit %d\nstdout: %s\nstderr: %s", args, res.code, res.stdout, res.stderr)
@@ -200,24 +201,38 @@ func TestTheWatcherKeepsGoingWithoutTheSearchModel(t *testing.T) {
 	w.noMailText("watch", res.stderr)
 }
 
-func TestSyncPreparesOneRoundAndLeavesTheRest(t *testing.T) {
-	old := syncEmbedRound
-	syncEmbedRound = 2
-	t.Cleanup(func() { syncEmbedRound = old })
+// syncWaitingLine is what a sync prints when n messages wait for search by meaning.
+func syncWaitingLine(n int) string {
+	return countAre(n, "message") + " waiting for search by meaning:"
+}
+
+// A sync records and stops there, even with the model up and mail waiting: it reads no message text
+// and sends nothing to the model. The background does that.
+func TestSyncOnlyRecords(t *testing.T) {
 	w := newWorld(t)
 	m := newModels(t)
 	w.settings(searchAt(m.url))
 	w.threeMessages()
 	res := w.ok("sync")
-	if !strings.Contains(res.stdout, "Prepared 2 messages for search by meaning; 1 more message is waiting (`sully embed` does them all).") {
-		t.Errorf("a sync with more mail than one round:\n%s", res.stdout)
+	if !strings.Contains(res.stdout, syncWaitingLine(3)) || !strings.Contains(res.stdout, "`sully embed` does them all now") {
+		t.Errorf("a sync with mail waiting:\n%s", res.stdout)
 	}
-	if embedded, _ := m.sent(); len(embedded) != 2 {
-		t.Errorf("the model was sent %d texts in a round of 2", len(embedded))
+	if strings.Count(res.stdout, "search by meaning") != 1 {
+		t.Errorf("a sync should say one line about search by meaning:\n%s", res.stdout)
 	}
-	// The next sync does the next round.
-	if v := w.object(exitOK, "sync", "--json"); path(t, v, "prepared_for_search") != float64(1) || path(t, v, "waiting_for_search") != float64(0) {
-		t.Errorf("the second sync = %v", v)
+	if embedded, _ := m.sent(); len(embedded) != 0 {
+		t.Errorf("a sync sent the model %d texts", len(embedded))
+	}
+	if n := w.requests()[scripts.Body]; n != 0 {
+		t.Errorf("a sync read %d message bodies", n)
+	}
+	if v := w.object(exitOK, "sync", "--json"); path(t, v, "prepared_for_search") != float64(0) || path(t, v, "waiting_for_search") != float64(3) {
+		t.Errorf("sync --json = %v", v)
+	}
+	// Switched off: not a word about it.
+	w.settings("")
+	if res := w.ok("sync"); strings.Contains(res.stdout, "search by meaning") {
+		t.Errorf("a sync with search by meaning off:\n%s", res.stdout)
 	}
 }
 
