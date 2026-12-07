@@ -588,6 +588,45 @@ func TestSetRejectsAndChangesNothing(t *testing.T) {
 	}
 }
 
+// The nightly job for search by meaning runs from embed.at to embed.until, which may wrap midnight.
+func TestEmbedNight(t *testing.T) {
+	c := Default()
+	night, err := c.Embed.Night()
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(h, m int) time.Time { return time.Date(2026, 12, 6, h, m, 0, 0, time.UTC) }
+	if !night.Contains(at(2, 0)) || !night.Contains(at(5, 59)) || night.Contains(at(6, 0)) || night.Contains(at(1, 59)) || night.Contains(at(14, 0)) {
+		t.Errorf("the default night is 02:00 to 06:00: %+v", night)
+	}
+	if err := c.Set("embed.at", "23:30"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Set("embed.until", "4:15"); err != nil {
+		t.Fatal(err)
+	}
+	if night, _ = c.Embed.Night(); !night.Contains(at(23, 45)) || !night.Contains(at(3, 0)) || night.Contains(at(4, 15)) || night.Contains(at(12, 0)) {
+		t.Errorf("a night past midnight: %+v", night)
+	}
+	if got, _ := c.Get("embed.at"); got != "23:30" {
+		t.Errorf("embed.at = %q", got)
+	}
+	for _, b := range []struct{ key, value string }{
+		{"embed.at", "25:00"},
+		{"embed.until", "late"},
+		{"embed.until", "23:30"},  // the same as embed.at: no time to work
+		{"embed.until", " 23:30"}, // still the same
+	} {
+		c2 := c
+		if err := c2.Set(b.key, b.value); err == nil {
+			t.Errorf("Set(%q, %q) should fail", b.key, b.value)
+		}
+	}
+	if _, err := Parse([]byte("[embed]\nat = \"03:00\"\nuntil = \"03:00\"\n")); err == nil || !strings.Contains(err.Error(), "embed.at and embed.until") {
+		t.Errorf("a night with no time in it: %v", err)
+	}
+}
+
 // brief.waiting-on.after takes "until answered" as well as a length of time; no other option does.
 func TestWaitingOnAfterTakesUntilAnswered(t *testing.T) {
 	for _, typed := range []string{"until answered", "Until Answered", "  until   ANSWERED "} {
