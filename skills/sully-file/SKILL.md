@@ -32,6 +32,10 @@ Mail when needed; it never opens Thunderbird, so mail in Thunderbird waits until
 
 The background watcher files new mail by itself, a minute after it arrives by default.
 
+With sully 0.1.0 (`sully --version`), filing has known issues that 0.1.1 fixes: a Gmail message also stays in the Inbox, and undo (`sully unfile --all` and the like) does not work for Gmail or Outlook. With 0.1.0, use only `sully file --dry-run` (and `--backfill --dry-run`), and keep
+the watcher off: `sully schedule install --no-watch` sets up the brief alone. Say so before any command
+that moves mail.
+
 | They want | Run |
 | --- | --- |
 | To see what would be filed now, moving nothing | `sully file --dry-run` |

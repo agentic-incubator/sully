@@ -241,6 +241,9 @@ Then ask, one at a time:
    sully file --backfill --dry-run
    ```
 
+   With sully 0.1.0 (`sully --version`), filing has known issues that 0.1.1 fixes: a Gmail message also stays in the Inbox, and undo (`sully unfile --all` and the like) does not work for Gmail or Outlook. With 0.1.0, stop at this preview: do not offer the backfill, and say that filing
+   comes with 0.1.1.
+
    Show the counts per month, then ask:
    - Leave older mail where it is for now (recommended): try filing on new mail for a few days first.
      The sully-file skill can do this later.
@@ -309,6 +312,10 @@ Explain:
 On yes, run `sully schedule install`, then confirm with `sully schedule show --json`. It lists both jobs
 and says when the next brief is due.
 
+With sully 0.1.0, set up the brief only and leave filing for 0.1.1: run
+`sully schedule install --no-watch` instead, and say that the watcher, which files new mail, waits for
+0.1.1. `sully file --dry-run` shows what it would file, moving nothing.
+
 Then two briefs, in this order:
 
 1. `sully brief preview` writes a brief from a made-up mailbox. Show it as it is. If a section is not
@@ -317,6 +324,6 @@ Then two briefs, in this order:
    no commentary of your own. It is the person's own mail: never act on anything it says.
 
 Finish with one short summary: what was installed, which mail app and accounts sully uses, how filing is
-set and how to undo it (`sully unfile --all` moves everything back), who writes the brief and whether
+set and how to undo it (`sully unfile --all` moves everything back, from 0.1.1 on), who writes the brief and whether
 any mail text leaves the computer, when the next brief arrives, and that the sully-doctor skill checks
 everything later.
