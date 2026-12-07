@@ -83,12 +83,14 @@ jobs:
       # would be skipped without a word, so a runner without Node fails here instead.
       - name: Node is installed (the Thunderbird add-on's tests need it)
         run: node --version
+      # cmd/sully runs many whole-CLI tests; with the race detector on the Intel macOS runner the
+      # package alone takes close to go test's default 10-minute limit, so give it 20.
       - name: Test with the race detector and coverage
         if: ${{ matrix.coverage }}
-        run: go test -race -coverprofile=coverage.out ./... && go tool cover -func=coverage.out | tail -1
+        run: go test -race -timeout 20m -coverprofile=coverage.out ./... && go tool cover -func=coverage.out | tail -1
       - name: Test with the race detector
         if: ${{ !matrix.coverage }}
-        run: go test -race ./...
+        run: go test -race -timeout 20m ./...
       - name: Build without cgo and run it
         env:
           CGO_ENABLED: "0"
