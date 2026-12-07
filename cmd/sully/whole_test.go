@@ -258,6 +258,9 @@ func TestCLIChangesOnlyEnsureAndMove(t *testing.T) {
 	step("unfile", "--folder", "2026/11", "--yes")
 	step("unfile", "--all", "--yes")
 	step("file", "--backfill", "--refile", "--yes")
+	// Here Gmail moves are real moves, so the archive pass finds nothing waiting and asks Mail for nothing.
+	object(exitOK, "archive", "--dry-run", "--json")
+	object(exitOK, "archive", "--json")
 
 	// The same reading commands again, now that mail was filed and moved back; and once more with an
 	// agent allowed to read message text. None of them asks the mail app for a change.
@@ -444,6 +447,7 @@ func TestThunderbirdIsAskedOnlyToEnsureAndMove(t *testing.T) {
 	w.ok("unfile", "--all", "--yes")
 	w.now = start.Add(2 * time.Hour)
 	w.ok("file", "--backfill", "--refile", "--yes")
+	object(exitOK, "archive", "--json") // Thunderbird moves Gmail mail for real: nothing to do
 	if tb.Count(wire.OpEnsureFolder) == 0 || tb.Count(wire.OpMove) == 0 {
 		t.Fatalf("the day asked Thunderbird for %d folders and %d moves, so this test proves nothing", tb.Count(wire.OpEnsureFolder), tb.Count(wire.OpMove))
 	}

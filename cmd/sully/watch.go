@@ -72,7 +72,7 @@ func runWatch(ctx context.Context, a *app, args []string) error {
 		return err
 	}
 
-	w := &watcher{a: a, db: db, mail: mail, cfg: cfg, pace: refreshPace{atLeast: refreshEvery}}
+	w := &watcher{a: a, db: db, mail: mail, cfg: cfg, pace: refreshPace{atLeast: refreshEvery}, filingLock: filingLockPath(indexFile)}
 	// One filer for the whole life of the watcher: it remembers moves that just failed, so it does not
 	// ask the mail app for them again at once.
 	w.filer = &filer.Filer{Client: mail, Store: db, Config: cfg.File, Zone: a.zone, Now: a.now}
@@ -126,6 +126,10 @@ type watcher struct {
 	waiting  string      // what the filer last said it is waiting for, so it is logged once
 	away     []awayApp   // the mail apps that did not answer at the last check
 	receipts receiptPace // how reading new receipts went
+	// filingLock is the lock file held while filing, so a round never runs at the same moment as a
+	// message of the archive pass. busy notes that a round was skipped for it, so that is logged once.
+	filingLock string
+	busy       bool
 }
 
 // logf writes one line to standard error. Lines hold counts and folder names only: never a subject, a
@@ -283,6 +287,21 @@ func (w *watcher) file(ctx context.Context) error {
 	w.reloadSettings()
 	if w.filer.Since.IsZero() {
 		return errNeverSynced
+	}
+	if w.filingLock != "" {
+		release, err := tryFilingLock(w.filingLock)
+		if errors.Is(err, errFilingBusy) {
+			if !w.busy {
+				w.logf("the archive pass is asking Mail for a change, so filing waits for the next check")
+			}
+			w.busy = true
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		defer release()
+		w.busy = false
 	}
 	report, parts, err := w.mail.perApp(ctx, nil, func(accountIDs []int64) (filer.Report, error) {
 		return w.filer.Run(ctx, filer.Options{AccountIDs: accountIDs})

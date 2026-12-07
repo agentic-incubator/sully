@@ -29,6 +29,7 @@ func registry() []command {
 		watchCommand,
 		fileCommand,
 		unfileCommand,
+		archiveCommand,
 		findCmd,
 		askCommand,
 		subsCommand,

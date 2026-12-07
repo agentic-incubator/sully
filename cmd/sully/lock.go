@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -140,4 +141,67 @@ func inspectWatchLock(path string) (watcherState, error) {
 		return state, err
 	}
 	return state, nil
+}
+
+// filingLockName is the lock held while sully asks a mail app to change mail: around each round of
+// filing in the watcher and `sully file`, and around each message of the archive pass. It lives beside
+// the index, like the watcher's lock, but is held for moments rather than for a whole watcher's life,
+// so the archive pass and the watcher take turns instead of shutting each other out.
+const filingLockName = "sully-filing.lock"
+
+// errFilingBusy means another sully is asking the mail app for a change right now.
+var errFilingBusy = errors.New("another sully is filing or archiving mail right now")
+
+// filingLockPath returns the filing lock file for an index.
+func filingLockPath(indexFile string) string {
+	return filepath.Join(filepath.Dir(indexFile), filingLockName)
+}
+
+// tryFilingLock takes the filing lock if it is free and returns the function that lets go of it. When
+// another sully holds it, it returns errFilingBusy at once. The operating system lets go of the lock
+// when the process ends, however it ends.
+func tryFilingLock(path string) (func(), error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, fmt.Errorf("could not create the folder for sully's lock file: %w", err)
+	}
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("could not open sully's lock file %s: %w", path, err)
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = f.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, errFilingBusy
+		}
+		return nil, fmt.Errorf("could not lock %s: %w", path, err)
+	}
+	return func() {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		_ = f.Close()
+	}, nil
+}
+
+// filingLockWait is how long waitFilingLock waits, and how often it looks.
+var (
+	filingLockWait = 10 * time.Minute
+	filingLockPoll = 250 * time.Millisecond
+)
+
+// waitFilingLock takes the filing lock, waiting while another sully holds it, up to filingLockWait.
+func waitFilingLock(ctx context.Context, path string) (func(), error) {
+	deadline := time.Now().Add(filingLockWait)
+	for {
+		release, err := tryFilingLock(path)
+		if !errors.Is(err, errFilingBusy) {
+			return release, err
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("%w, and still was after %s; sully tried no change. Run the same command again later", errFilingBusy, filingLockWait)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(filingLockPoll):
+		}
+	}
 }
