@@ -117,6 +117,10 @@ func TestSubscriptionsWithLink(t *testing.T) {
 			t.Errorf("%s has no link but is listed", s.Email)
 		}
 	}
+	unlinked, err := e.Subscriptions(ctx, SubFilters{Limit: 50, WithoutLink: true})
+	if err != nil || !has(unlinked, "billing@northwind-internet.example") || len(unlinked)+len(linked) != len(all) {
+		t.Errorf("without a link = %v, %v (all %d, linked %d)", unlinked, err, len(all), len(linked))
+	}
 	if one, err := e.Subscriptions(ctx, SubFilters{Limit: 1, WithLink: true}); err != nil || len(one) != 1 || one[0].UnsubscribeLink == "" {
 		t.Errorf("limit 1 with a link = %v, %v", one, err)
 	}

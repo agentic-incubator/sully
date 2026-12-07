@@ -121,7 +121,9 @@ func TestSubsPage(t *testing.T) {
 	text := string(md)
 	acorn := strings.Index(text, "## A\n\n- **Acorn (News)** (news@acorn.example): 1 mail, last ")
 	zephyr := strings.Index(text, "## Z\n\n- **Zephyr Deals** (deals@zephyr.example): 1 mail, last ")
-	if acorn < 0 || zephyr < acorn || strings.Contains(text, "Riley") || strings.Contains(text, "Quarry") {
+	if acorn < 0 || zephyr < acorn || strings.Contains(text, "Riley") ||
+		!strings.Contains(text, "## No unsubscribe link (1)\n") || !strings.Contains(text, "- **Quarry Notices** (notices@quarry.example): 1 mail, last ") ||
+		strings.Index(text, "Quarry") < zephyr {
 		t.Errorf("the page is not A to Z, or lists a person:\n%s", text)
 	}
 	for _, want := range []string{"[unsubscribe](mailto:leave@acorn.example)\n", "[unsubscribe](https://zephyr.example/out?u=%28made-up%29) (one click)\n"} {

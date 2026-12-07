@@ -256,7 +256,11 @@ func (c *collector) attachmentsOwn() error {
 					continue
 				}
 				m := c.number(sum)
-				line := fmt.Sprintf("**%s** (%s, %s) from %s · %s · %s", file, kind, size(a.Size), sender(sum.From), c.day(sum.Date), open("open", m))
+				about := kind
+				if a.Size > 0 { // a mail app that has not downloaded a file knows no size: say none
+					about += ", " + size(a.Size)
+				}
+				line := fmt.Sprintf("**%s** (%s) from %s · %s · %s", file, about, sender(sum.From), c.day(sum.Date), open("open", m))
 				sec.items = append(sec.items, item{text: line})
 			}
 		}
@@ -533,12 +537,15 @@ func (c *collector) unsubscribeOwn() error {
 		return nil
 	}
 	sec := &ownSection{}
+	noLink := 0
 	for _, ls := range senders {
-		if ls.UnsubscribeLink == "" {
-			continue
-		}
 		name := sender(query.Address{Name: ls.Name, Email: ls.Email})
 		if name == "someone" {
+			continue
+		}
+		if ls.UnsubscribeLink == "" {
+			// Not listed here: an exception, counted below and listed by `sully subs --page`.
+			noLink++
 			continue
 		}
 		n := c.unsub(ls.UnsubscribeLink)
@@ -554,6 +561,11 @@ func (c *collector) unsubscribeOwn() error {
 			line += " (one click)"
 		}
 		sec.items = append(sec.items, item{text: line})
+	}
+	if noLink > 0 {
+		// Plain words, not italics: a closing line in italics would be read as the brief's footer.
+		sec.tail = append(sec.tail, "Not listed: "+countOf(noLink, "sender", "senders")+" of list mail in this span gave no way to "+
+			"unsubscribe. `sully subs --page` lists them apart.")
 	}
 	sec.count = len(sec.items)
 	c.put2(s.Name, sec)

@@ -238,8 +238,16 @@ func TestSubs(t *testing.T) {
 			t.Errorf("sully subs does not print %q:\n%s", want, res.stdout)
 		}
 	}
-	if strings.Contains(res.stdout, "Pat Lee") || strings.Contains(res.stdout, "Contoso Billing") || strings.Contains(res.stdout, "gave no link") {
-		t.Errorf("a person, or a sender with no unsubscribe link, is listed:\n%s", res.stdout)
+	if strings.Contains(res.stdout, "Pat Lee") {
+		t.Errorf("a person who wrote once is listed as a subscription:\n%s", res.stdout)
+	}
+	// The bill gave no way out: it is listed apart, after the ways out.
+	apart := "\nNo unsubscribe link (1): these keep writing and never gave a way out\n\nContoso Billing <billing@contoso.example>\n"
+	if i := strings.Index(res.stdout, apart); i < strings.Index(res.stdout, "Northwind News") {
+		t.Errorf("sully subs does not list the bill apart, after the newsletter:\n%s", res.stdout)
+	}
+	if noLink := path(t, v, "no_link").([]any); len(noLink) != 1 || path(t, noLink[0], "email") != "billing@contoso.example" {
+		t.Errorf("no_link = %v", noLink)
 	}
 	due := w.showing(exitOK, "subs", "--renewals")
 	if !strings.Contains(due.stdout, "Contoso Billing") || !strings.Contains(due.stdout, "looks due again around 2026-12-10 (in 5 days)") || strings.Contains(due.stdout, "Northwind") {

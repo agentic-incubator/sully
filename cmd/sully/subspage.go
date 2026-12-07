@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -18,6 +19,8 @@ type sendersPageView struct {
 	Since   *time.Time         `json:"since"` // null: everything in sully's index
 	Files   []string           `json:"files"`
 	Senders []query.ListSender `json:"senders"`
+	// NoLink is the senders of list mail that never gave a way to unsubscribe, A to Z.
+	NoLink []query.ListSender `json:"no_link"`
 }
 
 // runSendersPage writes every sender of list or automated mail that gave a way to unsubscribe, A to Z,
@@ -37,17 +40,19 @@ func runSendersPage(ctx context.Context, a *app, l *lookup, since string, asJSON
 	if err != nil {
 		return err
 	}
-	withLink := senders[:0]
+	withLink, noLink := []query.ListSender{}, []query.ListSender{}
 	for _, s := range senders {
 		if pageLink(s.UnsubscribeLink) != "" {
 			withLink = append(withLink, s)
+		} else {
+			noLink = append(noLink, s)
 		}
 	}
 	senders = withLink
-	md := sendersPage(senders, from, now, a.zone)
+	md := sendersPage(senders, noLink, from, now, a.zone)
 	name := "senders-" + now.In(a.zone).Format("2006-01-02")
 	page := deliver.Brief{Title: render.Title(md), Markdown: md, Date: now, File: name}
-	view := sendersPageView{Since: from, Files: []string{}, Senders: senders}
+	view := sendersPageView{Since: from, Files: []string{}, Senders: senders, NoLink: noLink}
 	for _, format := range []string{config.FormatMarkdown, config.FormatHTML} {
 		where, err := deliver.One(ctx, l.cfg, format, page)
 		if err != nil {
@@ -58,7 +63,11 @@ func runSendersPage(ctx context.Context, a *app, l *lookup, since string, asJSON
 	if asJSON {
 		return a.printJSON(view)
 	}
-	a.out("%s, A to Z, with the way out each one gave:\n", count(len(senders), "sender"))
+	a.out("%s, A to Z, with the way out each one gave", count(len(senders), "sender"))
+	if len(noLink) > 0 {
+		a.out(", and %s that gave none, listed apart at the end", count(len(noLink), "sender"))
+	}
+	a.out(":\n")
 	for _, f := range view.Files {
 		a.out("  %s\n", f)
 	}
@@ -67,7 +76,7 @@ func runSendersPage(ctx context.Context, a *app, l *lookup, since string, asJSON
 }
 
 // sendersPage is the Markdown of the senders page: a heading for each first letter, one line a sender.
-func sendersPage(senders []query.ListSender, since *time.Time, now time.Time, zone *time.Location) string {
+func sendersPage(senders, noLink []query.ListSender, since *time.Time, now time.Time, zone *time.Location) string {
 	var b strings.Builder
 	b.WriteString("# Senders A to Z, " + now.In(zone).Format("Monday 2 January 2006") + "\n\n")
 	span := "everything in sully's index"
@@ -76,7 +85,7 @@ func sendersPage(senders []query.ListSender, since *time.Time, now time.Time, zo
 	}
 	b.WriteString("Newsletters, shops and services that wrote to you and gave a way to unsubscribe, from " + span + ". " +
 		"Each line gives the way out the sender's newest mail offered. sully shows these links and never opens them.\n")
-	if len(senders) == 0 {
+	if len(senders) == 0 && len(noLink) == 0 {
 		b.WriteString("\nNo sender of list mail yet.\n")
 		return b.String()
 	}
@@ -100,6 +109,22 @@ func sendersPage(senders []query.ListSender, since *time.Time, now time.Time, zo
 			b.WriteString(" (one click)")
 		}
 		b.WriteString("\n")
+	}
+	if len(noLink) > 0 {
+		b.WriteString("\n## No unsubscribe link (" + strconv.Itoa(len(noLink)) + ")\n\n")
+		b.WriteString("These sent list or automated mail and never gave a way to unsubscribe. " +
+			"Your mail app's block or filter rules are the way to stop them.\n\n")
+		for _, s := range noLink {
+			label := strings.TrimSpace(s.Name)
+			if label == "" {
+				label = s.Email
+			}
+			b.WriteString("- **" + pageText(label) + "**")
+			if strings.TrimSpace(s.Name) != "" {
+				b.WriteString(" (" + pageText(s.Email) + ")")
+			}
+			b.WriteString(": " + count(s.Count, "mail") + ", last " + s.LastSeen.In(zone).Format("Mon 2 Jan 2006") + "\n")
+		}
 	}
 	return b.String()
 }

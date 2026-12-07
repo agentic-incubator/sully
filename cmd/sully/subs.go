@@ -18,7 +18,7 @@ var subsCommand = command{
 	},
 	notes: "For each sender that keeps writing and gave a way to unsubscribe, sully shows how often they write,\n" +
 		"when they last did, how much of their mail you never opened, and that unsubscribe link. Senders that\n" +
-		"gave no link are left out. sully only shows the link.\n" +
+		"gave no link are listed apart at the end, under \"No unsubscribe link\". sully only shows the link.\n" +
 		"It never opens it and never unsubscribes for you: that stays your choice.\n\n" +
 		"With more than one account, the senders are grouped by the account they write to most, and a sender\n" +
 		"who writes to more than one says so. In --json, \"accounts\" lists them, the busiest first.\n\n" +
@@ -38,10 +38,13 @@ const renewalWindow = 30 * 24 * time.Hour
 // subsLimit is how many senders `sully subs` shows unless asked otherwise.
 const subsLimit = 50
 
-// subsView is `sully subs --json`. Both lists are always there.
+// subsView is `sully subs --json`. Every list is always there.
 type subsView struct {
-	Subscriptions []subView     `json:"subscriptions"`
-	Renewals      []renewalView `json:"renewals"`
+	Subscriptions []subView `json:"subscriptions"`
+	// NoLink is the senders that keep writing and never gave a way to unsubscribe: an exception to
+	// look at, kept apart from the list of ways out.
+	NoLink   []subView     `json:"no_link"`
+	Renewals []renewalView `json:"renewals"`
 }
 
 // subView is one sender that keeps writing.
@@ -91,13 +94,20 @@ func runSubs(ctx context.Context, a *app, args []string) error {
 	if err != nil {
 		return err
 	}
+	noLink, err := l.q.Subscriptions(ctx, query.SubFilters{Limit: *limit, WithoutLink: true})
+	if err != nil {
+		return err
+	}
 	due, err := l.q.Renewals(ctx, renewalWindow)
 	if err != nil {
 		return err
 	}
-	view := subsView{Subscriptions: []subView{}, Renewals: []renewalView{}}
+	view := subsView{Subscriptions: []subView{}, NoLink: []subView{}, Renewals: []renewalView{}}
 	for _, s := range subs {
 		view.Subscriptions = append(view.Subscriptions, viewOfSub(s))
+	}
+	for _, s := range noLink {
+		view.NoLink = append(view.NoLink, viewOfSub(s))
 	}
 	for _, r := range due {
 		view.Renewals = append(view.Renewals, renewalView{subView: viewOfSub(r.Subscription), DueAt: r.DueAt, DaysUntil: r.DaysUntil})
@@ -123,7 +133,7 @@ func runSubs(ctx context.Context, a *app, args []string) error {
 		a.out("\nThese dates are guesses from the rhythm of past receipts.\n")
 		return nil
 	}
-	if len(view.Subscriptions) == 0 {
+	if len(view.Subscriptions) == 0 && len(view.NoLink) == 0 {
 		a.out("sully sees no sender that keeps writing to you yet.\n")
 		if at, _ := l.db.Meta(ctx, metaSenderStats); at == "" {
 			a.out("It works the list out after a sync: run `sully sync`, then ask again.\n")
@@ -131,7 +141,15 @@ func runSubs(ctx context.Context, a *app, args []string) error {
 		return nil
 	}
 	printByAccount(a, view.Subscriptions)
-	a.out("\n%s. sully shows the unsubscribe links and never opens them.\n", count(len(view.Subscriptions), "sender"))
+	if len(view.Subscriptions) > 0 {
+		a.out("\n%s. sully shows the unsubscribe links and never opens them.\n", count(len(view.Subscriptions), "sender"))
+	}
+	if len(view.NoLink) > 0 {
+		a.out("\nNo unsubscribe link (%d): these keep writing and never gave a way out\n\n", len(view.NoLink))
+		for _, s := range view.NoLink {
+			printSub(a, s)
+		}
+	}
 	if n := len(view.Renewals); n > 0 {
 		a.out("%s about to charge again: sully subs --renewals\n", looks(n))
 	}

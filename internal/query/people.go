@@ -154,8 +154,10 @@ type SubFilters struct {
 	// From is a sender: an address, a pattern ("*@shop.example") or part of a name.
 	From  string `json:"from,omitempty"`
 	Limit int    `json:"limit,omitempty"`
-	// WithLink keeps only senders whose mail offered a way to unsubscribe. Limit counts what is kept.
-	WithLink bool `json:"with_link,omitempty"`
+	// WithLink keeps only senders whose mail offered a way to unsubscribe, and WithoutLink only those
+	// whose mail never did. Limit counts what is kept.
+	WithLink    bool `json:"with_link,omitempty"`
+	WithoutLink bool `json:"without_link,omitempty"`
 }
 
 // Subscription is a sender that keeps writing: a newsletter, a shop, a service that bills.
@@ -281,7 +283,7 @@ func (e *Engine) Subscriptions(ctx context.Context, f SubFilters) ([]Subscriptio
 		return nil, err
 	}
 	limit := e.limit(f.Limit)
-	if !f.WithLink && len(rows) > limit {
+	if !f.WithLink && !f.WithoutLink && len(rows) > limit {
 		rows = rows[:limit]
 	}
 	out := make([]Subscription, 0, min(len(rows), limit))
@@ -304,7 +306,7 @@ func (e *Engine) Subscriptions(ctx context.Context, f SubFilters) ([]Subscriptio
 		}
 		s.UnsubscribeLink = unsubscribeLink(header)
 		s.UnsubscribeOneClick = post && strings.HasPrefix(strings.ToLower(s.UnsubscribeLink), "http")
-		if f.WithLink && s.UnsubscribeLink == "" {
+		if (f.WithLink && s.UnsubscribeLink == "") || (f.WithoutLink && s.UnsubscribeLink != "") {
 			continue
 		}
 		// Which of the person's inboxes they write to.

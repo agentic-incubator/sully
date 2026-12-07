@@ -83,6 +83,10 @@ func TestUnsubscribeSection(t *testing.T) {
 	if !reflect.DeepEqual(texts(sec), want) || sec.count != 3 {
 		t.Errorf("unsubscribe = %q (count %d)\nwant        %q", texts(sec), sec.count, want)
 	}
+	// A sender with no way out is not listed: it is counted, and `sully subs --page` lists it apart.
+	if tail := strings.Join(sec.tail, "\n"); tail != "Not listed: 1 sender of list mail in this span gave no way to unsubscribe. `sully subs --page` lists them apart." {
+		t.Errorf("tail = %q", tail)
+	}
 	// Each link is one the brief may show, and the stitcher turns it into a real link.
 	facts := b.Facts()
 	for _, l := range []string{"mailto:leave@climate.example.org?subject=unsubscribe", "https://goweekly.example.com/u?7"} {
