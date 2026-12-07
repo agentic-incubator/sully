@@ -1,0 +1,127 @@
+package main
+
+import (
+	"context"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/agentic-incubator/sully/internal/config"
+	"github.com/agentic-incubator/sully/internal/deliver"
+	"github.com/agentic-incubator/sully/internal/query"
+	"github.com/agentic-incubator/sully/internal/render"
+)
+
+// sendersPageView is `sully subs --page --json`.
+type sendersPageView struct {
+	Since   *time.Time         `json:"since"` // null: everything in sully's index
+	Files   []string           `json:"files"`
+	Senders []query.ListSender `json:"senders"`
+}
+
+// runSendersPage writes every sender of list or automated mail, A to Z, with the unsubscribe link each
+// one gave, to a Markdown file and a page in brief.output_dir. It reads sully's index only.
+func runSendersPage(ctx context.Context, a *app, l *lookup, since string, asJSON bool) error {
+	now := a.now()
+	start := time.Unix(0, 0).UTC()
+	var from *time.Time
+	if strings.TrimSpace(since) != "" {
+		at, err := config.ParseSince(since, now, a.zone)
+		if err != nil {
+			return usagef("--since takes a date like 2026-01-01, or a length of time like 90d; got %q", since)
+		}
+		start, from = at, &at
+	}
+	senders, err := l.q.ListSenders(ctx, start, now.Add(time.Minute))
+	if err != nil {
+		return err
+	}
+	md := sendersPage(senders, from, now, a.zone)
+	name := "senders-" + now.In(a.zone).Format("2006-01-02")
+	page := deliver.Brief{Title: render.Title(md), Markdown: md, Date: now, File: name}
+	view := sendersPageView{Since: from, Files: []string{}, Senders: senders}
+	for _, format := range []string{config.FormatMarkdown, config.FormatHTML} {
+		where, err := deliver.One(ctx, l.cfg, format, page)
+		if err != nil {
+			return err
+		}
+		view.Files = append(view.Files, where)
+	}
+	if asJSON {
+		return a.printJSON(view)
+	}
+	a.out("%s, A to Z, with the way out each one gave:\n", count(len(senders), "sender"))
+	for _, f := range view.Files {
+		a.out("  %s\n", f)
+	}
+	a.out("sully shows the unsubscribe links and never opens them.\n")
+	return nil
+}
+
+// sendersPage is the Markdown of the senders page: a heading for each first letter, one line a sender.
+func sendersPage(senders []query.ListSender, since *time.Time, now time.Time, zone *time.Location) string {
+	var b strings.Builder
+	b.WriteString("# Senders A to Z, " + now.In(zone).Format("Monday 2 January 2006") + "\n\n")
+	span := "everything in sully's index"
+	if since != nil {
+		span = "mail since " + since.In(zone).Format("Mon 2 Jan 2006")
+	}
+	b.WriteString("Newsletters, shops and services that wrote to you, from " + span + ". " +
+		"Each line gives the way out the sender's newest mail offered. sully shows these links and never opens them.\n")
+	if len(senders) == 0 {
+		b.WriteString("\nNo sender of list mail yet.\n")
+		return b.String()
+	}
+	letter := ""
+	for _, s := range senders {
+		label := strings.TrimSpace(s.Name)
+		if label == "" {
+			label = s.Email
+		}
+		if l := firstLetter(label); l != letter {
+			letter = l
+			b.WriteString("\n## " + letter + "\n\n")
+		}
+		b.WriteString("- **" + pageText(label) + "**")
+		if strings.TrimSpace(s.Name) != "" {
+			b.WriteString(" (" + pageText(s.Email) + ")")
+		}
+		b.WriteString(": " + count(s.Count, "mail") + ", last " + s.LastSeen.In(zone).Format("Mon 2 Jan 2006") + " · ")
+		if link := pageLink(s.UnsubscribeLink); link != "" {
+			b.WriteString("[unsubscribe](" + link + ")")
+			if s.UnsubscribeOneClick {
+				b.WriteString(" (one click)")
+			}
+		} else {
+			b.WriteString("no unsubscribe link given")
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+// firstLetter is the heading a sender goes under: their first letter, or "#" for anything else.
+func firstLetter(label string) string {
+	r, _ := utf8.DecodeRuneInString(label)
+	if unicode.IsLetter(r) {
+		return strings.ToUpper(string(r))
+	}
+	return "#"
+}
+
+// pageText makes a sender's name or address safe inside a Markdown line: no marks that would make a
+// link, bold or code, and no line breaks.
+func pageText(s string) string {
+	return strings.NewReplacer("[", "(", "]", ")", "*", "", "`", "'", "<", "‹", ">", "›").Replace(plain(s))
+}
+
+// pageLink is an unsubscribe link as the page may hold it, or "" when it is not a web or mail link.
+// Brackets are written the way an address may write them, so they cannot end the link early.
+func pageLink(link string) string {
+	link = strings.NewReplacer("(", "%28", ")", "%29").Replace(strings.TrimSpace(link))
+	if !render.SafeLink(link) {
+		return ""
+	}
+	return link
+}

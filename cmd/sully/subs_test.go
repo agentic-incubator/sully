@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -86,4 +88,49 @@ func TestAccountList(t *testing.T) {
 			t.Errorf("accountList(%q) = %q, want %q", in, got, want)
 		}
 	}
+}
+
+// TestSubsPage checks `sully subs --page`: every sender of list mail, A to Z under a heading for each
+// letter, with the unsubscribe link each gave, written as Markdown and a page to brief.output_dir.
+func TestSubsPage(t *testing.T) {
+	w := newWorld(t)
+	out := filepath.Join(t.TempDir(), "briefs")
+	w.settings(briefSettings(out, ""))
+	w.deliver(mail{subject: "deals", from: "deals@zephyr.example", fromName: "Zephyr Deals", received: lastNovember,
+		headers: map[string]string{"List-Unsubscribe": "<https://zephyr.example/out?u=(made-up)>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}})
+	w.deliver(mail{subject: "news", from: "news@acorn.example", fromName: "Acorn [News]", received: lastNovember.Add(-48 * time.Hour),
+		headers: map[string]string{"List-Unsubscribe": "<mailto:leave@acorn.example>", "List-Id": "<news.acorn.example>"}})
+	w.deliver(mail{subject: "hello", from: "riley@fabrikam.example", fromName: "Riley Chen", received: lastNovember})
+	w.ok("sync")
+
+	res := w.showing(exitOK, "subs", "--page")
+	if !strings.HasPrefix(res.stdout, "2 senders, A to Z") {
+		t.Errorf("sully subs --page printed:\n%s", res.stdout)
+	}
+	found, _ := filepath.Glob(filepath.Join(out, "senders-*.md"))
+	if len(found) != 1 {
+		t.Fatalf("brief.output_dir holds %v, want one senders page", found)
+	}
+	name := strings.TrimSuffix(filepath.Base(found[0]), ".md")
+	md, err := os.ReadFile(found[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(md)
+	acorn := strings.Index(text, "## A\n\n- **Acorn (News)** (news@acorn.example): 1 mail, last ")
+	zephyr := strings.Index(text, "## Z\n\n- **Zephyr Deals** (deals@zephyr.example): 1 mail, last ")
+	if acorn < 0 || zephyr < acorn || strings.Contains(text, "Riley") {
+		t.Errorf("the page is not A to Z, or lists a person:\n%s", text)
+	}
+	for _, want := range []string{"[unsubscribe](mailto:leave@acorn.example)\n", "[unsubscribe](https://zephyr.example/out?u=%28made-up%29) (one click)\n"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the page has no %q:\n%s", want, text)
+		}
+	}
+	page, err := os.ReadFile(filepath.Join(out, name+".html"))
+	if err != nil || !strings.Contains(string(page), `href="mailto:leave@acorn.example"`) {
+		t.Errorf("the page = %v, %s", err, page)
+	}
+
+	w.showing(exitUsage, "subs", "--since", "30d")
 }

@@ -14,6 +14,7 @@ var subsCommand = command{
 	name: "subs",
 	usage: []usageLine{
 		{"subs [--renewals] [--limit N] [--json]", "newsletters, shops and services that keep writing to you"},
+		{"subs --page [--since DATE] [--json]", "every list sender, A to Z, with unsubscribe links"},
 	},
 	notes: "For each sender that keeps writing, sully shows how often they write, when they last did, how much\n" +
 		"of their mail you never opened, and the unsubscribe link the sender gave. sully only shows that link.\n" +
@@ -22,7 +23,10 @@ var subsCommand = command{
 		"who writes to more than one says so. In --json, \"accounts\" lists them, the busiest first.\n\n" +
 		"  --renewals   only the ones that look about to charge again in the next 30 days. The dates are\n" +
 		"               guesses from the rhythm of past receipts, not from what any mail says.\n" +
-		"  --limit N    how many senders to show (50 unless you say otherwise)\n\n" +
+		"  --limit N    how many senders to show (50 unless you say otherwise)\n" +
+		"  --page       write every sender of newsletters and other list mail, A to Z, with the unsubscribe\n" +
+		"               link each one gave, to a Markdown file and a page in brief.output_dir\n" +
+		"  --since DATE with --page: only mail since then, like 2026-01-01 or 90d (all of it otherwise)\n\n" +
 		"sully works this list out from its index after each `sully sync`. Nothing is changed.\n",
 	run: runSubs,
 }
@@ -61,8 +65,16 @@ func runSubs(ctx context.Context, a *app, args []string) error {
 	renewals := fs.Bool("renewals", false, "")
 	limit := fs.Int("limit", subsLimit, "")
 	asJSON := fs.Bool("json", false, "")
+	page := fs.Bool("page", false, "")
+	since := fs.String("since", "", "")
 	if err := noWords(a.parse(fs, args)); err != nil {
 		return err
+	}
+	if *since != "" && !*page {
+		return usagef("--since goes with --page")
+	}
+	if *page && *renewals {
+		return usagef("--page lists every sender; --renewals is for the plain list")
 	}
 	if *limit <= 0 {
 		return usagef("--limit takes a number of senders, like 50")
@@ -70,6 +82,9 @@ func runSubs(ctx context.Context, a *app, args []string) error {
 	l, err := a.lookup()
 	if err != nil {
 		return err
+	}
+	if *page {
+		return runSendersPage(ctx, a, l, *since, *asJSON)
 	}
 	subs, err := l.q.Subscriptions(ctx, query.SubFilters{Limit: *limit})
 	if err != nil {
