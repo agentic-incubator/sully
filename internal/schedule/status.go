@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Status reports on both jobs: is the unit file there, does launchd or systemd have it, is it running,
+// Status reports on every job: is the unit file there, does launchd or systemd have it, is it running,
 // and how did the last run end. A job that is not installed is reported, not an error.
 func Status(ctx context.Context) ([]JobStatus, error) {
 	t, err := current()
@@ -20,21 +20,27 @@ func Status(ctx context.Context) ([]JobStatus, error) {
 func (t target) status(ctx context.Context) ([]JobStatus, error) {
 	watch := JobStatus{Job: "watch", Unit: WatchLabel, Path: t.watchPath()}
 	brief := JobStatus{Job: "brief", Unit: BriefLabel, Path: t.briefPaths()[0]}
+	embed := JobStatus{Job: "embed", Unit: EmbedLabel, Path: t.embedPaths()[0]}
 	if t.goos == "linux" {
 		watch.Unit = WatchService
 		brief.Unit = BriefTimer
 		brief.Path = t.briefPaths()[1]
+		embed.Unit = EmbedTimer
+		embed.Path = t.embedPaths()[1]
 	}
 	watch.Installed = exists(watch.Path)
 	brief.Installed = exists(brief.Path)
+	embed.Installed = exists(embed.Path)
 	if t.goos == "darwin" {
 		t.launchdState(ctx, &watch)
 		t.launchdState(ctx, &brief)
+		t.launchdState(ctx, &embed)
 	} else {
 		systemdState(ctx, &watch, WatchService, WatchService)
 		systemdState(ctx, &brief, BriefTimer, BriefService)
+		systemdState(ctx, &embed, EmbedTimer, EmbedService)
 	}
-	return []JobStatus{watch, brief}, ctx.Err()
+	return []JobStatus{watch, brief, embed}, ctx.Err()
 }
 
 func exists(path string) bool {

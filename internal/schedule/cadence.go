@@ -26,6 +26,18 @@ func parseAt(s string) (clock, error) {
 	return clock{hour, minute}, nil
 }
 
+// parseEmbedAt reads the time the nightly job starts (embed.at). Empty means 02:00.
+func parseEmbedAt(s string) (clock, error) {
+	if strings.TrimSpace(s) == "" {
+		return clock{2, 0}, nil
+	}
+	hour, minute, err := config.ParseClock(s)
+	if err != nil {
+		return clock{}, fmt.Errorf("the time the nightly job starts (embed.at) %q is not a time of day; write it like 02:00", s)
+	}
+	return clock{hour, minute}, nil
+}
+
 // cadence is when the brief job starts. Exactly one of the three shapes is used:
 //
 //   - daily: once a day at a time of day. Used for 24h and for anything longer (see the package comment:
