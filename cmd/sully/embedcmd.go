@@ -151,7 +151,9 @@ func runNightlyEmbed(ctx context.Context, a *app) error {
 		return err
 	}
 	now := a.now().In(a.zone)
-	if !night.Contains(now) {
+	// A timer may fire a little early and still be on time, so a start in the minute before embed.at
+	// counts as in the night.
+	if !night.Contains(now) && !night.Contains(now.Add(time.Minute)) {
 		say("it is not between %s and %s (embed.at and embed.until), so nothing was prepared", cfg.Embed.At, cfg.Embed.Until)
 		return nil
 	}

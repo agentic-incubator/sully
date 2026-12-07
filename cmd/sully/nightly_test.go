@@ -27,7 +27,7 @@ func TestNightlyEmbedHasNothingToDo(t *testing.T) {
 	}
 	w.threeMessages()
 	w.ok("sync")
-	for _, at := range []time.Time{tonight(1, 59), tonight(6, 0), tonight(14, 0)} {
+	for _, at := range []time.Time{tonight(1, 58), tonight(6, 0), tonight(14, 0)} {
 		w.now = at
 		if res := w.ok("embed", "--scheduled"); !strings.Contains(res.stdout, "it is not between 02:00 and 06:00 (embed.at and embed.until), so nothing was prepared") {
 			t.Errorf("at %s:\n%s", at.Format("15:04"), res.stdout)
@@ -40,8 +40,9 @@ func TestNightlyEmbedHasNothingToDo(t *testing.T) {
 		t.Errorf("--scheduled with --limit: exit %d", res.code)
 	}
 
-	// In the night, it prepares what waits; the next night there is nothing left.
-	w.now = tonight(2, 0)
+	// In the night, it prepares what waits (a start a moment early counts); the next night there is
+	// nothing left.
+	w.now = tonight(1, 59).Add(30 * time.Second)
 	res := w.ok("embed", "--scheduled")
 	if !strings.Contains(res.stdout, "preparing 3 messages for search by meaning until 06:00") || !strings.Contains(res.stdout, "prepared 3 messages; nothing is waiting") {
 		t.Errorf("a night with three messages waiting:\n%s", res.stdout)

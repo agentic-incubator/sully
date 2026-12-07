@@ -408,7 +408,7 @@ func jobState(j schedule.JobStatus) string {
 			return fmt.Sprintf("its last run stopped with a problem (code %d): `sully brief --scheduled` shows it", j.LastExit)
 		}
 		if j.Job == "embed" {
-			return fmt.Sprintf("its last run stopped with a problem (code %d): the log says why (see `sully help embed`)", j.LastExit)
+			return fmt.Sprintf("its last run stopped with a problem (code %d): `sully embed` shows it", j.LastExit)
 		}
 		return fmt.Sprintf("not running: it last stopped with a problem (code %d)", j.LastExit)
 	}
