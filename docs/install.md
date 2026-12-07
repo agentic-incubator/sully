@@ -43,6 +43,9 @@ your mail program (two permissions in System Settings for Apple Mail, a small ad
 shows you what filing would do before anything moves, lets you shape the brief, tests the model, and
 writes a sample brief from a made-up mailbox before a real one.
 
+> In 0.1.0, stop at the filing preview: do not turn on filing or the watcher until 0.1.1. See
+> [known issues](filing.md#known-issues-in-010).
+
 ## Without Homebrew
 
 Each release has one file for each kind of computer: `darwin_arm64` for a Mac with an Apple chip,

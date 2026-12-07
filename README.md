@@ -23,10 +23,12 @@ Apple Mail or Thunderbird, needs no password, keeps no message text, runs its AI
 default, and cannot send a thing.
 
 > [!WARNING]
-> **Preview: not yet tried on real mail.** Every part is built and tested, but only against made-up
-> mail and stand-ins. Nothing has run against a real Apple Mail, a real Thunderbird, a live model, a
-> live MCP client or Notion yet ([what is still untried](docs/bridges.md#not-yet-tried-for-real)). Try
-> it on mail you can afford to have moved: `sully unfile` puts it all back.
+> **Preview. Until 0.1.1, only preview filing (`sully file --dry-run`).** A first test with the real
+> Apple Mail on macOS 27 went well for reading, search, threads, "more like this" and subscriptions.
+> Filing in 0.1.0 has known issues: a Gmail message keeps sitting in the Inbox, and `sully unfile`
+> does not work for Gmail or Outlook. They are being fixed in 0.1.1
+> ([known issues](docs/filing.md#known-issues-in-010)). Thunderbird, live models, live MCP clients and
+> Notion are still untried ([what is still untried](docs/bridges.md#not-yet-tried-for-real)).
 
 ## What you get
 

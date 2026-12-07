@@ -42,8 +42,8 @@ skipped. The Heads-up section cannot be skipped.
 | Every section back | `sully config set brief.skip ""` |
 | A different order | `sully config set brief.order needs-you,money,deadlines` (`default` puts it back) |
 | A shorter or longer brief | `sully config set brief.length short` (short, standard, detailed) |
-| A different time of day | `sully config set brief.at 07:30`, then `sully schedule install` so the job moves |
-| More often | `sully config set brief.every 4h`, then `sully schedule install` |
+| A different time of day | `sully config set brief.at 07:30`, then `sully schedule install` so the job moves (add `--no-watch` if the watcher is off, as it should be with 0.1.0) |
+| More often | `sully config set brief.every 4h`, then `sully schedule install` (`--no-watch` as above) |
 | No briefs at night | `sully config set brief.quiet 22:00-06:00` |
 | Weekdays only | `sully config set brief.days mon-fri` |
 | Names people call them | `sully config set brief.my_names "Dana, Dana Reyes"` |

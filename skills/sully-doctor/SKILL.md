@@ -71,7 +71,7 @@ the file is. Sharing it is the person's decision. Never post or upload it yourse
 
 | Problem | Do |
 | --- | --- |
-| No brief arrived, or mail is not being filed | `sully schedule show --json`. If a job is missing, `sully schedule install` after a yes |
+| No brief arrived, or mail is not being filed | `sully schedule show --json`. If a job is missing, `sully schedule install` after a yes (with 0.1.0, `sully schedule install --no-watch`: filing waits for 0.1.1) |
 | The brief is late or empty | `sully schedule show --json` says when one is due and why not now. `sully brief --now --dry-run` shows the error directly |
 | A setting of the brief is wrong ("Brief settings" fails) | The check names the setting. Fix it with the sully-config skill |
 | Mail is held where it is ("Mail held where it is") | A note, not a fault: the mail app would not move that mail, and sully does not ask again. `sully file --dry-run` lists why |

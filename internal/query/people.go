@@ -177,10 +177,13 @@ type Subscription struct {
 	LooksLikeReceipt bool   `json:"looks_like_receipt"`
 	LatestMessageID  int64  `json:"latest_message_id"`
 	LatestSubject    string `json:"latest_subject"`
+	// Accounts are the email addresses of the person's accounts this sender writes to, the one with
+	// most of their mail first. Only accounts that are turned on are listed. Never null.
+	Accounts []string `json:"accounts"`
 }
 
-// latestFromSQL finds a sender's latest mail that is shown, and latestWayOutSQL the latest one that
-// offered a way to unsubscribe.
+// latestFromSQL finds a sender's latest mail that is shown, latestWayOutSQL the latest one that
+// offered a way to unsubscribe, and senderAccountsSQL the accounts their shown mail is in.
 var (
 	latestFromSQL = schema.Lines(`
 		SELECT m.id, m.subject FROM message m JOIN account ac ON ac.id = m.account_id
@@ -190,6 +193,10 @@ var (
 		SELECT m.list_unsubscribe, m.list_unsubscribe_post FROM message m JOIN account ac ON ac.id = m.account_id
 		WHERE m.from_address_id = ? AND`, visible, `AND m.list_unsubscribe <> ''
 		ORDER BY m.received_at DESC, m.id DESC LIMIT 1`)
+	senderAccountsSQL = schema.Lines(`
+		SELECT ac.email FROM message m JOIN account ac ON ac.id = m.account_id
+		WHERE m.from_address_id = ? AND`, visible, `
+		GROUP BY ac.email ORDER BY count(*) DESC, ac.email`)
 )
 
 // Subscriptions lists recurring senders, the ones with most mail first: senders of list or automated
@@ -291,6 +298,19 @@ func (e *Engine) Subscriptions(ctx context.Context, f SubFilters) ([]Subscriptio
 		}
 		s.UnsubscribeLink = unsubscribeLink(header)
 		s.UnsubscribeOneClick = post && strings.HasPrefix(strings.ToLower(s.UnsubscribeLink), "http")
+		// Which of the person's inboxes they write to.
+		s.Accounts = []string{}
+		err = e.each(ctx, senderAccountsSQL, []any{r.id}, func(scan func(...any) error) error {
+			var account string
+			if err := scan(&account); err != nil {
+				return err
+			}
+			s.Accounts = append(s.Accounts, account)
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
 		out = append(out, s)
 	}
 	return out, nil

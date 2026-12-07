@@ -13,12 +13,13 @@ The short version:
   cannot send, reply, forward, delete, flag or mark anything.
 - `sully forget` removes what sully wrote down.
 
-> **Where sully stands today (5 December 2026).** sully is a public preview. Every part this page
+> **Where sully stands today (December 2026).** sully is a public preview. Every part this page
 > describes is built and has a command: the index, filing, search, questions, subscriptions, the
 > brief, the receipts and the yearly review, the connection for other agents, and both mail programs
-> (Apple Mail on a Mac, Thunderbird on a Mac or on Linux). Everything was tested against made-up mail
-> only. **sully has not yet been run against a real mailbox**, a real mail program or a live model:
-> see [not yet tried for real](bridges.md#not-yet-tried-for-real).
+> (Apple Mail on a Mac, Thunderbird on a Mac or on Linux). sully has been run once with the real Apple
+> Mail on macOS 27 ([tried on a real Mac](bridges.md#tried-on-a-real-mac)). Everything else, Thunderbird
+> and live models included, was tested against made-up mail only: see
+> [not yet tried for real](bridges.md#not-yet-tried-for-real).
 
 ## What sully reads
 
@@ -33,9 +34,9 @@ dropped. It is never written to a file or a log.
 
 | Job | How much text | Which command |
 | --- | --- | --- |
-| Make a **search fingerprint**: a list of numbers that lets sully find mail by meaning | The subject and about the first 6,000 characters | `sully sync`, the watcher and `sully embed` |
+| Make a **search fingerprint**: a list of numbers that lets sully find mail by meaning | The subject and about the first 6,000 characters | The watcher (new mail), the nightly job from `sully schedule install`, and `sully embed` |
 | **Answer a question** you ask | Up to 8,000 characters of each message the model opens, and at most 12 lookups for one question | `sully ask` |
-| **Write your brief** | Up to 2,000 characters of each message likely to matter, 60,000 in all. Bulk mail goes in by sender and subject only | `sully brief`, and the brief job from `sully schedule install` |
+| **Write your brief** | Of each message likely to matter: up to 2,000 characters, 60,000 in all, for a small model. For a large model (`engine.context_tokens`), up to 8,000 characters of each message, and half of what one call to the model holds in all. Bulk mail goes in by sender and subject only | `sully brief`, and the brief job from `sully schedule install` |
 | **Read a receipt** and note the purchase for the yearly review | Up to 6,000 characters of each receipt-like message | The watcher (at most 5 per check) and `sully extract` |
 
 The last three need an engine that may read message text: one on your computer, or another one after
@@ -244,7 +245,9 @@ Tests: `TestMailSullyMovedBackIsStillHeldBackAfterForget`,
 5. Delete `~/.local/share/sully` and `~/.config/sully`.
 6. Delete your briefs and reviews in `~/Documents/sully`, if you want them gone too.
 7. With Apple Mail: in System Settings, under Privacy & Security, switch off Full Disk Access and
-   Automation for the app you ran sully from, if nothing else needs them.
+   Automation for each app that ran sully (Terminal, an agent app), if nothing else needs them. If
+   you gave Full Disk Access to the `sully` program itself for the background jobs, remove it there
+   too: select it and press the **−** button.
 
 ## What sully can never do, and what checks it
 

@@ -11,9 +11,11 @@ that does this is called a **bridge**.
 Both bridges can ask the mail program for the same two changes and no others: "create this folder"
 and "move this message".
 
-> **Today (5 December 2026).** Both bridges are built, and every command works through either one.
-> Both were tested against stand-ins only: **neither has been run against the real mail program yet.**
-> The full list is under [Not yet tried for real](#not-yet-tried-for-real).
+> **Today (December 2026).** Both bridges are built, and every command works through either one.
+> The Apple Mail bridge has now been run with the real Apple Mail on macOS 27: reading works, and
+> filing has known issues in 0.1.0 that are being fixed in 0.1.1. See
+> [Tried on a real Mac](#tried-on-a-real-mac). The Thunderbird bridge has still only met stand-ins:
+> see [Not yet tried for real](#not-yet-tried-for-real).
 
 **Which mail program sully uses.** The setting `accounts.client` decides. It starts as `auto`, which
 means every mail program that is set up on this computer: Apple Mail when its mail folder is there,
@@ -30,7 +32,7 @@ On this page:
 - [Thunderbird in one picture](#thunderbird-in-one-picture), [what the add-on may do](#what-the-thunderbird-add-on-may-do),
   [setting it up](#setting-thunderbird-up) and [good to know](#good-to-know-about-thunderbird)
 - [When a move does not work](#when-a-move-does-not-work)
-- [Not yet tried for real](#not-yet-tried-for-real)
+- [Tried on a real Mac](#tried-on-a-real-mac) and [not yet tried for real](#not-yet-tried-for-real)
 - [For developers](#for-developers-testing-without-mail) and [credits](#credits)
 
 ## Apple Mail in one picture
@@ -62,8 +64,11 @@ words appears, or if a script does anything outside a short allowed list.
 
 ## The two permissions
 
-macOS protects your mail. sully needs you to say yes twice. Both are given to **the app you run
-sully from** (for example Terminal), not to sully by name.
+macOS protects your mail. sully needs you to say yes twice. Both usually go to **the app that runs
+sully**, not to sully by name: Terminal when you type sully commands there, or the agent app (for
+example a desktop AI app) when an agent runs sully for you. Each app that runs sully needs its own
+yes. For the background jobs, Full Disk Access can go to the `sully` program alone: see
+[when sully runs in the background](#when-sully-runs-in-the-background) below.
 
 ### 1. Full Disk Access: lets sully read Mail's files
 
@@ -71,8 +76,8 @@ Without it, sully cannot see the index or any message.
 
 1. Open **System Settings**.
 2. Go to **Privacy & Security**, then **Full Disk Access**.
-3. Switch on the app you run sully from (for example Terminal). Use the **+** button if it is not in
-   the list.
+3. Switch on the app that runs sully (for example Terminal, or your agent app). Use the **+** button
+   if it is not in the list.
 4. Quit that app and open it again.
 
 Shortcut, typed in Terminal:
@@ -97,6 +102,36 @@ Shortcut:
 ```
 open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Automation"
 ```
+
+### When sully runs in the background
+
+`sully schedule install` sets up two background jobs for your Mac's own job runner, launchd: the
+watcher (`sully watch`) and the brief (`sully brief --scheduled`). They run as you, only while you
+are signed in. (The watcher files mail. In 0.1.0, use `sully schedule install --no-watch` to set up
+the brief only: see [known issues](filing.md#known-issues-in-010).) launchd starts the `sully` program itself, not Terminal or any other app. So for these
+jobs, macOS asks about **the `sully` program alone**, and you can give Full Disk Access to it instead
+of to a whole app:
+
+1. Find the `sully` program the jobs start. After `sully schedule install`, type this in Terminal:
+
+   ```
+   plutil -extract ProgramArguments.0 raw ~/Library/LaunchAgents/io.github.agentic-incubator.sully.brief.plist
+   ```
+
+   It prints a place such as `/opt/homebrew/bin/sully`. If you set up the watcher only, use
+   `io.github.agentic-incubator.sully.watch.plist` instead.
+2. In **System Settings**, **Privacy & Security**, **Full Disk Access**, press the **+** button.
+3. In the window that opens, press **Command-Shift-G**, paste the place from step 1, and press
+   Return. Choose **Open**.
+4. Make sure the switch next to `sully` is on.
+
+These steps have not been tried on a real Mac yet. If `sully` does not show up in the list, the
+safe fallback is to give Full Disk Access to Terminal as above.
+
+This lets the background jobs read Mail without giving Full Disk Access to Terminal or to an agent
+app. `sully schedule install` does not change any permission itself. Commands you type in Terminal
+still need Terminal's own access. After you upgrade sully, check that the switch next to `sully` is
+still on.
 
 ### Checking
 
@@ -318,16 +353,40 @@ moved, once, and holds it. UNVERIFIED: this has not been seen with a real Thunde
 used in the tests answers this way, and Thunderbird's "just mark it as deleted" setting is expected
 to look the same.
 
+## Tried on a real Mac
+
+sully 0.1.0 was run with the real Apple Mail on macOS 27, on a large mailbox with several Gmail and
+Outlook (Exchange) accounts in it.
+
+**What worked:** reading the accounts, folders and messages; search (`sully find`); whole
+conversations; "more like this" (`sully find --similar`); and the list of subscriptions
+(`sully subs`).
+
+**Known issues in 0.1.0, being fixed in 0.1.1:**
+
+| What | What happened |
+| --- | --- |
+| Filing a Gmail message out of the Inbox | The month label was added, but the message also stayed in the Inbox. |
+| Undo (`sully unfile`) for Gmail | It did not work. |
+| Undo (`sully unfile`) for Outlook | It failed. Exchange gives a message a new id when it moves, so sully could not find the message it had moved. |
+| The first full sync of a very large mailbox | It was very slow. |
+
+Until 0.1.1, only **preview** filing: `sully file --dry-run` and `sully file --backfill --dry-run`
+show what would move, and move nothing. Do not run `sully file` without `--dry-run`, or the watcher
+(`sully watch`), on mail you care about. To schedule only the brief, use
+`sully schedule install --no-watch`. More in [filing.md](filing.md#known-issues-in-010).
+
 ## Not yet tried for real
 
-This matters, so here it is plainly. **sully has been built and tested against made-up mail and
-stand-ins only.** No test reads real mail, talks to a real mail program, calls a real model, or uses
-the network. Each spot in the code that still needs a hands-on trial carries a comment that starts
-with `UNVERIFIED:`. This section gathers them.
+This matters, so here it is plainly. Apart from the Apple Mail run [above](#tried-on-a-real-mac),
+**sully has been built and tested against made-up mail and stand-ins only.** No test reads real mail,
+talks to a real mail program, calls a real model, or uses the network. Each spot in the code that
+still needs a hands-on trial carries a comment that starts with `UNVERIFIED:`. This section gathers
+them.
 
 | Never run against | What stood in for it in the tests |
 | --- | --- |
-| Real Apple Mail, on any macOS version, the newest (macOS 27) included | A made-up Mail folder and a stand-in for `osascript` |
+| Real Apple Mail on macOS 15 or 26 (macOS 27 was tried: see [above](#tried-on-a-real-mac)) | A made-up Mail folder and a stand-in for `osascript` |
 | Real Thunderbird | A stand-in for Thunderbird's add-on functions, and a stand-in add-on |
 | A real model server (Ollama, LM Studio, llama.cpp, OpenAI, xAI) or the real Claude Code | A small server inside the tests, and a stand-in `claude` program |
 | A real agent connected through `sully mcp` | Recorded conversations |
@@ -345,12 +404,14 @@ The Apple Mail bridge was built from published notes by people who studied Mail'
 | 26 (26.6) | cupertino | The index layout, column by column. |
 | 27 | apple-tools (a real store of about 41,000 messages) | The index layout, the Gmail label table, and where message files are stored. |
 
-What only a run on a real Mac can confirm:
+What only a run on a real Mac can confirm. The run on macOS 27 [above](#tried-on-a-real-mac)
+answered the first two in part:
 
-1. That the five scripts work in Mail at all. So far they have only been checked for correct
-   JavaScript and for doing nothing outside the allowed list.
-2. What a move does in Gmail: sully expects the Inbox label to go and the message to stay in All
-   Mail. How Mail files Gmail's sent mail is part of the same question.
+1. That the five scripts work in Mail at all. On macOS 27, filing and undo were tried, with the
+   known issues above. macOS 15 and 26 are still untried.
+2. What a move does in Gmail: sully expected the Inbox label to go and the message to stay in All
+   Mail. On macOS 27 in 0.1.0 the month label was added but the Inbox label stayed; this is being
+   fixed in 0.1.1. How Mail files Gmail's sent mail is part of the same question.
 3. Which folder Mail wants when sully looks a Gmail message up by its number.
 4. The exact words macOS prints when it refuses a script, which sully reads to tell "Mail is closed"
    from "permission is missing".
@@ -359,7 +420,8 @@ What only a run on a real Mac can confirm:
 7. The `message://` links that open a message in Mail.
 8. Details of the index: which number means "answered", how Bcc is stored, whether a newer message
    always has a higher row number, whether a message keeps its number when Mail moves it, and what a
-   brand-new folder's address looks like.
+   brand-new folder's address looks like. For Outlook (Exchange) accounts the run on macOS 27 showed
+   that a message does **not** keep its id when it moves.
 9. Folder names on a Mac set to a language other than English.
 10. Whether Mail leaves SQLite's two helper files in place when it quits. If it does, reading never
     creates anything in Mail's folder.

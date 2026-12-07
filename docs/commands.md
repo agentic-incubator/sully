@@ -19,6 +19,9 @@ How sully talks to each mail program is in [bridges.md](bridges.md).
 
 ## Filing
 
+> In 0.1.0, only preview filing (`sully file --dry-run`) until 0.1.1. This also means no watcher:
+> use `sully schedule install --no-watch`. See [known issues](filing.md#known-issues-in-010).
+
 | Command | What it does |
 | --- | --- |
 | `sully watch` | the background service: record new mail, file what is due |

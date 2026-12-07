@@ -51,7 +51,7 @@ Drafts, when they come, stay drafts: saved in the client for the person to revie
 | `internal/recipe` | The brief's section catalog, recipe validation, prompt assembly |
 | `internal/brief`, `guard`, `render`, `deliver` | Write, check, lay out and deliver a brief (carried over from willy) |
 | `internal/review` | Purchase extraction and the annual review; totals are added up in Go |
-| `internal/schedule` | launchd and systemd user units for `watch` and `brief` |
+| `internal/schedule` | launchd and systemd user units for `watch`, `brief` and the nightly embed |
 | `internal/skills` | Installs the skills for each agent |
 | `internal/textcut`, `internal/atomicfile` | Two small shared helpers: cut text to a length without splitting a character; write a file in one step with its mode |
 | `tools/` | Build and test helpers: `mkxpi` packs the Thunderbird add-on, `fakeosascript` stands in for `osascript` in tests |
