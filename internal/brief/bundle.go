@@ -34,6 +34,7 @@ type Bundle struct {
 	unsubs   []string   // unsubscribe links; link n is unsubs[n-1]
 	links    []string   // every address found in the window's mail
 	read     int        // how many messages had their text read
+	cut      int        // how many of those texts were cut at the limit
 }
 
 // message is one message of the input.
@@ -64,7 +65,7 @@ type block struct {
 // entry is one line of a block: a message, with what the section knows about it, or a plain fact.
 type entry struct {
 	msg  *message // nil for a plain fact
-	note string   // "VIP; still waiting since Mon 30 Nov", or the fact itself
+	note string   // "VIP; 3 messages in the conversation", or the fact itself
 }
 
 // Facts is what the guard checks the written brief against: every address that really was in the mail
@@ -73,8 +74,57 @@ func (b Bundle) Facts() guard.Facts {
 	return guard.Facts{Links: append([]string(nil), b.links...), Flagged: append([]guard.Flag(nil), b.Flagged...)}
 }
 
-// Messages is how many messages the input holds, and how many of them had their text read.
+// Stats says how much a brief sent to the model, in counts only: never message text. It is there so
+// that a slow brief can be measured, and a test can check how many calls a brief takes.
+type Stats struct {
+	// Calls is how many times the model was asked to write. CallBytes is the size of each request's
+	// text (instructions and input), and CallTokens an estimate of its tokens, at three bytes a token:
+	// the rule Writer.Budget is measured by.
+	Calls      int
+	CallBytes  []int
+	CallTokens []int
+	// Texts is how many message texts went to the model, TextChars their characters in all, and
+	// LongestText the characters of the longest one.
+	Texts, TextChars, LongestText int
+}
+
+// PromptTokens is the estimated tokens of all the calls together.
+func (s Stats) PromptTokens() int {
+	n := 0
+	for _, t := range s.CallTokens {
+		n += t
+	}
+	return n
+}
+
+func (s *Stats) call(system, instruction, input string) {
+	n := len(system) + len(instruction) + len(input)
+	s.Calls++
+	s.CallBytes = append(s.CallBytes, n)
+	s.CallTokens = append(s.CallTokens, (n+bytesPerToken-1)/bytesPerToken)
+}
+
+// textStats counts the message text the bundle holds.
+func (b Bundle) textStats() Stats {
+	var s Stats
+	for _, m := range b.messages {
+		if n := len([]rune(m.body)); n > 0 {
+			s.Texts++
+			s.TextChars += n
+			s.LongestText = max(s.LongestText, n)
+		}
+	}
+	return s
+}
+
+// Messages is how many messages the input holds, and how many of them had their text read. Both are
+// a part of the window's mail, b.Data.Total, which the brief's summary line counts: every message
+// received and sent in the window. Most bulk mail and the person's own sent mail are counted there and
+// not listed one by one.
 func (b Bundle) Messages() (listed, read int) { return len(b.messages), b.read }
+
+// Cut is how many of the texts read were cut at the limit, so that the model saw only their start.
+func (b Bundle) Cut() int { return b.cut }
 
 // Empty reports whether nothing arrived and nothing was sent in the window.
 func (b Bundle) Empty() bool { return b.Data.Total == 0 }

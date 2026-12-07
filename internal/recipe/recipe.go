@@ -2,6 +2,7 @@ package recipe
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -234,6 +235,22 @@ func (e entry) optionHelp() string {
 	return "its options are " + strings.Join(names, ", ")
 }
 
+// checkDuration reads a length of time: text like "14d", or the number 0.
+func checkDuration(v any, wrong string) (any, error) {
+	if n, ok := asInt(v); ok && n == 0 {
+		return "0", nil
+	}
+	s, ok := v.(string)
+	if !ok {
+		return nil, errors.New(wrong)
+	}
+	d, err := config.ParseDuration(s)
+	if err != nil {
+		return nil, err
+	}
+	return d.String(), nil
+}
+
 // check reads one option's value as the settings file gave it, and returns it in the one shape the
 // recipe keeps: []string, bool, string, float64 or int64. A length of time is kept as text ("14d").
 func (o option) check(v any) (any, error) {
@@ -264,18 +281,12 @@ func (o option) check(v any) (any, error) {
 		}
 		return b, nil
 	case TypeDuration:
-		if n, ok := asInt(v); ok && n == 0 {
-			return "0", nil
+		return checkDuration(v, `must be a length of time in quotes, like "14d"`)
+	case TypeWait:
+		if s, ok := v.(string); ok && strings.EqualFold(strings.Join(strings.Fields(s), " "), UntilAnswered) {
+			return UntilAnswered, nil
 		}
-		s, ok := v.(string)
-		if !ok {
-			return nil, fmt.Errorf("must be a length of time in quotes, like \"14d\"")
-		}
-		d, err := config.ParseDuration(s)
-		if err != nil {
-			return nil, err
-		}
-		return d.String(), nil
+		return checkDuration(v, `must be a length of time in quotes, like "3d", or "`+UntilAnswered+`"`)
 	case TypeNumber:
 		n, ok := asNumber(v)
 		if !ok || n < 0 {
@@ -447,7 +458,10 @@ func (s Section) Int(key string) int {
 	return int(n)
 }
 
-// Duration returns a length-of-time option.
+// UntilAnswered reports whether a wait option says "until answered": no length of time, every time.
+func (s Section) UntilAnswered(key string) bool { return s.Text(key) == UntilAnswered }
+
+// Duration returns a length-of-time option. A wait that is "until answered" is 0.
 func (s Section) Duration(key string) time.Duration {
 	d, err := config.ParseDuration(s.Text(key))
 	if err != nil {

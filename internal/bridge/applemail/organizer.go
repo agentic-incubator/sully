@@ -15,12 +15,24 @@ import (
 // exists in an account, creating each missing level, and returns it. Asking again is harmless.
 //
 // Mail must be open; if it is closed it is opened in the background first.
+//
+// On an Exchange account (Outlook.com, Hotmail, Microsoft 365) a folder made by Mail's scripting stays
+// on the Mac, so there each missing level is made through Mail's New Mailbox menu command instead
+// (see mailboxmenu.go). That needs the Accessibility permission, and only when a level is missing.
 func (b *Bridge) EnsureFolder(ctx context.Context, accountRef, path string) (bridge.Folder, error) {
 	if accountRef == "" {
 		return bridge.Folder{}, fmt.Errorf("which account? Pass the account to create the folder in")
 	}
 	if err := checkFolderPath(path); err != nil {
 		return bridge.Folder{}, err
+	}
+	if exchange, ix, err := b.isExchange(ctx, accountRef); err != nil {
+		return bridge.Folder{}, err
+	} else if exchange {
+		if err := b.ensureByMenu(ctx, ix, accountRef, path); err != nil {
+			return bridge.Folder{}, err
+		}
+		return bridge.Folder{AccountRef: accountRef, Ref: b.folderRef(ctx, accountRef, path), Path: path, Role: roleOfPath(path)}, nil
 	}
 	arg := struct {
 		AccountID string `json:"accountId"`
@@ -41,6 +53,21 @@ func (b *Bridge) EnsureFolder(ctx context.Context, accountRef, path string) (bri
 		Path:       folderPath,
 		Role:       roleOfPath(folderPath),
 	}, nil
+}
+
+// isExchange reports whether Mail's index lists the account as an Exchange one. It needs the index:
+// without it sully can't tell, and making a folder the scripted way on Exchange would leave it on the
+// Mac only.
+func (b *Bridge) isExchange(ctx context.Context, account string) (bool, *index, error) {
+	ix, err := b.index(ctx)
+	if err != nil {
+		return false, nil, err
+	}
+	boxes, err := ix.mailboxes(ctx)
+	if err != nil {
+		return false, nil, err
+	}
+	return accountScheme(boxes, account) == "ews", ix, nil
 }
 
 func checkFolderPath(path string) error {
@@ -99,9 +126,11 @@ type moveGroup struct {
 // refused permission. After a timeout the remaining messages are not tried, because Mail may still
 // be working; check the index before trying them again.
 //
-// UNVERIFIED: what a move does to Gmail labels (the design expects the Inbox label to go and the
-// message to stay in All Mail), and whether the message keeps its number afterwards. NewRef is ""
-// because Mail does not report the new number.
+// Mail's "done" is not taken on trust: each move is checked in the index (see movecheck.go). A
+// message counts as moved once it shows in the destination and no longer in the source, and NewRef
+// is its number there (Exchange gives a moved message a new one). A message is found by its
+// Message-ID, so a stale number, as the filing log keeps after an Exchange move, still finds it. A
+// message that shows in both folders afterwards was not moved, and its result says so.
 func (b *Bridge) Move(ctx context.Context, refs []bridge.MessageRef, to bridge.Folder) ([]bridge.MoveResult, error) {
 	if len(refs) == 0 {
 		return nil, nil
@@ -124,7 +153,7 @@ func (b *Bridge) Move(ctx context.Context, refs []bridge.MessageRef, to bridge.F
 		switch {
 		case !ok:
 			results[i].Err = fmt.Errorf("%w: the message's folder is not one of this mail client's", bridge.ErrNotFound)
-		case convErr != nil || id <= 0:
+		case (convErr != nil || id <= 0) && bridge.CleanMessageID(ref.MessageID) == "":
 			results[i].Err = fmt.Errorf("%w: %q is not a message number from Apple Mail", bridge.ErrNotFound, ref.Ref)
 		case src.account != account || (ref.AccountRef != "" && ref.AccountRef != account):
 			results[i].Err = fmt.Errorf("this message belongs to another account; a move stays inside one account")
@@ -156,7 +185,11 @@ func (b *Bridge) Move(ctx context.Context, refs []bridge.MessageRef, to bridge.F
 				}
 				continue
 			}
-			outcome, err := b.moveBatch(ctx, account, g.source, destination, g.ids[start:end])
+			batch := make([]bridge.MessageRef, 0, end-start)
+			for _, i := range g.indexes[start:end] {
+				batch = append(batch, refs[i])
+			}
+			outcome, err := b.moveChecked(ctx, account, g.source, destination, batch, g.ids[start:end])
 			if err != nil {
 				if !attempted && (errors.Is(err, bridge.ErrClientNotRunning) || errors.Is(err, bridge.ErrPermission) || errors.Is(err, bridge.ErrUnsupported)) {
 					return nil, err
@@ -172,9 +205,9 @@ func (b *Bridge) Move(ctx context.Context, refs []bridge.MessageRef, to bridge.F
 			}
 			attempted = true
 			for k, i := range g.indexes[start:end] {
-				results[i].Err = outcome[k]
-				if stop == nil && outcome[k] != nil && stopsTheRun(outcome[k]) {
-					stop = fmt.Errorf("not tried: %w", outcome[k])
+				results[i].NewRef, results[i].Err = outcome[k].newRef, outcome[k].err
+				if stop == nil && outcome[k].err != nil && stopsTheRun(outcome[k].err) {
+					stop = fmt.Errorf("not tried: %w", outcome[k].err)
 				}
 			}
 		}

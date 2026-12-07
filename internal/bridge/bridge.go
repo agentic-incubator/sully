@@ -59,6 +59,9 @@ var (
 	// ErrCopiedNotMoved means the client copied a message instead of moving it, so it is now in both
 	// folders. Asking again could leave another copy, so a caller asks once and not again.
 	ErrCopiedNotMoved = errors.New("the message was copied instead of moved")
+	// ErrUnexpected means the mail client did not do what it was asked, or did more, in a way that
+	// could touch other mail. A caller stops at once and asks for nothing more in that run.
+	ErrUnexpected = errors.New("the mail app did something unexpected")
 )
 
 // Account is one mail account as the client knows it.

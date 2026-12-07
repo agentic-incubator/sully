@@ -18,20 +18,23 @@ import (
 var scheduleCommand = command{
 	name: "schedule",
 	usage: []usageLine{
-		{"schedule install [--no-brief] [--no-watch]", "watch your mail and write your brief in the background"},
+		{"schedule install [--no-brief] [--no-watch] [--no-embed]", "watch your mail and write your brief in the background"},
 		{"schedule remove", "stop the background jobs and remove them"},
 		{"schedule show [--json]", "how the background jobs are doing, and when a brief is due"},
 	},
-	notes: "sully has two background jobs. The watcher (`sully watch`) notices new mail and files it. The brief\n" +
-		"job starts `sully brief --scheduled` at the times your settings name, and that writes a brief when\n" +
-		"one is due: every brief.every (24h, 7d, 4h ...), at brief.at for a day or longer, on brief.days, and\n" +
-		"never in brief.quiet for briefs that come more than once a day.\n\n" +
-		"Both run as you, and only while you are signed in: launchd agents on a Mac, systemd user units on\n" +
+	notes: "sully has three background jobs. The watcher (`sully watch`) notices new mail and files it. The\n" +
+		"brief job starts `sully brief --scheduled` at the times your settings name, and that writes a brief\n" +
+		"when one is due: every brief.every (24h, 7d, 4h ...), at brief.at for a day or longer, on\n" +
+		"brief.days, and never in brief.quiet for briefs that come more than once a day. The nightly job\n" +
+		"starts `sully embed --scheduled` each day at embed.at (02:00), which prepares the mail still waiting\n" +
+		"for search by meaning until embed.until (06:00); it is set up when search by meaning is on.\n\n" +
+		"All run as you, and only while you are signed in: launchd agents on a Mac, systemd user units on\n" +
 		"Linux. Nothing here needs admin rights, and `sully schedule remove` undoes it.\n\n" +
-		"  --no-brief   set up the watcher only\n" +
-		"  --no-watch   set up the brief job only\n\n" +
-		"The times are written into the job when it is set up. After you change brief.every or brief.at, run\n" +
-		"`sully schedule install` again. `sully schedule show` changes nothing.\n",
+		"  --no-brief   leave out the brief job\n" +
+		"  --no-watch   leave out the watcher\n" +
+		"  --no-embed   leave out the nightly job\n\n" +
+		"The times are written into the jobs when they are set up. After you change brief.every, brief.at or\n" +
+		"embed.at, run `sully schedule install` again. `sully schedule show` changes nothing.\n",
 	run: runSchedule,
 }
 
@@ -82,6 +85,7 @@ func runSchedule(ctx context.Context, a *app, args []string) error {
 	fs := a.flags()
 	noBrief := fs.Bool("no-brief", false, "")
 	noWatch := fs.Bool("no-watch", false, "")
+	noEmbed := fs.Bool("no-embed", false, "")
 	asJSON := fs.Bool("json", false, "")
 	words, err := a.parse(fs, args)
 	if err != nil {
@@ -92,13 +96,13 @@ func runSchedule(ctx context.Context, a *app, args []string) error {
 	}
 	switch words[0] {
 	case "install":
-		if err := optionsFor(fs, "schedule install", "no-brief", "no-watch"); err != nil {
+		if err := optionsFor(fs, "schedule install", "no-brief", "no-watch", "no-embed"); err != nil {
 			return err
 		}
-		if *noBrief && *noWatch {
-			return usagef("--no-brief and --no-watch together leave nothing to set up. `sully schedule remove` takes the background jobs away")
+		if *noBrief && *noWatch && *noEmbed {
+			return usagef("--no-brief, --no-watch and --no-embed together leave nothing to set up. `sully schedule remove` takes the background jobs away")
 		}
-		return scheduleInstallNow(a, !*noWatch, !*noBrief)
+		return scheduleInstallNow(a, !*noWatch, !*noBrief, !*noEmbed)
 	case "remove":
 		if err := optionsFor(fs, "schedule remove"); err != nil {
 			return err
@@ -117,14 +121,18 @@ func runSchedule(ctx context.Context, a *app, args []string) error {
 	return usagef("%q is not something `sully schedule` knows: use install, remove or show", words[0])
 }
 
-// schedulePlan is what `sully schedule install` sets up: the watcher, and the brief job at the times
-// the settings name.
-func schedulePlan(a *app, cfg config.Config, watch, withBrief bool) (schedule.Plan, error) {
+// schedulePlan is what `sully schedule install` sets up: the watcher, the brief job at the times the
+// settings name, and the nightly job at embed.at. The nightly job is left out while search by meaning
+// is off: it would have nothing to do.
+func schedulePlan(a *app, cfg config.Config, watch, withBrief, withEmbed bool) (schedule.Plan, error) {
 	sully, err := sullyProgram()
 	if err != nil {
 		return schedule.Plan{}, err
 	}
-	plan := schedule.Plan{Sully: sully, Watch: watch, Brief: withBrief, Every: cfg.Brief.Every.Std(), At: cfg.Brief.At, Env: map[string]string{}}
+	plan := schedule.Plan{
+		Sully: sully, Watch: watch, Brief: withBrief, Every: cfg.Brief.Every.Std(), At: cfg.Brief.At,
+		Embed: withEmbed && cfg.Embed.Enabled, EmbedAt: cfg.Embed.At, Env: map[string]string{},
+	}
 	// A background job starts with an almost empty environment. When this run was pointed at a settings
 	// file or an index of its own, the job must be pointed at the same ones.
 	if a.configPath != "" || os.Getenv("SULLY_CONFIG") != "" {
@@ -185,10 +193,13 @@ func briefTimes(b config.Brief) string {
 	return text
 }
 
-func scheduleInstallNow(a *app, watch, withBrief bool) error {
+func scheduleInstallNow(a *app, watch, withBrief, withEmbed bool) error {
 	cfg, err := a.config()
 	if err != nil {
 		return err
+	}
+	if !watch && !withBrief && !cfg.Embed.Enabled {
+		return usagef("with search by meaning off there is no nightly job, so --no-brief and --no-watch leave nothing to set up")
 	}
 	if withBrief {
 		// A brief job that can never write a brief is not set up: the settings come first.
@@ -196,7 +207,7 @@ func scheduleInstallNow(a *app, watch, withBrief bool) error {
 			return fmt.Errorf("%w\n  Or set up the watcher alone: `sully schedule install --no-brief`", err)
 		}
 	}
-	plan, err := schedulePlan(a, cfg, watch, withBrief)
+	plan, err := schedulePlan(a, cfg, watch, withBrief, withEmbed)
 	if err != nil {
 		return err
 	}
@@ -216,6 +227,15 @@ func scheduleInstallNow(a *app, watch, withBrief bool) error {
 		}
 	} else {
 		a.out("No brief job is set up (--no-brief). `sully brief` writes one whenever you ask.\n")
+	}
+	switch {
+	case plan.Embed:
+		a.out("Mail still waiting for search by meaning is prepared each night from %s to %s (embed.at, embed.until).\n", cfg.Embed.At, cfg.Embed.Until)
+		a.out("  After you change embed.at, run `sully schedule install` again.\n")
+	case !cfg.Embed.Enabled:
+		a.out("Search by meaning is off (embed.enabled), so there is no nightly job to prepare mail for it.\n")
+	default:
+		a.out("No nightly job is set up (--no-embed). `sully watch` prepares new mail; `sully embed` does the rest.\n")
 	}
 	if files, err := plan.Files(); err == nil {
 		for _, f := range files {
@@ -281,7 +301,7 @@ func scheduleShow(ctx context.Context, a *app, asJSON bool) error {
 	}
 	view := scheduleView{Jobs: []jobView{}, InstallWrites: []string{}, InstallRuns: []string{}, Brief: briefScheduleNow(ctx, a, cfg)}
 	jobs, statusErr := scheduleStatus(ctx)
-	briefJob := false
+	briefJob, embedJob := false, false
 	for _, j := range jobs {
 		view.Jobs = append(view.Jobs, jobView{
 			Job: j.Job, Unit: j.Unit, File: j.Path, Installed: j.Installed, Loaded: j.Loaded,
@@ -290,8 +310,11 @@ func scheduleShow(ctx context.Context, a *app, asJSON bool) error {
 		if j.Job == "brief" && j.Installed && j.Loaded {
 			briefJob = true
 		}
+		if j.Job == "embed" && j.Installed && j.Loaded {
+			embedJob = true
+		}
 	}
-	plan, planErr := schedulePlan(a, cfg, true, true)
+	plan, planErr := schedulePlan(a, cfg, true, true, true)
 	if planErr == nil {
 		if files, err := plan.Files(); err == nil {
 			for _, f := range files {
@@ -335,6 +358,12 @@ func scheduleShow(ctx context.Context, a *app, asJSON bool) error {
 		if !briefJob {
 			a.out("The brief job is not set up, so no brief is written by itself. `sully brief` writes one now.\n")
 		}
+		if cfg.Embed.Enabled {
+			a.out("\nSearch by meaning: the mail still waiting is prepared each night from %s to %s (embed.at, embed.until).\n", cfg.Embed.At, cfg.Embed.Until)
+			if !embedJob {
+				a.out("The nightly job is not set up, so only `sully watch` (new mail) and `sully embed` prepare it.\n")
+			}
+		}
 		if len(view.InstallWrites) > 0 {
 			a.out("\n`sully schedule install` would write:\n")
 			for _, p := range view.InstallWrites {
@@ -358,6 +387,8 @@ func jobName(job string) string {
 		return "watcher (sully watch)"
 	case "brief":
 		return "brief (sully brief --scheduled)"
+	case "embed":
+		return "nightly job (sully embed --scheduled)"
 	}
 	return job
 }
@@ -376,10 +407,16 @@ func jobState(j schedule.JobStatus) string {
 		if j.Job == "brief" {
 			return fmt.Sprintf("its last run stopped with a problem (code %d): `sully brief --scheduled` shows it", j.LastExit)
 		}
+		if j.Job == "embed" {
+			return fmt.Sprintf("its last run stopped with a problem (code %d): `sully embed` shows it", j.LastExit)
+		}
 		return fmt.Sprintf("not running: it last stopped with a problem (code %d)", j.LastExit)
 	}
 	if j.Job == "brief" {
 		return "set up; it runs at its set times"
+	}
+	if j.Job == "embed" {
+		return "set up; it runs each night"
 	}
 	return "set up, not running right now"
 }

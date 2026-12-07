@@ -1,9 +1,10 @@
-// Package schedule installs sully's two background jobs: the watcher (`sully watch`) and the brief
-// (`sully brief --scheduled`).
+// Package schedule installs sully's three background jobs: the watcher (`sully watch`), the brief
+// (`sully brief --scheduled`) and the nightly job that prepares mail for search by meaning
+// (`sully embed --scheduled`).
 //
-//   - macOS: two launchd agents in ~/Library/LaunchAgents.
-//   - Linux: systemd user units in ~/.config/systemd/user (a service for the watcher, a service plus a
-//     timer for the brief).
+//   - macOS: three launchd agents in ~/Library/LaunchAgents.
+//   - Linux: systemd user units in ~/.config/systemd/user (a service for the watcher; a service plus a
+//     timer for the brief, and the same for the nightly job).
 //
 // The jobs run as the person, and only while they are signed in. Nothing here needs admin rights.
 //
@@ -11,7 +12,9 @@
 // the settings each time it starts and leaves quietly when it should not write a brief. The same goes for
 // intervals longer than a day: the job still starts once a day at the chosen time, and
 // `sully brief --scheduled` skips the days when the interval has not passed since the last brief. That
-// keeps the unit files simple and means a change to quiet hours needs no reinstall.
+// keeps the unit files simple and means a change to quiet hours needs no reinstall. The nightly job is
+// the same: its unit holds only the time it starts (embed.at); `sully embed --scheduled` reads when to
+// stop (embed.until) each night, and does nothing when it starts outside the night.
 //
 // The package takes plain values and knows nothing about the rest of sully. Every launchctl and systemctl
 // call goes through one runner, so tests never start a real job. Scheduling is adapted from willy (MIT).
@@ -37,17 +40,24 @@ const (
 	WatchService = "sully-watch.service"                     // systemd unit of the watcher
 	BriefService = "sully-brief.service"                     // systemd unit that writes one brief
 	BriefTimer   = "sully-brief.timer"                       // systemd timer that starts BriefService
+	EmbedLabel   = "io.github.agentic-incubator.sully.embed" // launchd label of the nightly job
+	EmbedService = "sully-embed.service"                     // systemd unit that runs one night's work
+	EmbedTimer   = "sully-embed.timer"                       // systemd timer that starts EmbedService
 )
 
 // Plan describes the jobs to install.
 type Plan struct {
-	Sully  string            // absolute path of the sully binary
-	Watch  bool              // install the background service `sully watch`
-	Brief  bool              // install the brief job `sully brief --scheduled`
-	Every  time.Duration     // brief interval: 24h when zero; 1h, 4h, 30m, any
-	At     string            // "06:00": anchors daily-or-longer intervals to a time of day ("06:00" when empty)
-	LogDir string            // where stdout and stderr go; DefaultLogDir when empty
-	Env    map[string]string // extra environment (for example SULLY_CONFIG), usually empty
+	Sully string        // absolute path of the sully binary
+	Watch bool          // install the background service `sully watch`
+	Brief bool          // install the brief job `sully brief --scheduled`
+	Every time.Duration // brief interval: 24h when zero; 1h, 4h, 30m, any
+	At    string        // "06:00": anchors daily-or-longer intervals to a time of day ("06:00" when empty)
+	// Embed installs the nightly job `sully embed --scheduled`, started each day at EmbedAt ("02:00"
+	// when empty).
+	Embed   bool
+	EmbedAt string
+	LogDir  string            // where stdout and stderr go; DefaultLogDir when empty
+	Env     map[string]string // extra environment (for example SULLY_CONFIG), usually empty
 }
 
 // File is one unit file the plan writes.
@@ -59,7 +69,7 @@ type File struct {
 
 // JobStatus says how one job is doing, for `sully schedule show` and `sully doctor`.
 type JobStatus struct {
-	Job       string // "watch" or "brief"
+	Job       string // "watch", "brief" or "embed"
 	Unit      string // the launchd label, or the systemd unit that starts the job
 	Path      string // the unit file
 	Installed bool   // the unit file is on disk
@@ -159,6 +169,19 @@ func (t target) briefPaths() []string {
 	return []string{filepath.Join(t.unitDir(), BriefService), filepath.Join(t.unitDir(), BriefTimer)}
 }
 
+// embedPaths lists the nightly job's unit files, the same way.
+func (t target) embedPaths() []string {
+	if t.goos == "darwin" {
+		return []string{filepath.Join(t.unitDir(), EmbedLabel+".plist")}
+	}
+	return []string{filepath.Join(t.unitDir(), EmbedService), filepath.Join(t.unitDir(), EmbedTimer)}
+}
+
+// allPaths lists every unit file sully may write, for install and remove to tidy up.
+func (t target) allPaths() []string {
+	return append(append([]string{t.watchPath()}, t.briefPaths()...), t.embedPaths()...)
+}
+
 // defaultPath is the PATH the jobs get when Plan.Env has none. launchd and systemd do not read the
 // shell's start-up files, so without this a job would not find tools that sit beside sully (Homebrew) or
 // in the person's own bin folder. A caller that wants the person's full PATH passes it in Plan.Env.
@@ -185,6 +208,8 @@ type job struct {
 	sully   string
 	watch   bool
 	brief   bool
+	embed   bool
+	embedAt clock
 	cadence cadence
 	logDir  string
 	env     []envVar // sorted by name, PATH included
@@ -194,8 +219,8 @@ type envVar struct{ name, value string }
 
 // resolve fills in the defaults and refuses values that would make a broken unit file.
 func (p Plan) resolve(t target) (job, error) {
-	if !p.Watch && !p.Brief {
-		return job{}, errors.New("nothing to schedule: choose the watcher, the brief, or both")
+	if !p.Watch && !p.Brief && !p.Embed {
+		return job{}, errors.New("nothing to schedule: choose the watcher, the brief or the nightly job")
 	}
 	if p.Sully == "" || !filepath.IsAbs(p.Sully) {
 		return job{}, fmt.Errorf("the path to sully must be a full path starting with /, got %q", p.Sully)
@@ -203,7 +228,7 @@ func (p Plan) resolve(t target) (job, error) {
 	if err := printable("the path to sully", p.Sully); err != nil {
 		return job{}, err
 	}
-	j := job{sully: p.Sully, watch: p.Watch, brief: p.Brief, logDir: p.LogDir}
+	j := job{sully: p.Sully, watch: p.Watch, brief: p.Brief, embed: p.Embed, logDir: p.LogDir}
 	if j.logDir == "" {
 		j.logDir = t.logDir()
 	}
@@ -218,6 +243,9 @@ func (p Plan) resolve(t target) (job, error) {
 		return job{}, err
 	}
 	if j.cadence, err = cadenceFor(p.Every, at); err != nil {
+		return job{}, err
+	}
+	if j.embedAt, err = parseEmbedAt(p.EmbedAt); err != nil {
 		return job{}, err
 	}
 	if j.env, err = p.environment(t); err != nil {
@@ -278,6 +306,8 @@ func (j job) watchArgs() []string { return []string{j.sully, "watch"} }
 func (j job) briefArgs() []string { return []string{j.sully, "brief", "--scheduled"} }
 func (j job) watchLog() string    { return filepath.Join(j.logDir, "watch.log") }
 func (j job) briefLog() string    { return filepath.Join(j.logDir, "brief.log") }
+func (j job) embedArgs() []string { return []string{j.sully, "embed", "--scheduled"} }
+func (j job) embedLog() string    { return filepath.Join(j.logDir, "embed.log") }
 
 // unitMode is the mode of a unit file. launchd and systemd expect them readable; they hold no secrets.
 const unitMode os.FileMode = 0o644
@@ -304,6 +334,9 @@ func (p Plan) files(t target) ([]File, error) {
 		if j.brief {
 			out = append(out, File{t.briefPaths()[0], j.briefPlist(), unitMode})
 		}
+		if j.embed {
+			out = append(out, File{t.embedPaths()[0], j.embedPlist(), unitMode})
+		}
 		return out, nil
 	}
 	if j.watch {
@@ -312,6 +345,10 @@ func (p Plan) files(t target) ([]File, error) {
 	if j.brief {
 		paths := t.briefPaths()
 		out = append(out, File{paths[0], j.briefUnit(), unitMode}, File{paths[1], j.timerUnit(), unitMode})
+	}
+	if j.embed {
+		paths := t.embedPaths()
+		out = append(out, File{paths[0], j.embedUnit(), unitMode}, File{paths[1], j.embedTimerUnit(), unitMode})
 	}
 	return out, nil
 }

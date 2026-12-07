@@ -65,9 +65,13 @@ type briefView struct {
 	WindowStart string `json:"window_start"` // "" when nothing was written
 	WindowEnd   string `json:"window_end"`
 	Title       string `json:"title"`
-	// Messages is how many messages the brief was written from; MessagesRead how many had their text read.
-	Messages     int `json:"messages"`
-	MessagesRead int `json:"messages_read"`
+	// WindowMessages is how many messages were received and sent in the window: the number at the top
+	// of the brief. Messages is how many of them the engine was shown one by one; MessagesRead how many
+	// of those it was given the text of, and MessagesCut how many of those texts were cut short.
+	WindowMessages int `json:"window_messages"`
+	Messages       int `json:"messages"`
+	MessagesRead   int `json:"messages_read"`
+	MessagesCut    int `json:"messages_cut"`
 	// ReadsMessageText says whether the engine was allowed to be given the text of messages.
 	ReadsMessageText bool `json:"reads_message_text"`
 	// LinksRemoved counts links the engine wrote that were in none of the mail; Flagged counts the
@@ -309,7 +313,7 @@ func fill(view *briefView, res brief.Result, f briefFlags, zone *time.Location) 
 	if !res.Window.End.IsZero() {
 		view.WindowStart, view.WindowEnd = res.Window.Start.In(zone).Format(time.RFC3339), res.Window.End.In(zone).Format(time.RFC3339)
 	}
-	view.Title, view.Messages, view.MessagesRead = res.Title, res.Messages, res.Read
+	view.Title, view.WindowMessages, view.Messages, view.MessagesRead, view.MessagesCut = res.Title, res.Total, res.Messages, res.Read, res.Cut
 	view.LinksRemoved, view.Flagged = res.Guard.LinksRemoved, res.Guard.Flagged
 	view.Path, view.Recorded = res.Path, res.RecordID != 0
 	for _, d := range res.Deliveries {
@@ -384,11 +388,24 @@ func briefSpan(v briefView, zone *time.Location) string {
 		return count(v.Messages, "message")
 	}
 	const layout = "Mon 2 Jan 15:04"
-	read := ""
-	if v.MessagesRead > 0 {
-		read = fmt.Sprintf(", %d read in full", v.MessagesRead)
+	return fmt.Sprintf("mail from %s to %s (%s)", start.In(zone).Format(layout), end.In(zone).Format(layout), briefCounts(v))
+}
+
+// briefCounts says how much of the window's mail the engine saw. The first number is the one at the
+// top of the brief: every message received and sent in the window.
+func briefCounts(v briefView) string {
+	s := count(v.WindowMessages, "message")
+	if v.WindowMessages == 0 {
+		return s
 	}
-	return fmt.Sprintf("mail from %s to %s (%s%s)", start.In(zone).Format(layout), end.In(zone).Format(layout), count(v.Messages, "message"), read)
+	s += fmt.Sprintf("; the engine was shown %d", v.Messages)
+	if v.MessagesRead > 0 {
+		s += fmt.Sprintf(", %d with their text", v.MessagesRead)
+		if v.MessagesCut > 0 {
+			s += fmt.Sprintf(" (%d cut short)", v.MessagesCut)
+		}
+	}
+	return s
 }
 
 // guardLine is the one line about what sully's check took out of the engine's text.

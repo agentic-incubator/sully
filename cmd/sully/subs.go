@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/query"
@@ -17,6 +18,8 @@ var subsCommand = command{
 	notes: "For each sender that keeps writing, sully shows how often they write, when they last did, how much\n" +
 		"of their mail you never opened, and the unsubscribe link the sender gave. sully only shows that link.\n" +
 		"It never opens it and never unsubscribes for you: that stays your choice.\n\n" +
+		"With more than one account, the senders are grouped by the account they write to most, and a sender\n" +
+		"who writes to more than one says so. In --json, \"accounts\" lists them, the busiest first.\n\n" +
 		"  --renewals   only the ones that look about to charge again in the next 30 days. The dates are\n" +
 		"               guesses from the rhythm of past receipts, not from what any mail says.\n" +
 		"  --limit N    how many senders to show (50 unless you say otherwise)\n\n" +
@@ -92,8 +95,13 @@ func runSubs(ctx context.Context, a *app, args []string) error {
 			a.out("Nothing looks about to charge again in the next 30 days.\n")
 			return nil
 		}
+		// Name the account when the senders sully knows of write to more than one.
+		several := manyAccounts(view.Subscriptions) || manyAccounts(view.Renewals)
 		for _, r := range view.Renewals {
 			printSub(a, r.subView)
+			if several {
+				a.out("    to: %s\n", accountList(r.Accounts))
+			}
 			a.out("    looks due again around %s (%s)\n", r.DueAt.In(a.zone).Format("2006-01-02"), inDays(r.DaysUntil))
 		}
 		a.out("\nThese dates are guesses from the rhythm of past receipts.\n")
@@ -106,9 +114,7 @@ func runSubs(ctx context.Context, a *app, args []string) error {
 		}
 		return nil
 	}
-	for _, s := range view.Subscriptions {
-		printSub(a, s)
-	}
+	printByAccount(a, view.Subscriptions)
 	a.out("\n%s. sully shows the unsubscribe links and never opens them.\n", count(len(view.Subscriptions), "sender"))
 	if n := len(view.Renewals); n > 0 {
 		a.out("%s about to charge again: sully subs --renewals\n", looks(n))
@@ -130,6 +136,80 @@ func printSub(a *app, s subView) {
 	} else {
 		a.out("    unsubscribe: the sender gave no link\n")
 	}
+}
+
+// printByAccount shows the senders. With one account it is a plain list, most mail first. With more,
+// each account gets a heading and its senders below it, most mail first: a sender goes under the account
+// they write to most, and the other accounts they write to are named under them. Accounts come in the
+// order of their busiest sender.
+func printByAccount(a *app, subs []subView) {
+	if !manyAccounts(subs) {
+		for _, s := range subs {
+			printSub(a, s)
+		}
+		return
+	}
+	var order []string
+	groups := map[string][]subView{}
+	for _, s := range subs {
+		main := mainAccount(s)
+		if _, ok := groups[main]; !ok {
+			order = append(order, main)
+		}
+		groups[main] = append(groups[main], s)
+	}
+	for i, account := range order {
+		if i > 0 {
+			a.out("\n")
+		}
+		if account == "" {
+			a.out("To no account that is turned on\n\n")
+		} else {
+			a.out("To %s\n\n", plain(account))
+		}
+		for _, s := range groups[account] {
+			printSub(a, s)
+			if len(s.Accounts) > 1 {
+				a.out("    also writes to %s\n", accountList(s.Accounts[1:]))
+			}
+		}
+	}
+}
+
+// mainAccount is the account a sender writes to most, or "" when sully knows of none.
+func mainAccount(s subView) string {
+	if len(s.Accounts) == 0 {
+		return ""
+	}
+	return s.Accounts[0]
+}
+
+// manyAccounts reports whether the senders between them write to more than one account.
+func manyAccounts[T interface{ accounts() []string }](subs []T) bool {
+	seen := map[string]bool{}
+	for _, s := range subs {
+		for _, account := range s.accounts() {
+			seen[account] = true
+		}
+	}
+	return len(seen) > 1
+}
+
+func (s subView) accounts() []string { return s.Accounts }
+
+// accountList names accounts in plain words: "a", "a and b", "a, b and c".
+func accountList(accounts []string) string {
+	names := make([]string, len(accounts))
+	for i, account := range accounts {
+		names[i] = plain(account)
+	}
+	switch len(names) {
+	case 0:
+		return "no account that is turned on"
+	case 1:
+		return names[0]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 func inDays(n int) string {

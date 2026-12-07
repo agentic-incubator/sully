@@ -72,6 +72,10 @@ type Options struct {
 	MoveChunk int
 	// ScriptTimeout is the longest one script run may take. Default two minutes.
 	ScriptTimeout time.Duration
+	// MoveCheckTries and MoveCheckEvery bound the wait, after each batch of moves, for Mail's index to
+	// show where the messages went. Defaults: 40 checks, a quarter of a second apart.
+	MoveCheckTries int
+	MoveCheckEvery time.Duration
 	// Launch opens Mail in the background when a change is asked for and Mail is closed. The default
 	// runs "open -g -j -a Mail", and only on a Mac that reads ~/Library/Mail with no runner or
 	// program overridden (here or in the environment), so a test can never open the real Mail.
@@ -90,15 +94,24 @@ type Bridge struct {
 	moveChunk     int
 	scriptTimeout time.Duration
 
+	moveCheckTries int
+	moveCheckEvery time.Duration
+
 	// Seams for tests.
 	sleep     func(ctx context.Context, d time.Duration) error
 	osVersion func(ctx context.Context) (string, error)
 	lookPath  func(file string) (string, error)
+	now       func() time.Time
 
 	scriptMu sync.Mutex // one script at a time: Mail answers Apple Events one by one anyway
 
 	mu  sync.Mutex
 	idx *index
+
+	headers headerCache // header reads remembered between listings (see messages.go)
+
+	menuMu   sync.Mutex
+	menuHold map[string]menuHold // per account: a New Mailbox failure, and until when not to try again
 }
 
 // Seams for tests: which system this is and where the home folder is.
@@ -126,9 +139,13 @@ func New(o Options) (*Bridge, error) {
 		moveChunk:     o.MoveChunk,
 		scriptTimeout: o.ScriptTimeout,
 		launch:        o.Launch,
-		sleep:         sleepCtx,
-		osVersion:     macOSVersion,
-		lookPath:      exec.LookPath,
+
+		moveCheckTries: o.MoveCheckTries,
+		moveCheckEvery: o.MoveCheckEvery,
+		sleep:          sleepCtx,
+		osVersion:      macOSVersion,
+		lookPath:       exec.LookPath,
+		now:            time.Now,
 	}
 	home, homeErr := userHomeDir()
 	if b.mailDir == "" || b.accountsDB == "" {
@@ -150,6 +167,12 @@ func New(o Options) (*Bridge, error) {
 	}
 	if b.scriptTimeout <= 0 {
 		b.scriptTimeout = defaultScriptTimeout
+	}
+	if b.moveCheckTries <= 0 {
+		b.moveCheckTries = defaultMoveCheckTries
+	}
+	if b.moveCheckEvery <= 0 {
+		b.moveCheckEvery = defaultMoveCheckEvery
 	}
 	switch {
 	case o.Runner != nil:

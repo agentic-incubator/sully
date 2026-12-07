@@ -2,6 +2,7 @@ package brief
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -150,27 +151,41 @@ func count(n int, thing string) string {
 	return fmt.Sprintf("%d %ss", n, thing)
 }
 
+// input is the text of one call to the model, and the sections whose mail it holds.
+type input struct {
+	text     string
+	sections []string
+}
+
 // inputs lays the bundle out as the model's input. With limit 0 it is one text. With a limit, in bytes,
 // it is as many texts as it takes for each to fit, cut between entries: a model with a small context
-// reads the window in several calls. Every text opens with the header. A message stands in full the
-// first time a text names it, so no text points at something only another one shows. A block marked
-// whole is never cut in two.
+// reads the window in several calls. A text fits when it, with the extra bytes of instructions that
+// each section in it brings (extra), is no longer than the limit. Every text opens with the header. A
+// message stands in full the first time a text names it, so no text points at something only another
+// one shows. A block marked whole is never cut in two.
 //
 // One entry larger than the limit still goes out, alone: there is nothing smaller to send.
-func (b Bundle) inputs(fence agent.Fence, limit int, now time.Time) []string {
+func (b Bundle) inputs(fence agent.Fence, limit int, now time.Time, extra func(section string) int) []input {
 	loc := now.Location()
 	header := b.header(now)
-	var texts []string
+	var texts []input
 	var cur strings.Builder
 	shown := map[int]bool{} // the messages that stand in full in the text being built
-	units := 0
+	var sections []string   // the sections whose mail is in it
+	units, used := 0, 0     // used: the bytes of instructions those sections bring
 	flush := func() {
 		if units > 0 {
-			texts = append(texts, cur.String())
+			texts = append(texts, input{text: cur.String(), sections: sections})
 		}
 		cur.Reset()
 		cur.WriteString(header)
-		shown, units = map[int]bool{}, 0
+		shown, units, sections, used = map[int]bool{}, 0, nil, 0
+	}
+	adds := func(section string) int {
+		if section == "" || extra == nil || slices.Contains(sections, section) {
+			return 0
+		}
+		return extra(section)
 	}
 	flush()
 	render := func(e entry) string {
@@ -208,12 +223,16 @@ func (b Bundle) inputs(fence agent.Fence, limit int, now time.Time) []string {
 			if !titled {
 				head = title
 			}
-			if limit > 0 && units > 0 && cur.Len()+len(head)+len(text) > limit {
+			if limit > 0 && units > 0 && cur.Len()+used+adds(bl.section)+len(head)+len(text) > limit {
 				flush()
 				head, text = title, ""
 				for _, e := range group {
 					text += render(e) // again: what the last text showed in full, this one has not seen
 				}
+			}
+			used += adds(bl.section)
+			if bl.section != "" && !slices.Contains(sections, bl.section) {
+				sections = append(sections, bl.section)
 			}
 			cur.WriteString(head + text)
 			titled = true
@@ -223,7 +242,7 @@ func (b Bundle) inputs(fence agent.Fence, limit int, now time.Time) []string {
 	}
 	flush()
 	if len(texts) == 0 {
-		return []string{header}
+		return []input{{text: header}}
 	}
 	return texts
 }

@@ -18,6 +18,14 @@ const maxThreadRefs = 50
 // collapses runs of spaces, so "RE: Fwd:  Kitchen remodel" and "kitchen remodel" compare equal.
 func NormalizeSubject(s string) string { return schema.NormalizeSubject(s) }
 
+// threadByProviderSQL finds the thread the provider named. Its last term (the id is not empty) repeats the
+// WHERE clause of the partial index thread_provider; without it SQLite can't use that index and scans
+// every thread of the account for each new message, which made a first sync of a large mailbox crawl.
+// TestThreadByProviderUsesItsIndex holds the plan in place.
+const threadByProviderSQL = `SELECT id FROM thread
+	WHERE account_id = ? AND provider_thread_id = ? AND provider_thread_id <> ''
+	ORDER BY id LIMIT 1`
+
 // threadInput is what assignThread needs to know about a message that is new to the index.
 type threadInput struct {
 	accountID        int64
@@ -32,7 +40,7 @@ type threadInput struct {
 // assignThread finds the conversation a new message belongs to, or starts one. In order: the provider's
 // own thread id; a reply chain (In-Reply-To / References) that touches a message we know; the same
 // subject within 30 days among mail that shares a participant other than the person themselves.
-func assignThread(ctx context.Context, tx *sql.Tx, in threadInput) (int64, error) {
+func assignThread(ctx context.Context, tx sqlRunner, in threadInput) (int64, error) {
 	lookups := []func() (int64, error){
 		func() (int64, error) { return threadByReferences(ctx, tx, in) },
 		func() (int64, error) { return threadBySubject(ctx, tx, in) },
@@ -40,9 +48,7 @@ func assignThread(ctx context.Context, tx *sql.Tx, in threadInput) (int64, error
 	if in.providerThreadID != "" {
 		// The provider knows best: when it names the thread, nothing else is tried.
 		lookups = []func() (int64, error){func() (int64, error) {
-			return oneID(tx.QueryRowContext(ctx,
-				`SELECT id FROM thread WHERE account_id = ? AND provider_thread_id = ? ORDER BY id LIMIT 1`,
-				in.accountID, in.providerThreadID))
+			return oneID(tx.QueryRowContext(ctx, threadByProviderSQL, in.accountID, in.providerThreadID))
 		}}
 	}
 	for _, find := range lookups {
@@ -69,7 +75,7 @@ func oneID(row *sql.Row) (int64, error) {
 	return id, err
 }
 
-func threadByReferences(ctx context.Context, tx *sql.Tx, in threadInput) (int64, error) {
+func threadByReferences(ctx context.Context, tx sqlRunner, in threadInput) (int64, error) {
 	refs := in.refs
 	if len(refs) > maxThreadRefs {
 		refs = refs[len(refs)-maxThreadRefs:] // the nearest ancestors are last
@@ -109,7 +115,7 @@ func threadByReferences(ctx context.Context, tx *sql.Tx, in threadInput) (int64,
 		ORDER BY m.received_at DESC LIMIT 1`, args...))
 }
 
-func threadBySubject(ctx context.Context, tx *sql.Tx, in threadInput) (int64, error) {
+func threadBySubject(ctx context.Context, tx sqlRunner, in threadInput) (int64, error) {
 	if in.subjectNorm == "" || len(in.participants) == 0 {
 		return 0, nil
 	}
@@ -133,7 +139,7 @@ func threadBySubject(ctx context.Context, tx *sql.Tx, in threadInput) (int64, er
 }
 
 // threadAdd counts a newly recorded message into its thread. The earliest message is the thread's root.
-func threadAdd(ctx context.Context, tx *sql.Tx, threadID int64, hdr string, received int64) error {
+func threadAdd(ctx context.Context, tx sqlRunner, threadID int64, hdr string, received int64) error {
 	// Every expression on the right reads the row as it was before this UPDATE.
 	_, err := tx.ExecContext(ctx, `
 		UPDATE thread SET

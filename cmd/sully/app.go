@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
+	"github.com/agentic-incubator/sully/internal/bridge/applemail"
 	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/recipe"
 	"github.com/agentic-incubator/sully/internal/store"
@@ -179,10 +180,19 @@ func explain(err error) string {
 			"  What to do: nothing has to be done. sully will not try this move again, and\n" +
 			"  `sully file --dry-run` shows the mail that is held back and why."
 	case errors.Is(err, bridge.ErrCopiedNotMoved):
-		return "your mail app copied this message instead of moving it, so it is in both folders; sully will not try again.\n" +
+		return "your mail app put this message in the new folder but also left it where it was; sully will not try again.\n" +
 			"  What happened: " + err.Error() + "\n" +
-			"  What to do: nothing has to be done. If you want it in one place only, take one of the two away\n" +
-			"  in your mail app. `sully file --dry-run` shows the mail that is held back and why."
+			"  What to do: nothing has to be done. On Gmail in Apple Mail this is expected: Mail's scripting can add\n" +
+			"  the folder's label but can't take the Inbox label off. To clear it from the Inbox, archive it in your\n" +
+			"  mail app. Your mail is easy to find either way: search All Mailboxes, or use `sully find`.\n" +
+			"  `sully file --dry-run` shows the mail that is held back and why."
+	case errors.Is(err, applemail.ErrNeedsAccessibility), errors.Is(err, applemail.ErrNeedsAutomation):
+		// For creating folders on Outlook through Mail's New Mailbox menu. sully doctor does not check
+		// these two, so the steps are in the error itself.
+		return "sully needs a permission it does not have yet, to create a month folder on an Outlook account.\n" +
+			"  What happened: " + err.Error() + "\n" +
+			"  What to do: switch it on as the line above says, quit and reopen the app you run sully from, then run\n" +
+			"  sully again. Mail you file into folders that are already there does not need it."
 	case errors.Is(err, bridge.ErrPermission):
 		return "sully needs a permission it does not have yet.\n" +
 			"  What happened: " + err.Error() + "\n" +

@@ -10,7 +10,8 @@ them, nothing else.
 
 - **Send, reply, forward, delete, flag, mark read or unread, or change labels** other than the filing
   move. The only changes sully asks a mail client for are "create this folder" and "move this message".
-  `TestNeverSends` guards the Apple Mail scripts and `TestAddonPermissions` guards the Thunderbird add-on.
+  `TestNeverSends` guards the Apple Mail scripts, `TestMenuScripts` the one that creates Outlook folders
+  through Mail's New Mailbox menu, and `TestAddonPermissions` the Thunderbird add-on.
 - **Let the model file mail.** Filing runs from fixed rules in the watcher and `sully file`, never from a
   tool call and never from anything mail text says. Every tool the model gets is read-only and runs on
   the read-only database handle (`TestToolsAreReadOnly`). The brief writer gets no tools at all
@@ -36,7 +37,7 @@ Drafts, when they come, stay drafts: saved in the client for the person to revie
 |---|---|
 | `cmd/sully` | The CLI: accounts, bridge, sync, watch, file, unfile, find, ask, subs, open, embed, brief, review, extract, schedule, engine, config, skills, mcp, forget, doctor. `wiring.go` is the one place commands get the index, the bridge, the model and the tools |
 | `internal/bridge` | The one door to a mail client: `Source` (read) and `Organizer` (ensure folder, move). `fake/` is an in-memory client for tests; `mailtext/` turns HTML mail into plain text and links for both bridges |
-| `internal/bridge/applemail` | Envelope Index reader, `.emlx` reader, JXA scripts (in `bridges/applemail/`) run by `osascript` |
+| `internal/bridge/applemail` | Envelope Index reader, `.emlx` reader, JXA scripts and one AppleScript (in `bridges/applemail/`) run by `osascript`. On Exchange accounts folders are made through Mail's New Mailbox menu (`mailboxmenu.go`), since scripted ones stay on the Mac |
 | `internal/bridge/thunderbird` | The bridge to the companion add-on in `bridges/thunderbird/`: native-messaging host, the `wire/` protocol and its rules, a stand-in add-on for tests |
 | `internal/store` | sully's SQLite index: schema, migrations, FTS5, the write API, a read-only handle for tools |
 | `internal/syncer` | Copies metadata from a bridge into the index |
@@ -51,7 +52,7 @@ Drafts, when they come, stay drafts: saved in the client for the person to revie
 | `internal/recipe` | The brief's section catalog, recipe validation, prompt assembly |
 | `internal/brief`, `guard`, `render`, `deliver` | Write, check, lay out and deliver a brief (carried over from willy) |
 | `internal/review` | Purchase extraction and the annual review; totals are added up in Go |
-| `internal/schedule` | launchd and systemd user units for `watch` and `brief` |
+| `internal/schedule` | launchd and systemd user units for `watch`, `brief` and the nightly embed |
 | `internal/skills` | Installs the skills for each agent |
 | `internal/textcut`, `internal/atomicfile` | Two small shared helpers: cut text to a length without splitting a character; write a file in one step with its mode |
 | `tools/` | Build and test helpers: `mkxpi` packs the Thunderbird add-on, `fakeosascript` stands in for `osascript` in tests |

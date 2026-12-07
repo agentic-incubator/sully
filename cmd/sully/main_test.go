@@ -184,10 +184,19 @@ func (w *world) sullyWith(ctx context.Context, typed string, args ...string) res
 	var stdout, stderr bytes.Buffer
 	code := run(ctx, append([]string{"--config", w.config, "--db", w.db}, args...), strings.NewReader(typed), &stdout, &stderr)
 	res := result{code: code, stdout: stdout.String(), stderr: stderr.String()}
-	if after := w.mailFolder(); after != before {
-		w.t.Errorf("sully %s changed the Mail folder itself.\nbefore:\n%s\nafter:\n%s", strings.Join(args, " "), before, after)
-	}
 	changes, texts := w.asked()
+	if after := w.mailFolder(); after != before {
+		// The made-up Mail writes its own index and moves message files when sully asks it for a change,
+		// as the real Mail does. Only then, and only in files it wrote, is a change not counted against
+		// sully.
+		if changes > changesBefore {
+			own := w.mailApp().Wrote
+			before, after = withoutFiles(before, own), withoutFiles(after, own)
+		}
+		if after != before {
+			w.t.Errorf("sully %s changed the Mail folder itself.\nbefore:\n%s\nafter:\n%s", strings.Join(args, " "), before, after)
+		}
+	}
 	if n := changes - changesBefore; n > 0 && (len(args) == 0 || !filesMail[args[0]]) {
 		w.t.Errorf("sully %s asked a mail app for %d change(s) (a folder or a move); only %v may", strings.Join(args, " "), n, filesMail)
 	}
@@ -203,7 +212,7 @@ func (w *world) sullyWith(ctx context.Context, typed string, args ...string) res
 func (w *world) asked() (changes, texts int) {
 	w.t.Helper()
 	apple := w.requests()
-	changes, texts = apple[scripts.EnsureMailbox]+apple[scripts.Move], apple[scripts.Body]
+	changes, texts = apple[scripts.EnsureMailbox]+apple[scripts.NewMailbox]+apple[scripts.Move], apple[scripts.Body]
 	if w.tb != nil {
 		changes += w.tb.Count(wire.OpEnsureFolder) + w.tb.Count(wire.OpMove)
 		texts += w.tb.Count(wire.OpBody)
@@ -279,6 +288,27 @@ func (w *world) mailFolder() string {
 	return sb.String()
 }
 
+// withoutFiles leaves the lines of the named files out of a mailFolder listing.
+func withoutFiles(listing string, paths []string) string {
+	skip := map[string]bool{}
+	for _, p := range paths {
+		skip[p] = true
+	}
+	var kept []string
+	for _, line := range strings.Split(listing, "\n") {
+		path := line
+		if i := strings.LastIndex(line, " "); i > 0 {
+			if j := strings.LastIndex(line[:i], " "); j > 0 {
+				path = line[:j]
+			}
+		}
+		if !skip[path] {
+			kept = append(kept, line)
+		}
+	}
+	return strings.Join(kept, "\n")
+}
+
 // ok runs sully and fails the test unless it exits with 0.
 func (w *world) ok(args ...string) result {
 	w.t.Helper()
@@ -313,10 +343,10 @@ func (w *world) onlyEnsureAndMove() {
 	for script, n := range w.requests() {
 		switch script {
 		case scripts.Ping, scripts.Accounts, scripts.Body: // these only ask
-		case scripts.EnsureMailbox, scripts.Move: // the only two changes sully may ask for
+		case scripts.EnsureMailbox, scripts.NewMailbox, scripts.Move: // the only two changes sully may ask for: a folder (by script, or through the menu on Exchange) and a move
 		default:
-			w.t.Errorf("sully ran the script %q %d time(s); it may only run %s, %s, %s, %s and %s",
-				script, n, scripts.Ping, scripts.Accounts, scripts.Body, scripts.EnsureMailbox, scripts.Move)
+			w.t.Errorf("sully ran the script %q %d time(s); it may only run %s, %s, %s, %s, %s and %s",
+				script, n, scripts.Ping, scripts.Accounts, scripts.Body, scripts.EnsureMailbox, scripts.NewMailbox, scripts.Move)
 		}
 	}
 }

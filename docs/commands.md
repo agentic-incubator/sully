@@ -19,6 +19,10 @@ How sully talks to each mail program is in [bridges.md](bridges.md).
 
 ## Filing
 
+> Use 0.1.1 or newer for filing, and start with `sully file --dry-run`. On Gmail a filed message also
+> stays in the Inbox, and on Outlook new month folders need the Accessibility permission. See
+> [known limits](filing.md#known-limits).
+
 | Command | What it does |
 | --- | --- |
 | `sully watch` | the background service: record new mail, file what is due |
@@ -41,6 +45,7 @@ How filing works, step by step, is in [filing.md](filing.md).
 | `sully subs` | newsletters, shops and services that keep writing to you |
 | `sully open <id>` | open one message in your mail app |
 | `sully embed` | prepare mail for search by meaning (catch up) |
+| `sully embed --scheduled` | the nightly job: prepare what waits, until embed.until |
 
 ## The brief and the year in review
 

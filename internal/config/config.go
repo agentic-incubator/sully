@@ -170,7 +170,15 @@ type Embed struct {
 	Dims     int    `toml:"dims"`      // vector size; 0 = the model's own
 	Batch    int    `toml:"batch"`     // messages per request
 	MaxChars int    `toml:"max_chars"` // how much of a message is embedded
+	// At and Until bound the nightly job that prepares the mail still waiting (`sully embed
+	// --scheduled`): it starts at At, stops at Until, and carries on the next night. "02:00" and
+	// "06:00"; the stretch may run past midnight.
+	At    string `toml:"at"`
+	Until string `toml:"until"`
 }
+
+// Night is the stretch of the day in which the nightly job prepares mail for search by meaning.
+func (e Embed) Night() (Quiet, error) { return ParseQuiet(e.At + "-" + e.Until) }
 
 // Review is the annual review. The categories are fixed in code (ReviewCategories).
 type Review struct {
@@ -230,6 +238,8 @@ func Default() Config {
 			Model:    "nomic-embed-text",
 			Batch:    16,
 			MaxChars: 6000,
+			At:       "02:00",
+			Until:    "06:00",
 		},
 		Review:   Review{Skip: []string{}},
 		Tools:    Tools{MaxCalls: 12, ReadMaxChars: 8000, ResultLimit: 20},

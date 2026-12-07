@@ -116,6 +116,36 @@ WantedBy=timers.target
 `
 }
 
+// embedUnit runs one night of preparing mail for search by meaning, at a low priority, and exits.
+func (j job) embedUnit() string {
+	return unitNote + `
+[Unit]
+Description=sully: prepare mail for search by meaning, at night
+
+[Service]
+Type=oneshot
+ExecStart=` + quoteExec(j.embedArgs()) + "\n" + j.envLines() + `Nice=10
+IOSchedulingClass=idle
+` + logLines(j.embedLog())
+}
+
+// embedTimerUnit starts the nightly job at embed.at. A start missed while the computer was off runs at
+// the next boot; `sully embed --scheduled` then does nothing unless it is still the night.
+func (j job) embedTimerUnit() string {
+	at := fmt.Sprintf("%02d:%02d", j.embedAt.hour, j.embedAt.minute)
+	return unitNote + `
+[Unit]
+Description=sully: start preparing mail for search by meaning every day at ` + at + `
+
+[Timer]
+OnCalendar=*-*-* ` + at + `:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+`
+}
+
 func (c cadence) timerLines() string {
 	switch {
 	case c.daily:

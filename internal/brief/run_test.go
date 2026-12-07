@@ -110,6 +110,10 @@ func TestRun(t *testing.T) {
 	if res.Messages != 10 || res.Read != 5 {
 		t.Errorf("messages = %d, read = %d, want 10 and 5", res.Messages, res.Read)
 	}
+	// The count at the top of the brief and Result.Total are the same number: all the window's mail.
+	if res.Total != 10 || res.Cut != 0 || !strings.Contains(res.Markdown, "\n10 messages in 2 accounts,") {
+		t.Errorf("total = %d, cut = %d; the brief's summary line must give the same total:\n%s", res.Total, res.Cut, res.Markdown)
+	}
 	if len(h.model.calls) != 1 {
 		t.Fatalf("the model was called %d times, want once", len(h.model.calls))
 	}
@@ -670,7 +674,7 @@ func (f forbidden) NeedsYou(context.Context, query.LoopOptions) ([]query.Loop, e
 	return nil, nil
 }
 
-func (f forbidden) WaitingOn(context.Context, time.Duration) ([]query.Loop, error) {
+func (f forbidden) WaitingOnSince(context.Context, time.Duration, time.Time) ([]query.Loop, error) {
 	f.touched("the index (WaitingOn)")
 	return nil, nil
 }
@@ -769,7 +773,7 @@ func TestPreview(t *testing.T) {
 	for _, want := range []string{
 		previewNotice,
 		"55 messages in 2 accounts",
-		"## Needs you (8)", "- and 3 more",
+		"## Needs you (7)", "- and 2 more",
 		"[open](https://example.com/sample-mail/11)", // #m1 is the sample's message 11
 		"[unsubscribe](https://streamco.example.com/unsubscribe?u=42)",
 		"[amount removed]", // the $75.00 fee the model made up
@@ -782,12 +786,12 @@ func TestPreview(t *testing.T) {
 		}
 	}
 	// Both prize links are gone: one the model made up, one from a message that tried to give orders.
-	for _, bad := range []string{"prizes.example.org", "prizes.example.net", "$75.00", "(#m", "Chris Wood"} { // Chris Wood is under the fold
+	for _, bad := range []string{"prizes.example.org", "prizes.example.net", "$75.00", "(#m", "bins go out"} { // the question about the bins is under the fold
 		if strings.Contains(res.Markdown, bad) {
 			t.Errorf("the preview's Markdown still holds %q", bad)
 		}
 	}
-	if !strings.Contains(res.Full, "Chris Wood") || !strings.Contains(res.HTML, "Chris Wood") {
+	if !strings.Contains(res.Full, "bins go out") || !strings.Contains(res.HTML, "bins go out") {
 		t.Error("the page should keep what the Markdown folds away")
 	}
 	if !strings.Contains(res.HTML, "This is a preview.") {
@@ -807,7 +811,7 @@ func TestPreviewWithDefaultSettings(t *testing.T) {
 			return "## At a glance\nA busy day.\n\n## Needs you\n- **Acme billing** (Outlook, VIP): disputes invoice 2291. [open](#m1)\n"
 		}
 		if strings.Contains(input, "== Security ==") {
-			return "## Security\n- **CloudBox**: your password was changed. [open](#m26)\n"
+			return "## Security\n- **CloudBox**: your password was changed. [open](#m24)\n"
 		}
 		return ""
 	}}

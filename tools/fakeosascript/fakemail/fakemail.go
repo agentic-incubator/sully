@@ -5,7 +5,7 @@
 // does in Go what that script would ask Mail to do, against a small State. The command
 // tools/fakeosascript wraps it as a stand-in for the osascript program.
 //
-// It is a test tool only: it never touches Mail, and it can do nothing but what the five scripts do.
+// It is a test tool only: it never touches Mail, and it can do nothing but what sully's scripts do.
 package fakemail
 
 import (
@@ -29,6 +29,30 @@ type State struct {
 	FailMove map[string]string `json:"fail_move,omitempty"`
 	// Calls records every script run, in order.
 	Calls []Call `json:"calls,omitempty"`
+
+	// Index is the made-up Envelope Index of this Mail. When it is set, a folder Mail creates and a
+	// move Mail makes are written into it, as Mail's own sync does: sully reads only the index, and
+	// checks there that a move really happened.
+	Index string `json:"index,omitempty"`
+	// Habits says, per account id, how the account's server treats a move: HabitRenumber or
+	// HabitKeepsSource. An account with none keeps the message's number, and a Gmail message has its
+	// folder label swapped.
+	Habits map[string]string `json:"habits,omitempty"`
+	// HoldSync keeps moves out of the index until SyncIndex is called, as when Mail is slow to sync.
+	HoldSync bool `json:"hold_sync,omitempty"`
+	// Pending holds the moves made while HoldSync was on.
+	Pending []PendingMove `json:"pending,omitempty"`
+	// Wrote lists every file the made-up Mail itself has changed (the index, moved message files), so
+	// a test that checks sully never writes Mail's files can leave Mail's own writes out.
+	Wrote []string `json:"wrote,omitempty"`
+
+	// new_mailbox (Mail's New Mailbox menu, for Exchange accounts). By default it makes the one level
+	// asked for. MenuFail makes it answer with this code before it clicks anything
+	// ("NEEDS_ACCESSIBILITY", "WRONG_PLACE" ...). MenuMakesNothing makes the click change nothing, and
+	// MenuAlsoMakes makes it create this other folder path in the same account as well.
+	MenuFail         string `json:"menu_fail,omitempty"`
+	MenuMakesNothing bool   `json:"menu_makes_nothing,omitempty"`
+	MenuAlsoMakes    string `json:"menu_also_makes,omitempty"`
 }
 
 // Account is one made-up account.
@@ -181,6 +205,8 @@ func Run(s *State, source, argJSON string) (string, error) {
 		return s.move(argJSON)
 	case scripts.Body:
 		return s.body(argJSON)
+	case scripts.NewMailbox:
+		return s.newMailbox(argJSON)
 	}
 	return "", fmt.Errorf("fakemail: no behaviour written for the %q script", name)
 }
@@ -213,8 +239,74 @@ func (s *State) ensureMailbox(argJSON string) (string, error) {
 		}
 		s.Mailboxes = append(s.Mailboxes, Mailbox{Account: req.AccountID, Path: path})
 		created = append(created, path)
+		if err := s.addFolder(req.AccountID, path); err != nil {
+			return "", err
+		}
 	}
 	return done(map[string]any{"accountId": req.AccountID, "path": req.Path, "created": created})
+}
+
+func (s *State) newMailbox(argJSON string) (string, error) {
+	var req struct {
+		AccountID    string   `json:"accountId"`
+		ParentLevels []string `json:"parentLevels"`
+		ParentPaths  []string `json:"parentPaths"`
+		Leaf         string   `json:"leaf"`
+		MenuItem     string   `json:"menuItem"`
+		OpenQuote    string   `json:"openQuote"`
+		CloseQuote   string   `json:"closeQuote"`
+	}
+	if err := json.Unmarshal([]byte(argJSON), &req); err != nil {
+		return fail("BAD_REQUEST", "The request was not understood.")
+	}
+	if req.Leaf == "" || strings.Contains(req.Leaf, "/") {
+		return fail("BAD_REQUEST", "The folder name must be one level, with no slash.")
+	}
+	if req.OpenQuote == "" || req.CloseQuote == "" {
+		return fail("BAD_REQUEST", "The quote marks were not given.")
+	}
+	if !strings.HasPrefix(req.MenuItem, "New Mailbox") {
+		return fail("BAD_REQUEST", "The only menu item allowed here is New Mailbox.")
+	}
+	if len(req.ParentLevels) != len(req.ParentPaths) {
+		return fail("BAD_REQUEST", "The parent folder's levels and paths differ.")
+	}
+	if !s.Running {
+		return fail("MAIL_NOT_RUNNING", "Mail is closed.")
+	}
+	if !s.hasAccount(req.AccountID) {
+		return fail("-1728", "Mail can't get that account.")
+	}
+	parent := strings.Join(req.ParentLevels, "/")
+	if parent != "" && !s.HasMailbox(req.AccountID, parent) {
+		return fail("MAILBOX_MISSING", "Mail has no folder at the place the new one should go.")
+	}
+	path := req.Leaf
+	if parent != "" {
+		path = parent + "/" + req.Leaf
+	}
+	if s.HasMailbox(req.AccountID, path) {
+		return done(map[string]any{"clicked": false, "existed": true})
+	}
+	if s.MenuFail != "" {
+		return fail(s.MenuFail, "made-up failure")
+	}
+	if !s.MenuMakesNothing {
+		if err := s.makeFolder(req.AccountID, path); err != nil {
+			return "", err
+		}
+	}
+	if s.MenuAlsoMakes != "" && !s.HasMailbox(req.AccountID, s.MenuAlsoMakes) {
+		if err := s.makeFolder(req.AccountID, s.MenuAlsoMakes); err != nil {
+			return "", err
+		}
+	}
+	return done(map[string]any{"clicked": true, "existed": false})
+}
+
+func (s *State) makeFolder(account, path string) error {
+	s.Mailboxes = append(s.Mailboxes, Mailbox{Account: account, Path: path})
+	return s.addFolder(account, path)
 }
 
 type moveResult struct {
@@ -262,7 +354,9 @@ func (s *State) move(argJSON string) (string, error) {
 		for i := range s.Messages {
 			m := &s.Messages[i]
 			if m.ID == id && m.Account == req.AccountID && m.Mailbox == req.Source {
-				m.Mailbox = req.Destination
+				if s.Habits[req.AccountID] != HabitKeepsSource {
+					m.Mailbox = req.Destination
+				}
 				moved = true
 				break
 			}
@@ -270,6 +364,9 @@ func (s *State) move(argJSON string) (string, error) {
 		if !moved {
 			results = append(results, moveResult{ID: id, Code: "NOT_FOUND", Message: "The message is not in that folder."})
 			continue
+		}
+		if err := s.afterMove(PendingMove{ID: id, Account: req.AccountID, Source: req.Source, Destination: req.Destination}); err != nil {
+			return "", err
 		}
 		results = append(results, moveResult{ID: id, OK: true})
 	}

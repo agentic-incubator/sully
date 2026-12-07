@@ -2,6 +2,9 @@ package fake
 
 import (
 	"context"
+	"errors"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
@@ -94,6 +97,60 @@ func TestMoveCallsCountsRequestsNotMessages(t *testing.T) {
 	}
 	if c.MoveCalls != 2 {
 		t.Errorf("a request the closed client refused was counted: MoveCalls = %d", c.MoveCalls)
+	}
+}
+
+// TestMoveRenumbersLikeExchange: a moved message gets a new ref, as on Exchange. Its old ref alone no
+// longer finds it; with its Message-ID it is still found, as the Apple Mail bridge finds it.
+func TestMoveRenumbersLikeExchange(t *testing.T) {
+	ctx := context.Background()
+	c := New("")
+	c.AddAccount("o", bridge.ProviderOutlook, "dana@example.org")
+	m := c.Deliver("o", "INBOX", bridge.Message{MessageID: "r1@example.org"}, "")
+	month, _ := c.EnsureFolder(ctx, "o", "2026/12")
+
+	byRef := bridge.MessageRef{AccountRef: "o", FolderRef: m.FolderRef, Ref: m.Ref} // no Message-ID
+	res, err := c.Move(ctx, []bridge.MessageRef{byRef}, month)
+	if err != nil || res[0].Err != nil {
+		t.Fatalf("a message found by its ref alone: %+v %v", res, err)
+	}
+	if res[0].NewRef == "" || res[0].NewRef == m.Ref {
+		t.Fatalf("NewRef = %q, want a new ref (was %q)", res[0].NewRef, m.Ref)
+	}
+	inbox := bridge.Folder{AccountRef: "o", Ref: "o:INBOX", Path: "INBOX"}
+	stale := bridge.MessageRef{AccountRef: "o", FolderRef: month.Ref, Ref: m.Ref}
+	if res, _ := c.Move(ctx, []bridge.MessageRef{stale}, inbox); !errors.Is(res[0].Err, bridge.ErrNotFound) {
+		t.Errorf("the old ref alone still found the message: %+v", res[0])
+	}
+	stale.MessageID = m.MessageID
+	if res, _ := c.Move(ctx, []bridge.MessageRef{stale}, inbox); res[0].Err != nil || c.Where(m.MessageID) != "INBOX" {
+		t.Errorf("the old ref with the Message-ID: %+v, message in %q", res[0], c.Where(m.MessageID))
+	}
+}
+
+// TestGmailHabitKeepsTheSource: with HabitKeepsSource a move only adds the destination label. The
+// message stays where it was, and Move says so instead of reporting a move.
+func TestGmailHabitKeepsTheSource(t *testing.T) {
+	ctx := context.Background()
+	c := New("")
+	c.AddAccount("g", bridge.ProviderGmail, "dana@example.com")
+	c.Habits = map[string]string{"g": HabitKeepsSource}
+	m := c.Deliver("g", "INBOX", bridge.Message{MessageID: "g1@example.org"}, "")
+	month, _ := c.EnsureFolder(ctx, "g", "2026/12")
+
+	res, err := c.Move(ctx, []bridge.MessageRef{bridge.RefOf(m)}, month)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(res[0].Err, bridge.ErrCopiedNotMoved) || !strings.Contains(res[0].Err.Error(), `labelled "2026/12" but still in the Inbox`) {
+		t.Errorf("a Gmail move that only labels: %v", res[0].Err)
+	}
+	if res[0].NewRef != "" || c.Where(m.MessageID) != "INBOX" {
+		t.Errorf("NewRef %q, message in %q: it must stay in the Inbox", res[0].NewRef, c.Where(m.MessageID))
+	}
+	page, _ := c.Messages(ctx, bridge.ListQuery{AccountRef: "g"})
+	if len(page.Messages) != 1 || !slices.Contains(page.Messages[0].Labels, "2026/12") || page.Messages[0].Ref != m.Ref {
+		t.Errorf("listing after the move: %+v", page.Messages)
 	}
 }
 

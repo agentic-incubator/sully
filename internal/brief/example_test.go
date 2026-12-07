@@ -73,7 +73,7 @@ func ExampleRun() {
 
 	// Output:
 	// Mail brief, Saturday 5 December
-	// 36 messages, 20 read; 1 invented link removed; 2 under Heads-up
+	// 34 messages, 18 read; 1 invented link removed; 2 under Heads-up
 	// delivered: preview-2026-12-05-0600 as markdown
 	//
 	// ## Needs you (2)

@@ -181,11 +181,20 @@ func (e *Engine) NeedsYou(ctx context.Context, opts LoopOptions) ([]Loop, error)
 // `after` ago, and nobody has written back. The longest wait comes first. It looks back as far as the
 // engine's LoopHorizon (45 days); older silence is taken as an answer.
 func (e *Engine) WaitingOn(ctx context.Context, after time.Duration) ([]Loop, error) {
+	return e.WaitingOnSince(ctx, after, e.now().Add(-e.opts.LoopHorizon))
+}
+
+// WaitingOnSince is WaitingOn for the person's mail sent at or after since, however long ago that is.
+// The zero time means all of it: a conversation stays listed until somebody answers.
+func (e *Engine) WaitingOnSince(ctx context.Context, after time.Duration, since time.Time) ([]Loop, error) {
 	now := e.now()
 	if after < 0 {
 		after = 0
 	}
-	last, err := e.lastMessages(ctx, now.Add(-e.opts.LoopHorizon))
+	if since.IsZero() {
+		since = time.Unix(0, 0)
+	}
+	last, err := e.lastMessages(ctx, since)
 	if err != nil {
 		return nil, err
 	}

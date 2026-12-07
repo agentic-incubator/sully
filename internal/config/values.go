@@ -188,14 +188,25 @@ const (
 	kindInt
 	kindNumber
 	kindDuration
+	kindDurationOrUntilAnswered // a length of time, or UntilAnswered (brief.waiting-on.after only)
 )
+
+// UntilAnswered is the one value besides a length of time that brief.waiting-on.after takes: keep
+// listing a message that waits for an answer until it gets one. Case and extra spaces are ignored when
+// it is read; it is kept in this form.
+const UntilAnswered = "until answered"
+
+// untilAnswered reports whether s says UntilAnswered, ignoring case and extra spaces.
+func untilAnswered(s string) bool {
+	return strings.Join(strings.Fields(strings.ToLower(s)), " ") == UntilAnswered
+}
 
 // knownOptions are the section options the design names. They are listed by Keys and type-checked.
 // Options outside this table still load and save: the catalog can grow without touching this package.
 var knownOptions = map[string]map[string]optionKind{
 	"needs-you":         {"vip": kindList, "include_cc": kindBool},
 	"deadlines":         {"horizon": kindDuration},
-	"waiting-on":        {"after": kindDuration},
+	"waiting-on":        {"after": kindDurationOrUntilAnswered},
 	"money":             {"min_amount": kindNumber, "totals": kindBool},
 	"subscriptions":     {"renewals_within": kindDuration},
 	"threads":           {"max": kindInt},
@@ -251,8 +262,11 @@ func checkOption(kind optionKind, v any) error {
 		default:
 			return fmt.Errorf("must be a number")
 		}
-	case kindDuration:
+	case kindDuration, kindDurationOrUntilAnswered:
 		s, ok := v.(string)
+		if ok && kind == kindDurationOrUntilAnswered && untilAnswered(s) {
+			return nil
+		}
 		if !ok {
 			if n, isInt := v.(int64); isInt && n == 0 {
 				return nil
@@ -309,7 +323,10 @@ func parseOption(kind optionKind, known bool, value string) (any, error) {
 			return nil, fmt.Errorf("must be a number, got %q", value)
 		}
 		return f, nil
-	case kindDuration:
+	case kindDuration, kindDurationOrUntilAnswered:
+		if kind == kindDurationOrUntilAnswered && untilAnswered(value) {
+			return UntilAnswered, nil
+		}
 		d, err := ParseDuration(value)
 		if err != nil {
 			return nil, err

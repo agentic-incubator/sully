@@ -1126,15 +1126,15 @@
       <div>
         <h3>Filing moves your real mail</h3>
         <p>When sully files, the messages really move, at Gmail or Outlook too: out of the Inbox and into month folders. On your phone and on the web, your Inbox will look shorter. Mail that was already in your Inbox before setup is left alone unless you ask for a backfill.</p>
-        <p>Try <code>sully file --dry-run</code> first to see what would move. <code>sully unfile</code> moves a day, a month or everything back.</p>
+        <p>Try <code>sully file --dry-run</code> first to see what would move. <code>sully unfile</code> moves a day, a month or everything back. <strong>In 0.1.0, only preview filing:</strong> a Gmail message also stays in the Inbox, and <code>sully unfile</code> does not work for Gmail or Outlook. Both are being fixed in 0.1.1. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/filing.md#known-issues-in-010">Known issues</a>.</p>
       </div>
     </div>
 
     <div class="warn-pair">
       <div class="warn-card">
         <span class="sign" aria-hidden="true"><svg viewBox="0 0 64 64"><path class="k" d="M32 6L60 55H4Z" fill="#FFD23F"/><path d="M32 24v15" stroke="#1D1238" stroke-width="6" stroke-linecap="round"/><circle cx="32" cy="47" r="3.5" fill="#1D1238"/></svg></span>
-        <h3>Not yet tried for real</h3>
-        <p>Every part is built and tested, but only against made-up mail and stand-ins. sully has not yet run against a real Apple Mail, a real Thunderbird, a live model, a live MCP client or Notion. Try it on mail you can afford to have moved. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md#not-yet-tried-for-real">What is still untried</a>.</p>
+        <h3>Only partly tried for real</h3>
+        <p>sully has been run with the real Apple Mail on macOS 27: reading, search, threads, &ldquo;more like this&rdquo; and subscriptions work; filing has known issues until 0.1.1 (<a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md#tried-on-a-real-mac">what the test showed</a>). Thunderbird, live models, live MCP clients and Notion were tested against stand-ins only. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md#not-yet-tried-for-real">What is still untried</a>.</p>
       </div>
       <div class="warn-card">
         <span class="sign" aria-hidden="true"><svg viewBox="0 0 64 64"><path class="k" d="M32 6L60 55H4Z" fill="#FFD23F"/><path d="M32 24v15" stroke="#1D1238" stroke-width="6" stroke-linecap="round"/><circle cx="32" cy="47" r="3.5" fill="#1D1238"/></svg></span>
@@ -1188,7 +1188,7 @@
           <dt>When Mail is closed</dt>
           <dd>Reading still works. To move mail, sully opens Mail in the background and waits for it.</dd>
           <dt>Tried for real?</dt>
-          <dd>Not yet. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md#real-apple-mail">What a first run must confirm</a>.</dd>
+          <dd>Yes, on macOS 27: reading works; filing has known issues until 0.1.1. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md#tried-on-a-real-mac">What the test showed</a>.</dd>
         </dl>
       </article>
       <article class="prog prog-thunder">
@@ -1263,7 +1263,7 @@ sully skills install --agent all</code></pre>
           <li><div class="code" data-copy="sully bridge install --client thunderbird"><pre><code>sully bridge install --client thunderbird</code></pre><button type="button" class="copy" hidden>Copy</button></div><span>For Thunderbird only: writes the helper file and saves the add-on for you to add.</span></li>
           <li><div class="code" data-copy="sully file --dry-run"><pre><code>sully file --dry-run</code></pre><button type="button" class="copy" hidden>Copy</button></div><span>Shows what would be filed. Nothing moves.</span></li>
           <li><div class="code" data-copy="sully brief preview"><pre><code>sully brief preview</code></pre><button type="button" class="copy" hidden>Copy</button></div><span>Tries your brief&rsquo;s settings on a made-up mailbox.</span></li>
-          <li><div class="code" data-copy="sully schedule install"><pre><code>sully schedule install</code></pre><button type="button" class="copy" hidden>Copy</button></div><span>Watches your mail and writes your brief in the background.</span></li>
+          <li><div class="code" data-copy="sully schedule install"><pre><code>sully schedule install</code></pre><button type="button" class="copy" hidden>Copy</button></div><span>Watches your mail and writes your brief in the background. In 0.1.0, add <code>--no-watch</code> to set up the brief only, until 0.1.1 fixes filing.</span></li>
         </ol>
       </article>
     </div>

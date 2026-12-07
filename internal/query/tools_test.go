@@ -525,7 +525,8 @@ func TestToolsAreReadOnly(t *testing.T) {
 			}
 			return err
 		},
-		"WaitingOn": func() error { _, err := e.WaitingOn(ctx, 3*day); return err },
+		"WaitingOn":      func() error { _, err := e.WaitingOn(ctx, 3*day); return err },
+		"WaitingOnSince": func() error { _, err := e.WaitingOnSince(ctx, 3*day, time.Time{}); return err },
 		"Window": func() error {
 			w, err := e.Window(ctx, ago(day), fixedNow)
 			if err == nil && w.Total != 15 {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -45,6 +46,19 @@ type Writer struct {
 //
 // When nothing arrived the brief says so in one line, and the model is not called.
 func (w Writer) Write(ctx context.Context, b Bundle) (string, error) {
+	md, _, err := w.WriteStats(ctx, b)
+	return md, err
+}
+
+// WriteStats is Write, and says how much was sent to the model: Stats.Texts and the counts with it
+// come from the bundle, the calls from this writing.
+func (w Writer) WriteStats(ctx context.Context, b Bundle) (string, Stats, error) {
+	st := b.textStats()
+	md, err := w.write(ctx, b, &st)
+	return md, st, err
+}
+
+func (w Writer) write(ctx context.Context, b Bundle, st *Stats) (string, error) {
 	now := w.Now
 	if now.IsZero() {
 		now = b.End
@@ -66,14 +80,21 @@ func (w Writer) Write(ctx context.Context, b Bundle) (string, error) {
 	if fence.ID() == "" {
 		fence = agent.NewFence()
 	}
-	system, instruction := w.prompt(r, fence)
-	inputs := b.inputs(fence, w.limit(system, instruction), now)
+	// Each call is told only about the sections whose mail it holds, and the ones written from all of
+	// it. The instructions are a large part of a call to a model with a small context: what they do not
+	// take is room for mail, so the window goes in fewer calls.
+	p := w.planner(r, fence)
+	inputs := b.inputs(fence, p.limit, now, p.extra)
 	texts := make([]string, 0, len(inputs))
-	for i, input := range inputs {
-		if i == 1 {
-			// The line on top is written once, from the first and most urgent part of the mail.
-			system, instruction = w.prompt(without(r, recipe.AtAGlance), fence)
+	for i, in := range inputs {
+		input := in.text
+		// The line on top is written once, from the first and most urgent part of the mail.
+		part := p.recipe(in.sections, i == 0)
+		if len(part.ModelSections()) == 0 {
+			continue // mail only the line on top was to be written from, after the part that wrote it
 		}
+		system, instruction := w.prompt(part, fence)
+		st.call(system, instruction, input)
 		out, err := w.Model.Complete(ctx, system, instruction, input)
 		if err != nil {
 			if len(inputs) > 1 {
@@ -92,30 +113,92 @@ func (w Writer) Write(ctx context.Context, b Bundle) (string, error) {
 	return stitch(b, r, texts, now), nil
 }
 
+// planner says how the window is split into calls: how many bytes of input and instructions one call
+// may hold, and how much each section's instructions add to a call that has its mail.
+type planner struct {
+	r     recipe.Recipe
+	every []string // the sections written from all of the mail, in every call: the line on top, the dates
+	limit int      // the bytes of input, and of the instructions for the sections in it, that fit; 0: no limit
+	cost  map[string]int
+}
+
+func (w Writer) planner(r recipe.Recipe, fence agent.Fence) planner {
+	p := planner{r: r, cost: map[string]int{}}
+	for _, name := range []string{recipe.AtAGlance, recipe.Deadlines} {
+		if r.Has(name) {
+			p.every = append(p.every, name)
+		}
+	}
+	size := func(names ...string) int {
+		system, instruction := w.prompt(r.Only(names...), fence)
+		return len(system) + len(instruction)
+	}
+	base := size(p.every...)
+	p.limit = w.limit(base)
+	for _, s := range r.ModelSections() {
+		if !slices.Contains(p.every, s.Name) {
+			p.cost[s.Name] = max(size(append(slices.Clone(p.every), s.Name)...)-base, 0)
+		}
+	}
+	return p
+}
+
+// extra is how many bytes the instructions for a section add to a call.
+func (p planner) extra(section string) int { return p.cost[section] }
+
+// recipe is the part of the recipe one call writes: the sections whose mail it holds, the dates, and
+// in the first call the line on top.
+func (p planner) recipe(sections []string, first bool) recipe.Recipe {
+	names := slices.Clone(sections)
+	for _, name := range p.every {
+		if first || name != recipe.AtAGlance {
+			names = append(names, name)
+		}
+	}
+	return p.r.Only(names...)
+}
+
 // prompt is the recipe's instructions, with the rule that explains the fence added to the system part.
 func (w Writer) prompt(r recipe.Recipe, fence agent.Fence) (system, instruction string) {
 	system, instruction = r.Prompt()
 	return strings.TrimRight(system, "\n") + "\n\n" + fence.Rule() + "\n", instruction
 }
 
+// Limits is how much message text a brief written by w reads, for the recipe r: more for a model that
+// can take in more.
+//
+// With no budget, or a small one, it is the default (2000 characters of a message, 60000 in all): a
+// model with a small context then reads the window in several calls. With a large budget, half of what
+// one call can take is for message text, so that the window still goes in one call with room for the
+// list of messages around it. One message gets a fifteenth of that, at least the default 2000 characters
+// and at most 8000, so that more messages are read whole.
+func (w Writer) Limits(r recipe.Recipe) Limits {
+	if w.Budget <= 0 {
+		return Limits{}
+	}
+	if len(w.Recipe.Sections) > 0 {
+		r = w.Recipe
+	}
+	system, instruction := w.prompt(r, agent.FenceWithID("limit"))
+	total := w.limit(len(system)+len(instruction)) / 2
+	if total <= defaultTotalChars {
+		return Limits{}
+	}
+	return Limits{TotalChars: total, BodyChars: min(max(total/15, defaultBodyChars), maxBodyChars)}
+}
+
+// bytesPerToken is how many bytes of text the writer counts for one token. Real text runs to about
+// four; three leaves room.
+const bytesPerToken = 3
+
 // limit is how many bytes of input fit in one call: the budget in tokens, at about three bytes a token,
 // six tenths of it for the input (the rest is for the instructions' overhead and the answer), less the
-// instructions themselves. Zero means no limit.
-func (w Writer) limit(system, instruction string) int {
+// instructions, which take prompt bytes. Zero means no limit.
+func (w Writer) limit(prompt int) int {
 	if w.Budget <= 0 {
 		return 0
 	}
-	return max(w.Budget*3*6/10-len(system)-len(instruction), 1000)
-}
-
-func without(r recipe.Recipe, name string) recipe.Recipe {
-	var names []string
-	for _, s := range r.Sections {
-		if s.Name != name {
-			names = append(names, s.Name)
-		}
-	}
-	return r.Only(names...)
+	return max(w.Budget*bytesPerToken*6/10-prompt, 1000)
 }
 
 // clean takes off what a model may put around its answer: a code fence around the whole text.

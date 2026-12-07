@@ -368,12 +368,11 @@ func TestWriteInParts(t *testing.T) {
 		return out.String()
 	}}
 	w := Writer{Model: model, Recipe: r, Now: testEnd, Fence: testFence}
-	system, instruction := w.prompt(r, testFence)
-	w.Budget = (len(system)+len(instruction)+2500)*10/18 + 1 // room for about 2500 bytes of mail in a call
-	limit := w.limit(system, instruction)
-	if limit < 2400 || limit > 2600 {
-		t.Fatalf("limit = %d", limit)
-	}
+	// Room for about 2500 bytes of mail in a call, next to the instructions for one section and the
+	// ones every call has.
+	system, instruction := w.prompt(r.Only(recipe.AtAGlance, recipe.Deadlines, recipe.NeedsYou), testFence)
+	w.Budget = (len(system)+len(instruction)+2500)*10/18 + 1
+	room := w.Budget * bytesPerToken * 6 / 10 // a call's instructions and input together
 	md, err := w.Write(context.Background(), b)
 	if err != nil {
 		t.Fatal(err)
@@ -388,14 +387,26 @@ func TestWriteInParts(t *testing.T) {
 		if !strings.HasPrefix(c.input, header) {
 			t.Errorf("part %d does not open with the header", i+1)
 		}
-		if len(c.input) > limit && strings.Count(c.input, "\n#m")+strings.Count(c.input, "\n- ") > 1 {
-			t.Errorf("part %d is %d bytes, over the limit of %d", i+1, len(c.input), limit)
+		// A call carries the instructions for its own sections only, so it is measured with them.
+		if size := len(c.system) + len(c.instruction) + len(c.input); size > room && strings.Count(c.input, "\n#m")+strings.Count(c.input, "\n- ") > 1 {
+			t.Errorf("part %d is %d bytes with its instructions, over the %d that fit", i+1, size, room)
 		}
 		if glance := strings.Contains(c.instruction, "`## At a glance`"); glance != (i == 0) {
 			t.Errorf("part %d: only the first part is asked for the line on top (asked: %v)", i+1, glance)
 		}
 		if !strings.Contains(c.system, testFence.Rule()) {
 			t.Errorf("part %d has no fence rule", i+1)
+		}
+		// A part is told about the sections whose mail it holds, and the dates, which come from all mail.
+		for _, s := range r.ModelSections() {
+			asked := strings.Contains(c.instruction, "`## "+s.Heading+"`")
+			switch {
+			case s.Name == recipe.AtAGlance:
+			case s.Name == recipe.Deadlines && !asked:
+				t.Errorf("part %d is not asked for the dates", i+1)
+			case s.Name != recipe.Deadlines && asked != strings.Contains(c.input, recipe.Block(s.Heading)):
+				t.Errorf("part %d: asked for %q is %v, but its mail is in the part: %v", i+1, s.Heading, asked, !asked)
+			}
 		}
 		for _, m := range regexp.MustCompile(`(?m)^(#m\d+) \| `).FindAllStringSubmatch(c.input, -1) {
 			fullIn[m[1]]++

@@ -44,13 +44,14 @@ var ErrTooSlow = errors.New("waited too long for Mail to answer")
 const maxScriptOutput = 32 << 20
 
 // osascriptRunner runs: osascript -l JavaScript - <json>, with the script on standard input. The "-"
-// is what lets a script read from standard input still receive an argument (see man osascript).
+// is what lets a script read from standard input still receive an argument (see man osascript). The
+// new_mailbox script is AppleScript, and runs with -l AppleScript instead (scripts.LanguageOf).
 type osascriptRunner struct {
 	path string
 }
 
 func (r osascriptRunner) Run(ctx context.Context, script, argJSON string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, r.path, "-l", "JavaScript", "-", argJSON)
+	cmd := exec.CommandContext(ctx, r.path, "-l", scripts.LanguageOf(script), "-", argJSON)
 	cmd.Stdin = strings.NewReader(script)
 	var stdout, stderr cappedBuffer
 	stdout.limit, stderr.limit = maxScriptOutput, 64<<10
@@ -176,6 +177,9 @@ func codeInText(text string) string {
 // mapScriptError turns a script's error code (an Apple Event number or one of the scripts' own
 // words) into the errors every bridge reports, with words a person can act on.
 func mapScriptError(code, message string) error {
+	if err := menuScriptError(code); err != nil {
+		return err
+	}
 	lower := strings.ToLower(message)
 	switch {
 	case code == "-1743" || code == "-1744" || strings.Contains(lower, "not authorized") || strings.Contains(lower, "not allowed to send"):

@@ -2,7 +2,7 @@ Write the brief for the mail in the input below. Write these sections, in this o
 
 - `## At a glance`: one line and no bullet: the one thing in this mail that matters most to the reader, in plain words, with who it is from and by when. sully writes the counts and what was filed around it.
 
-- `## Needs you`: people waiting for the reader, from the block == Needs you == of the input. Keep a conversation only when its mail asks the reader a question, asks them for something, or is marked VIP. One bullet each: **who** (the account it came to, and VIP when the input marks it): what they need and by when, then [open](#m…). The most urgent first. A conversation marked "still waiting" arrived before this window: say since which date. At most 10 items.
+- `## Needs you`: people waiting for the reader, from the block == Needs you == of the input. Keep a conversation only when its mail asks the reader a question, asks them for something, or is marked VIP. One bullet each: **who** (the account it came to, and VIP when the input marks it): what they need and by when, then [open](#m…). The most urgent first. At most 10 items.
 
 - `## Dates and deadlines`: meetings, due dates and expiries found anywhere in the message text, as real dates, soonest first. List only dates from the day the brief is written up to 14 days later. One bullet each: **Mon 7 Dec**: what is due or happening (who it came from). Add the time when the mail gives one. At most 10 items.
 

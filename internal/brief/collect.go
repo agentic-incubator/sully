@@ -21,7 +21,7 @@ import (
 type Index interface {
 	Window(ctx context.Context, start, end time.Time) (query.WindowData, error)
 	NeedsYou(ctx context.Context, opts query.LoopOptions) ([]query.Loop, error)
-	WaitingOn(ctx context.Context, after time.Duration) ([]query.Loop, error)
+	WaitingOnSince(ctx context.Context, after time.Duration, since time.Time) ([]query.Loop, error)
 	Renewals(ctx context.Context, within time.Duration) ([]query.Renewal, error)
 	Senders(ctx context.Context, f query.SenderFilters) ([]query.Sender, error)
 	Ref(ctx context.Context, id int64) (bridge.MessageRef, error)
@@ -35,19 +35,30 @@ type Bodies interface {
 // Window is the span of time a brief covers: from Start up to, and not including, End.
 type Window struct{ Start, End time.Time }
 
-// Limits cap how much mail one brief reads. A zero value means the default.
+// Limits cap how much mail one brief reads. A zero value means the default. Writer.Limits gives larger
+// ones for a model that can take in more.
 type Limits struct {
 	BodyChars  int // the most characters read of one message (2000)
 	TotalChars int // the most characters of message text in one brief (60000)
 	List       int // the most entries in one section's list (40)
 }
 
+// The default limits: what a brief reads when nothing says how much the model can take in, and the
+// least it reads for a model that can take in little (it is then written in several calls).
+const (
+	defaultBodyChars  = 2000
+	defaultTotalChars = 60000
+	// maxBodyChars is the most of one message a brief reads, however large the model: the start of a
+	// mail is where what it asks for stands, and the rest is better spent on other mail.
+	maxBodyChars = 8000
+)
+
 func (l Limits) withDefaults() Limits {
 	if l.BodyChars <= 0 {
-		l.BodyChars = 2000
+		l.BodyChars = defaultBodyChars
 	}
 	if l.TotalChars <= 0 {
-		l.TotalChars = 60000
+		l.TotalChars = defaultTotalChars
 	}
 	if l.List <= 0 {
 		l.List = 40
@@ -275,21 +286,20 @@ func (c *collector) needsYou() error {
 	if !ok {
 		return nil
 	}
-	loops, err := c.src.Index.NeedsYou(c.ctx, query.LoopOptions{VIP: s.List("vip"), IncludeCC: s.Bool("include_cc"), Limit: c.loopLimit(s)})
+	// The index is asked for every open conversation whose last mail came in since the window began,
+	// and the ones whose last mail came after it ended are left out here, before the list is cut.
+	loops, err := c.src.Index.NeedsYou(c.ctx, query.LoopOptions{VIP: s.List("vip"), IncludeCC: s.Bool("include_cc"), Since: c.w.Start})
 	if err != nil {
 		return fmt.Errorf("reading who is waiting for you from the index: %w", err)
 	}
 	bl := block{section: s.Name, title: s.Heading}
-	for _, l := range first(loops, c.loopLimit(s)) {
+	for _, l := range first(c.inWindow(loops), c.loopLimit(s)) {
 		var notes []string
 		if l.VIP {
 			notes = append(notes, "VIP")
 		}
 		if copiedOnly(l.Message) {
 			notes = append(notes, "the reader was only copied (cc)")
-		}
-		if l.Since.Before(c.w.Start) {
-			notes = append(notes, fmt.Sprintf("still waiting since %s (%s)", c.day(l.Since), days(l.DaysWaiting)))
 		}
 		if l.MessageCount > 1 {
 			notes = append(notes, fmt.Sprintf("%d messages in the conversation", l.MessageCount))
@@ -300,17 +310,47 @@ func (c *collector) needsYou() error {
 	return nil
 }
 
+// inWindow keeps the conversations whose last mail is inside the brief's window. A brief tells what
+// happened in its window and nothing older: a conversation that went quiet before it began was told in
+// an earlier brief. (Waiting on goes by when a wait ran out instead: see waitingOn.)
+func (c *collector) inWindow(loops []query.Loop) []query.Loop {
+	var out []query.Loop
+	for _, l := range loops {
+		if c.within(l.Since) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// within reports whether a moment is inside the brief's window: from Start up to, and not including, End.
+func (c *collector) within(t time.Time) bool { return !t.Before(c.w.Start) && t.Before(c.w.End) }
+
 func (c *collector) waitingOn() error {
 	s, ok := c.section(recipe.WaitingOn)
 	if !ok {
 		return nil
 	}
-	loops, err := c.src.Index.WaitingOn(c.ctx, s.Duration("after"))
+	// With a wait of so long (waiting-on.after), a conversation is listed once: in the brief whose
+	// window holds the moment its wait ran out. With "until answered" it is listed in every brief until
+	// somebody answers, however long ago the person wrote.
+	until, after := s.UntilAnswered("after"), s.Duration("after")
+	since := c.w.Start.Add(-after)
+	if until {
+		since, after = time.Time{}, 0
+	}
+	loops, err := c.src.Index.WaitingOnSince(c.ctx, after, since)
 	if err != nil {
 		return fmt.Errorf("reading who you are waiting for from the index: %w", err)
 	}
+	var due []query.Loop
+	for _, l := range loops {
+		if (until && l.Since.Before(c.w.End)) || (!until && c.within(l.Since.Add(after))) {
+			due = append(due, l)
+		}
+	}
 	bl := block{section: s.Name, title: s.Heading}
-	for _, l := range first(loops, c.loopLimit(s)) {
+	for _, l := range first(due, c.loopLimit(s)) {
 		var names []string
 		for _, a := range first(l.With, 4) {
 			names = append(names, who(a))
@@ -609,6 +649,8 @@ func (c *collector) readBodies() {
 	if c.src.Mail == nil {
 		return
 	}
+	var unread unreadCounts
+	defer unread.report(c.logf)
 	left := c.limits.TotalChars
 	for _, m := range c.b.messages {
 		if left <= 0 {
@@ -619,12 +661,12 @@ func (c *collector) readBodies() {
 		}
 		ref, err := c.src.Index.Ref(c.ctx, m.sum.ID)
 		if err != nil {
-			c.logf("brief: message %d could not be found in the mail program: %v", m.sum.ID, err)
+			unread.add(err)
 			continue
 		}
 		body, err := c.src.Mail.Body(c.ctx, ref, min(c.limits.BodyChars, left))
 		if err != nil {
-			c.logf("brief: the text of message %d could not be read: %v", m.sum.ID, err)
+			unread.add(err)
 			continue
 		}
 		text := strings.TrimSpace(body.Text)
@@ -637,6 +679,9 @@ func (c *collector) readBodies() {
 		m.body, m.cut = text, body.Truncated
 		left -= len([]rune(text))
 		c.b.read++
+		if m.cut {
+			c.b.cut++
+		}
 		if guard.LooksLikeInstructions(text) {
 			// Mail that tries to give orders does not get its links into the brief either: the guard
 			// removes them unless a message that plays fair carries the same one.
@@ -645,6 +690,52 @@ func (c *collector) readBodies() {
 		}
 		c.link(body.Links...)
 	}
+}
+
+// unreadCounts counts the messages whose text could not be read, so that a brief says so in a line or
+// two however many there are, and not in a line for each.
+type unreadCounts struct {
+	notLocal int   // the mail app has not downloaded the text yet
+	other    int   // anything else: the message moved, the mail app did not answer
+	first    error // the first of the others, as an example
+}
+
+func (u *unreadCounts) add(err error) {
+	if errors.Is(err, bridge.ErrBodyNotLocal) {
+		u.notLocal++
+		return
+	}
+	if u.other == 0 {
+		u.first = err
+	}
+	u.other++
+}
+
+// report writes the lines. They hold counts and an error, never message text.
+func (u *unreadCounts) report(logf func(format string, args ...any)) {
+	if u.notLocal > 0 {
+		logf("brief: %s by sender and subject only, because your mail app has not downloaded %s text yet.",
+			inBrief(u.notLocal, "message"), itsOrTheir(u.notLocal))
+	}
+	if u.other > 0 {
+		logf("brief: %s by sender and subject only, because %s text could not be read (%v).",
+			inBrief(u.other, "message"), itsOrTheir(u.other), u.first)
+	}
+}
+
+// inBrief is "1 message is in the brief" or "9 messages are in the brief".
+func inBrief(n int, thing string) string {
+	if n == 1 {
+		return "1 " + thing + " is in the brief"
+	}
+	return fmt.Sprintf("%d %ss are in the brief", n, thing)
+}
+
+func itsOrTheir(n int) string {
+	if n == 1 {
+		return "its"
+	}
+	return "their"
 }
 
 // copiedOnly reports whether the account a message came to is named in its Cc line and not in its To line.

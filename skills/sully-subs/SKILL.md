@@ -20,9 +20,12 @@ register `sully mcp` and use its read-only subscriptions tool instead; it return
 
 1. If `sully` is not found, offer the sully-setup skill and stop.
 2. Run `sully subs --json`. It lists the senders that write on a regular beat: how often, when they last
-   wrote, whether a renewal looks close, and the unsubscribe link when the sender offers one.
+   wrote, whether a renewal looks close, and the unsubscribe link when the sender offers one. Each
+   sender's `accounts` lists which of the person's accounts it writes to, the busiest first.
+   (`accounts` is new in 0.1.1; an older sully leaves it out.)
 3. Show a table, most useful first: renewals coming up, then paid services, then newsletters. One row
-   each: the name, how often, last seen, and the next date as a real date.
+   each: the name, how often, last seen, the next date as a real date, and, when the person has more
+   than one account, the account it writes to.
 4. Answer what the person asked.
 
    | They asked | Do |

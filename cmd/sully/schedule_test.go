@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +24,7 @@ func init() {
 		return []schedule.JobStatus{
 			{Job: "watch", Unit: schedule.WatchLabel, Path: filepath.Join(home, "units", "watch")},
 			{Job: "brief", Unit: schedule.BriefLabel, Path: filepath.Join(home, "units", "brief")},
+			{Job: "embed", Unit: schedule.EmbedLabel, Path: filepath.Join(home, "units", "embed")},
 		}, nil
 	}
 	executablePath = func() (string, error) { return filepath.Join(testRoot, "bin", "sully"), nil }
@@ -44,7 +46,7 @@ func TestSchedule(t *testing.T) {
 	}{
 		{[]string{"schedule", "install"}, true, true, []string{
 			"watches your mail in the background", "A brief is written every ", " at 06:00, on mon-sun (brief.every, brief.at, brief.days, brief.quiet)",
-			"run `sully schedule install` again", "No engine is chosen yet",
+			"run `sully schedule install` again", "No engine is chosen yet", "Search by meaning is off (embed.enabled), so there is no nightly job",
 		}},
 		{[]string{"schedule", "install", "--no-brief"}, true, false, []string{"watches your mail in the background", "No brief job is set up (--no-brief)"}},
 		{[]string{"schedule", "install", "--no-watch"}, false, true, []string{"The watcher is not set up (--no-watch)", "A brief is written every "}},
@@ -61,7 +63,7 @@ func TestSchedule(t *testing.T) {
 			t.Fatalf("after sully %v, install was asked for %d times", run.args, len(installed))
 		}
 		p := installed[i]
-		if p.Sully != sully || p.Watch != run.watch || p.Brief != run.brief || p.Every != 24*time.Hour || p.At != "06:00" {
+		if p.Sully != sully || p.Watch != run.watch || p.Brief != run.brief || p.Every != 24*time.Hour || p.At != "06:00" || p.Embed {
 			t.Errorf("sully %v: the plan = %+v", run.args, p)
 		}
 		// This run was pointed at its own settings and index, so the job must be too.
@@ -91,7 +93,7 @@ func TestSchedule(t *testing.T) {
 	}
 	v := w.object(exitOK, "schedule", "show", "--json")
 	jobs := path(t, v, "jobs").([]any)
-	if len(jobs) != 2 || path(t, jobs[0], "job") != "watch" || path(t, jobs[0], "installed") != false || path(t, jobs[0], "running") != false || path(t, jobs[1], "job") != "brief" {
+	if len(jobs) != 3 || path(t, jobs[2], "job") != "embed" || path(t, jobs[0], "job") != "watch" || path(t, jobs[0], "installed") != false || path(t, jobs[0], "running") != false || path(t, jobs[1], "job") != "brief" {
 		t.Errorf("schedule show --json = %v", v)
 	}
 	if path(t, v, "brief", "due_now") != true || path(t, v, "brief", "next_due") != "2026-12-05T10:00:00Z" || path(t, v, "brief", "last_scheduled") != "" ||
@@ -163,5 +165,64 @@ func TestSchedule(t *testing.T) {
 	t.Cleanup(func() { scheduleStatus = oldStatus })
 	if res := w.sully("schedule", "show"); res.code != exitFailure || !strings.Contains(res.stderr, "no service manager here") {
 		t.Errorf("schedule show without a service manager: exit %d, stderr %q", res.code, res.stderr)
+	}
+}
+
+// With search by meaning on, `sully schedule install` sets up the nightly job too, at embed.at; it
+// can be left out, and `sully schedule show` reports on it.
+func TestScheduleTheNightlyJob(t *testing.T) {
+	w := newWorld(t)
+	var installed []schedule.Plan
+	oldInstall := scheduleInstall
+	scheduleInstall = func(p schedule.Plan) error { installed = append(installed, p); return nil }
+	t.Cleanup(func() { scheduleInstall = oldInstall })
+	w.settings(searchAt(nowhereServer))
+
+	res := w.ok("schedule", "install")
+	if p := installed[len(installed)-1]; !p.Embed || p.EmbedAt != "02:00" || !p.Watch || !p.Brief {
+		t.Errorf("the plan with search by meaning on = %+v", p)
+	}
+	if !strings.Contains(res.stdout, "prepared each night from 02:00 to 06:00 (embed.at, embed.until)") || !strings.Contains(res.stdout, "After you change embed.at") {
+		t.Errorf("schedule install with search by meaning on:\n%s", res.stdout)
+	}
+	if res := w.ok("schedule", "install", "--no-embed"); installed[len(installed)-1].Embed || !strings.Contains(res.stdout, "No nightly job is set up (--no-embed)") {
+		t.Errorf("--no-embed: %+v\n%s", installed[len(installed)-1], res.stdout)
+	}
+	w.ok("schedule", "install", "--no-brief", "--no-watch")
+	if p := installed[len(installed)-1]; !p.Embed || p.Watch || p.Brief {
+		t.Errorf("the nightly job alone: %+v", p)
+	}
+	if res := w.sully("schedule", "install", "--no-brief", "--no-watch", "--no-embed"); res.code != exitUsage {
+		t.Errorf("all three left out: exit %d", res.code)
+	}
+	w.settings(searchAt(nowhereServer) + "at = \"01:15\"\nuntil = \"05:00\"\n")
+	w.ok("schedule", "install")
+	if p := installed[len(installed)-1]; p.EmbedAt != "01:15" {
+		t.Errorf("embed.at 01:15 gave a plan at %q", p.EmbedAt)
+	}
+
+	show := w.ok("schedule", "show")
+	// The file the nightly job would be written to: a launchd plist on macOS, a systemd timer on Linux.
+	unit := schedule.EmbedLabel
+	if runtime.GOOS != "darwin" {
+		unit = schedule.EmbedTimer
+	}
+	for _, want := range []string{"nightly job (sully embed --scheduled)", "each night from 01:15 to 05:00", "The nightly job is not set up", unit} {
+		if !strings.Contains(show.stdout, want) {
+			t.Errorf("schedule show does not hold %q:\n%s", want, show.stdout)
+		}
+	}
+	oldStatus := scheduleStatus
+	t.Cleanup(func() { scheduleStatus = oldStatus })
+	scheduleStatus = func(context.Context) ([]schedule.JobStatus, error) {
+		return []schedule.JobStatus{
+			{Job: "watch", Unit: schedule.WatchLabel, Installed: true, Loaded: true, Running: true},
+			{Job: "brief", Unit: schedule.BriefLabel, Installed: true, Loaded: true},
+			{Job: "embed", Unit: schedule.EmbedLabel, Installed: true, Loaded: true, Exited: true, LastExit: 1},
+		}, nil
+	}
+	show = w.ok("schedule", "show")
+	if !strings.Contains(show.stdout, "its last run stopped with a problem (code 1)") || strings.Contains(show.stdout, "The nightly job is not set up") {
+		t.Errorf("schedule show with a nightly job that failed:\n%s", show.stdout)
 	}
 }

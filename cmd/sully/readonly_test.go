@@ -117,7 +117,7 @@ func TestAskNeverGetsWriteTools(t *testing.T) {
 		if fmt.Sprint(after.Messages) != fmt.Sprint(before.Messages) || fmt.Sprint(after.Mailboxes) != fmt.Sprint(before.Mailboxes) {
 			t.Errorf("the model changed the mail: %v %v", after.Messages, after.Mailboxes)
 		}
-		if n := w.requests()[scripts.Move] + w.requests()[scripts.EnsureMailbox]; n != 0 {
+		if n := w.requests()[scripts.Move] + w.requests()[scripts.EnsureMailbox] + w.requests()[scripts.NewMailbox]; n != 0 {
 			t.Errorf("sully asked the mail app for %d changes", n)
 		}
 		if got := w.messagesInIndex(); got != index {

@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
@@ -173,16 +174,95 @@ func (b *Bridge) Messages(ctx context.Context, q bridge.ListQuery) (bridge.Page,
 	}
 	lister := storeLister{}
 	for i, r := range picked {
+		if fields, ok := b.headers.get(r); ok {
+			fields.apply(&msgs[i])
+			continue
+		}
 		// The file belongs to the folder the message is stored in, which for Gmail is All Mail, not
 		// the folder it is reported in. A message that is not downloaded simply has no extra headers.
-		if path, _, ok := findEmlx(ix.vdir, r.physical, r.rowid, lister); ok {
+		if path, partial, ok := findEmlx(ix.vdir, r.physical, r.rowid, lister); ok {
 			if h, err := readEmlxHeader(path); err == nil {
-				fillFromHeaders(&msgs[i], h)
+				fields := headerFieldsOf(h)
+				fields.apply(&msgs[i])
+				if !partial {
+					b.headers.put(r, fields)
+				}
 			}
 		}
 	}
 	page.Messages = msgs
 	return page, nil
+}
+
+// ---- remembering header reads ----
+//
+// Every listing of the Inbox or Sent used to open and read the file of every message it returned,
+// to pick up the few headers the index does not hold. On a repeat sync nearly all of those messages
+// were listed before and their files have not changed, so this was most of the bridge's work, and it
+// grew faster than the mailbox. The bridge now remembers what it read, per message, for as long as
+// it runs (the watcher keeps one bridge for its whole life; a one-off `sully sync` starts empty).
+//
+// A message's headers never change once Mail has the file. What is remembered is keyed by the index
+// row number and checked against the row (its folder, Message-ID, size and dates), because SQLite may
+// give a number to a new message after the old one is gone. Only a complete file is remembered: a
+// message with no file yet, or only a partial one, is looked at again next time, so a download that
+// finishes later is still seen. What is applied from memory is exactly what a fresh read applies, so
+// the listing of an unchanged message is identical either way.
+
+// maxRememberedHeaders bounds the memory: past it, everything is forgotten and read again once.
+const maxRememberedHeaders = 250_000
+
+// headerKey is what must match for a remembered read to be used.
+type headerKey struct {
+	physical     int64
+	messageID    string
+	size         int64
+	dateSent     int64
+	dateReceived int64
+}
+
+func headerKeyOf(r indexRow) headerKey {
+	return headerKey{physical: r.physical.rowid, messageID: r.messageID, size: r.size, dateSent: r.dateSent, dateReceived: r.dateReceived}
+}
+
+type rememberedHeaders struct {
+	key    headerKey
+	fields headerFields
+}
+
+// headerCache remembers header reads by index row number. The zero value is ready to use.
+type headerCache struct {
+	mu    sync.Mutex
+	byRow map[int64]rememberedHeaders
+	off   bool // for tests and the benchmark: never remember
+}
+
+func (c *headerCache) get(r indexRow) (headerFields, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	got, ok := c.byRow[r.rowid]
+	if !ok || got.key != headerKeyOf(r) {
+		return headerFields{}, false
+	}
+	return got.fields, true
+}
+
+func (c *headerCache) put(r indexRow, f headerFields) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.off {
+		return
+	}
+	if c.byRow == nil || len(c.byRow) >= maxRememberedHeaders {
+		c.byRow = map[int64]rememberedHeaders{}
+	}
+	c.byRow[r.rowid] = rememberedHeaders{key: headerKeyOf(r), fields: f}
+}
+
+func (c *headerCache) size() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.byRow)
 }
 
 // scan reads the next batch of index rows after a ROWID for one account, oldest first.
@@ -406,29 +486,69 @@ func (r indexRow) message() bridge.Message {
 
 var messageIDPattern = regexp.MustCompile(`<([^<>\s]+)>`)
 
-// fillFromHeaders adds what only the message's own headers hold. It reads header values only.
-func fillFromHeaders(m *bridge.Message, h mail.Header) {
-	if m.MessageID == "" {
-		m.MessageID = firstMessageID(h.Get("Message-ID"))
-	}
-	m.InReplyTo = firstMessageID(h.Get("In-Reply-To"))
+// headerFields is what only the message's own headers hold: header values only, never body text.
+type headerFields struct {
+	messageID           string
+	inReplyTo           string
+	references          []string
+	listID              string
+	listUnsubscribe     string
+	listUnsubscribePost bool
+	precedence          string
+	autoSubmitted       string
+	replyTo             []bridge.Address
+	sender              *bridge.Address
+}
+
+// headerFieldsOf reads the fields sully keeps from a header block.
+func headerFieldsOf(h mail.Header) headerFields {
+	var f headerFields
+	f.messageID = firstMessageID(h.Get("Message-ID"))
+	f.inReplyTo = firstMessageID(h.Get("In-Reply-To"))
 	for _, found := range messageIDPattern.FindAllStringSubmatch(h.Get("References"), -1) {
-		m.References = append(m.References, found[1])
+		f.references = append(f.references, found[1])
 	}
 	if v := decodeHeaderValue(h.Get("List-Id")); v != "" {
 		// "Acme News <news.acme.example>": the part in angle brackets is the list's id.
 		if found := messageIDPattern.FindStringSubmatch(v); found != nil {
 			v = found[1]
 		}
-		m.ListID = v
+		f.listID = v
 	}
-	m.ListUnsubscribe = strings.TrimSpace(h.Get("List-Unsubscribe"))
-	m.ListUnsubscribePost = strings.Contains(strings.ToLower(h.Get("List-Unsubscribe-Post")), "list-unsubscribe=one-click")
-	m.Precedence = strings.TrimSpace(h.Get("Precedence"))
-	m.AutoSubmitted = strings.TrimSpace(h.Get("Auto-Submitted"))
-	m.ReplyTo = parseAddresses(h.Get("Reply-To"))
+	f.listUnsubscribe = strings.TrimSpace(h.Get("List-Unsubscribe"))
+	f.listUnsubscribePost = strings.Contains(strings.ToLower(h.Get("List-Unsubscribe-Post")), "list-unsubscribe=one-click")
+	f.precedence = strings.TrimSpace(h.Get("Precedence"))
+	f.autoSubmitted = strings.TrimSpace(h.Get("Auto-Submitted"))
+	f.replyTo = parseAddresses(h.Get("Reply-To"))
 	if sender := parseAddresses(h.Get("Sender")); len(sender) > 0 {
-		m.Sender = &sender[0]
+		f.sender = &sender[0]
+	}
+	return f
+}
+
+// apply adds the fields to a message. It copies every list and pointer, so a message handed out
+// never shares memory with what the bridge remembers, and a fresh read and a remembered one give
+// the same message.
+func (f headerFields) apply(m *bridge.Message) {
+	if m.MessageID == "" {
+		m.MessageID = f.messageID
+	}
+	m.InReplyTo = f.inReplyTo
+	if f.references != nil {
+		m.References = append(m.References, f.references...)
+	}
+	m.ListID = f.listID
+	m.ListUnsubscribe = f.listUnsubscribe
+	m.ListUnsubscribePost = f.listUnsubscribePost
+	m.Precedence = f.precedence
+	m.AutoSubmitted = f.autoSubmitted
+	m.ReplyTo = nil
+	if f.replyTo != nil {
+		m.ReplyTo = append(make([]bridge.Address, 0, len(f.replyTo)), f.replyTo...)
+	}
+	if f.sender != nil {
+		s := *f.sender
+		m.Sender = &s
 	}
 }
 

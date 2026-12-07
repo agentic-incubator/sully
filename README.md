@@ -23,10 +23,14 @@ Apple Mail or Thunderbird, needs no password, keeps no message text, runs its AI
 default, and cannot send a thing.
 
 > [!WARNING]
-> **Preview: not yet tried on real mail.** Every part is built and tested, but only against made-up
-> mail and stand-ins. Nothing has run against a real Apple Mail, a real Thunderbird, a live model, a
-> live MCP client or Notion yet ([what is still untried](docs/bridges.md#not-yet-tried-for-real)). Try
-> it on mail you can afford to have moved: `sully unfile` puts it all back.
+> **Preview.** sully has been tried with the real Apple Mail on macOS 27: reading, search, threads,
+> "more like this" and subscriptions work, and so does filing test mail into month folders. Two limits
+> to know before you file real mail ([known limits](docs/filing.md#known-limits)): on **Gmail**, a
+> filed message gets its month label but also stays in the Inbox until you archive it in Mail; on
+> **Outlook**, sully needs the Accessibility permission to create each new month folder. Start with
+> `sully file --dry-run`, which moves nothing. Use 0.1.1 or newer for filing: 0.1.0 has bugs there.
+> Thunderbird, live models, live MCP clients and Notion are still untried
+> ([what is still untried](docs/bridges.md#not-yet-tried-for-real)).
 
 ## What you get
 

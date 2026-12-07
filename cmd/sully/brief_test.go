@@ -77,7 +77,7 @@ func TestBrief(t *testing.T) {
 	v := w.object(exitOK, "brief", "--json")
 	for key, want := range map[string]any{
 		"written": true, "skipped": false, "scheduled": false, "dry_run": false, "preview": false, "synced": true, "new_messages": float64(1),
-		"messages": float64(1), "messages_read": float64(1), "reads_message_text": true, "links_removed": float64(1), "recorded": true,
+		"window_messages": float64(1), "messages": float64(1), "messages_read": float64(1), "messages_cut": float64(0), "reads_message_text": true, "links_removed": float64(1), "recorded": true,
 		"window_start": "2026-12-04T10:01:00Z", "window_end": "2026-12-05T10:01:00Z", "title": "Mail brief, Saturday 5 December",
 	} {
 		if got := path(t, v, key); got != want {
@@ -116,7 +116,7 @@ func TestBrief(t *testing.T) {
 	w.now = start.Add(2 * time.Hour)
 	res := w.ok("brief")
 	for _, want := range []string{
-		"Wrote the brief: mail from Sat 5 Dec 10:01 to Sat 5 Dec 12:00 (1 message, 1 read in full).",
+		"Wrote the brief: mail from Sat 5 Dec 10:01 to Sat 5 Dec 12:00 (1 message; the engine was shown 1, 1 with their text).",
 		"  markdown  " + filepath.Join(out, "2026-12-05-1200.md"), "  html      " + filepath.Join(out, "2026-12-05-1200.html"),
 		"Checked: sully took out 1 link the engine wrote (it was not in your mail).",
 	} {
@@ -151,7 +151,7 @@ func TestBrief(t *testing.T) {
 			t.Errorf("sully %v: exit %d, want a usage error\n%s", args, res.code, res.stderr)
 		}
 	}
-	if n := w.requests()[scripts.Move] + w.requests()[scripts.EnsureMailbox]; n != 0 {
+	if n := w.requests()[scripts.Move] + w.requests()[scripts.EnsureMailbox] + w.requests()[scripts.NewMailbox]; n != 0 {
 		t.Errorf("writing briefs asked the mail app for %d changes", n)
 	}
 }
@@ -303,7 +303,7 @@ func TestBriefWithAnEngineElsewhere(t *testing.T) {
 	w.fromRiley("venue deposit", start.Add(-2*time.Hour))
 
 	res := w.ok("brief")
-	if !strings.Contains(res.stdout, "(1 message)") || !strings.Contains(res.stdout, "senders and subjects alone") {
+	if !strings.Contains(res.stdout, "(1 message; the engine was shown 1)") || !strings.Contains(res.stdout, "senders and subjects alone") {
 		t.Errorf("a brief from an engine elsewhere:\n%s", res.stdout)
 	}
 	sent := m.everything()
