@@ -102,3 +102,37 @@ func (c cadence) describe() string {
 
 // plain writes a duration the way a person says it: "4 hours", "30 minutes", "2 days".
 func plain(d time.Duration) string { return config.Duration(d).Words() }
+
+// archiveWhen is when the archive pass starts: at a time of day, every night, on one weekday, or on
+// one day of each month.
+type archiveWhen struct {
+	at      clock
+	weekday int // launchd's Weekday, 0 (Sunday) to 6; -1 when not weekly
+	day     int // launchd's Day of the month, 1 to 28; 0 when not monthly
+}
+
+// archiveWhenOf reads the archive settings. config has checked them; the errors here only guard a
+// Plan made by hand.
+func archiveWhenOf(a config.Archive) (*archiveWhen, error) {
+	hour, minute, err := a.Clock()
+	if err != nil {
+		return nil, fmt.Errorf("the time the archive pass starts (archive.at) %q is not a time of day; write it like 02:30", a.At)
+	}
+	w := &archiveWhen{at: clock{hour, minute}, weekday: -1}
+	switch strings.ToLower(strings.TrimSpace(a.Every)) {
+	case config.ArchiveNightly:
+	case config.ArchiveWeekly:
+		wd, err := a.Weekday()
+		if err != nil {
+			return nil, err
+		}
+		w.weekday = int(wd)
+	case config.ArchiveMonthly:
+		if w.day, err = a.MonthDay(); err != nil {
+			return nil, err
+		}
+	default:
+		return nil, fmt.Errorf("archive.every %q is not nightly, weekly or monthly", a.Every)
+	}
+	return w, nil
+}

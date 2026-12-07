@@ -1,12 +1,14 @@
 package main
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	scripts "github.com/agentic-incubator/sully/bridges/applemail"
 	"github.com/agentic-incubator/sully/internal/bridge/applemail/applemailtest"
+	"github.com/agentic-incubator/sully/internal/schedule"
 )
 
 // archiveWorld is a made-up Mail with a real Mac's habits: Gmail filing only labels. Two Gmail
@@ -164,5 +166,34 @@ func TestWatcherWaitsForTheArchivePass(t *testing.T) {
 	w.ok("watch", "--once")
 	if n := w.requests()[scripts.Move]; n == 0 {
 		t.Error("the watcher did not file once the lock was free")
+	}
+}
+
+func TestScheduleInstallCarriesTheArchiveSettings(t *testing.T) {
+	w := newWorld(t)
+	var installed []schedule.Plan
+	old := scheduleInstall
+	scheduleInstall = func(p schedule.Plan) error { installed = append(installed, p); return nil }
+	t.Cleanup(func() { scheduleInstall = old })
+
+	res := w.ok("config", "set", "archive.every", "weekly")
+	if !strings.Contains(res.stderr, "every Monday at 02:30") || !strings.Contains(res.stderr, "sully schedule install") {
+		t.Errorf("config set archive.every says:\n%s", res.stderr)
+	}
+	w.ok("config", "set", "archive.day", "friday")
+	res = w.ok("schedule", "install", "--no-brief")
+	if len(installed) != 1 || installed[0].Archive.Every != "weekly" || installed[0].Archive.Day != "friday" {
+		t.Fatalf("installed %+v", installed)
+	}
+	if runtime.GOOS == "darwin" && !strings.Contains(res.stdout, "every Friday at 02:30") {
+		t.Errorf("install output:\n%s", res.stdout)
+	}
+	if runtime.GOOS != "darwin" && !strings.Contains(res.stdout, "not set up here") {
+		t.Errorf("install output off a Mac:\n%s", res.stdout)
+	}
+	w.ok("config", "set", "archive.every", "on-demand")
+	w.ok("schedule", "install", "--no-brief")
+	if installed[1].Archive.Scheduled() {
+		t.Errorf("on-demand still schedules the archive pass: %+v", installed[1].Archive)
 	}
 }

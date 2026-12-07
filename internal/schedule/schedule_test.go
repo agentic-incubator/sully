@@ -403,6 +403,7 @@ func TestOnlyWatchAndBrief(t *testing.T) {
 func TestCommands(t *testing.T) {
 	got := both().commands(mac)
 	want := [][]string{
+		{"launchctl", "bootout", "gui/501/io.github.agentic-incubator.sully.archive"},
 		{"launchctl", "bootout", "gui/501/io.github.agentic-incubator.sully.embed"},
 		{"launchctl", "bootout", "gui/501/io.github.agentic-incubator.sully.brief"},
 		{"launchctl", "bootout", "gui/501/io.github.agentic-incubator.sully.watch"},
@@ -447,7 +448,7 @@ func TestCommands(t *testing.T) {
 	if got := argvs(linux.uninstallSteps()); !reflect.DeepEqual(got, wantStop) {
 		t.Errorf("Linux uninstall commands: %v", got)
 	}
-	if got := argvs(mac.uninstallSteps()); len(got) != 3 || got[0][1] != "bootout" || got[1][1] != "bootout" || got[2][1] != "bootout" {
+	if got := argvs(mac.uninstallSteps()); len(got) != 4 || got[0][1] != "bootout" || got[1][1] != "bootout" || got[2][1] != "bootout" || got[3][1] != "bootout" {
 		t.Errorf("macOS uninstall commands: %v", got)
 	}
 }
@@ -557,8 +558,8 @@ func TestInstallRetriesBootstrap(t *testing.T) {
 	if err := p.install(context.Background(), tg); err != nil {
 		t.Fatalf("two failed tries should be forgiven: %v", err)
 	}
-	if n := len(rec.calls); n != 6 { // 3 bootouts + 3 bootstraps
-		t.Errorf("ran %d commands, want 6: %v", n, rec.calls)
+	if n := len(rec.calls); n != 7 { // 4 bootouts + 3 bootstraps
+		t.Errorf("ran %d commands, want 7: %v", n, rec.calls)
 	}
 }
 
@@ -695,6 +696,7 @@ func TestStatusLaunchd(t *testing.T) {
 		{Job: "watch", Unit: WatchLabel, Path: tg.watchPath(), Installed: true, Loaded: true, Running: true, Exited: true, LastExit: 78},
 		{Job: "brief", Unit: BriefLabel, Path: tg.briefPaths()[0], Loaded: true},
 		{Job: "embed", Unit: EmbedLabel, Path: tg.embedPaths()[0], Loaded: true},
+		{Job: "archive", Unit: ArchiveLabel, Path: tg.archivePath(), Loaded: true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("status:\n%+v\nwant:\n%+v", got, want)
@@ -719,8 +721,9 @@ func TestStatusNothingInstalled(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(got) != 3 {
-				t.Fatalf("got %d jobs", len(got))
+			want := map[string]int{"darwin": 4, "linux": 3}[goos] // the archive pass is macOS only
+			if len(got) != want {
+				t.Fatalf("got %d jobs, want %d", len(got), want)
 			}
 			for _, s := range got {
 				if s.Installed || s.Loaded || s.Running || s.Exited {

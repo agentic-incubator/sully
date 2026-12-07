@@ -137,6 +137,31 @@ func (j job) embedPlist() string {
 	return p.finish(j.embedLog())
 }
 
+// archivePlist is the archive pass: started at archive.at every night, on one weekday, or on one day
+// of each month. A Mac asleep at that time starts it on waking, as launchd does for any calendar start.
+func (j job) archivePlist() string {
+	p := j.plistStart(ArchiveLabel, j.archiveArgs())
+	w := j.archive
+	p.key("StartCalendarInterval")
+	p.open("dict")
+	if w.day > 0 {
+		p.key("Day")
+		p.num(w.day)
+	}
+	if w.weekday >= 0 {
+		p.key("Weekday")
+		p.num(w.weekday)
+	}
+	p.key("Hour")
+	p.num(w.at.hour)
+	p.key("Minute")
+	p.num(w.at.minute)
+	p.close("dict")
+	p.key("LowPriorityIO")
+	p.flag(true)
+	return p.finish(j.archiveLog())
+}
+
 // calendar writes one StartCalendarInterval entry. A key that is left out means "every": no Hour key
 // starts the job at that minute of every hour.
 func (p *plist) calendar(c clock) {

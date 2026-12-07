@@ -40,7 +40,14 @@ func (t target) status(ctx context.Context) ([]JobStatus, error) {
 		systemdState(ctx, &brief, BriefTimer, BriefService)
 		systemdState(ctx, &embed, EmbedTimer, EmbedService)
 	}
-	return []JobStatus{watch, brief, embed}, ctx.Err()
+	jobs := []JobStatus{watch, brief, embed}
+	if t.goos == "darwin" {
+		archive := JobStatus{Job: "archive", Unit: ArchiveLabel, Path: t.archivePath()}
+		archive.Installed = exists(archive.Path)
+		t.launchdState(ctx, &archive)
+		jobs = append(jobs, archive)
+	}
+	return jobs, ctx.Err()
 }
 
 func exists(path string) bool {
