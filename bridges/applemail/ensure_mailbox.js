@@ -78,10 +78,17 @@ function run(argv) {
       try {
         parent.mailboxes.push(Mail.Mailbox({ name: parts[i] }));
       } catch (refused) {
-        if (i === 0) {
-          return fail(codeOf(refused), textOf(refused));
+        // Fall back only when Mail refused the nested folder outright. After a timeout, a lost
+        // connection or a refused permission, Mail may still be making it, and pushing the full
+        // path as well would make the stray folder again. Nor when the folder is there by now.
+        var why = codeOf(refused);
+        var lost = why === '-1712' || why === '-1743' || why === '-1744' || why === '-600';
+        if (i === 0 || lost) {
+          return fail(why, textOf(refused));
         }
-        acct.mailboxes.push(Mail.Mailbox({ name: path }));
+        if (!acct.mailboxes.byName(path).exists()) {
+          acct.mailboxes.push(Mail.Mailbox({ name: path }));
+        }
       }
       var seen = false;
       while (!seen) {

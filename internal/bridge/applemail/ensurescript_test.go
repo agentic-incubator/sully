@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -20,7 +21,7 @@ import (
 const stubMail = `
 var pushes = [];
 var folders = {};
-var refuseNested = false;
+var refuseNested = 0;
 function collection(parentPath) {
   return {
     byName: function (name) {
@@ -29,8 +30,8 @@ function collection(parentPath) {
     },
     push: function (spec) {
       pushes.push([parentPath, spec.name]);
-      if (refuseNested && parentPath !== '') {
-        throw { errorNumber: -10000, message: 'refused' };
+      if (refuseNested !== 0 && parentPath !== '') {
+        throw { errorNumber: refuseNested, message: 'refused' };
       }
       var levels = spec.name.split('/');
       var at = parentPath;
@@ -62,24 +63,27 @@ func TestEnsureMailboxScriptCreatesEachLevelOnce(t *testing.T) {
 	}
 	cases := []struct {
 		name     string
-		refuse   bool
+		refuse   int // the error Mail gives for a folder inside another (0: none)
 		existing []string
 		path     string
 		pushes   [][]string
 		created  []string
 	}{
-		{"nothing there yet", false, nil, "2026/12", [][]string{{"", "2026"}, {"2026", "12"}}, []string{"2026", "2026/12"}},
-		{"the year is there", false, []string{"2026"}, "2026/12", [][]string{{"2026", "12"}}, []string{"2026/12"}},
-		{"three levels", false, nil, "Clients/Acme/2027", [][]string{{"", "Clients"}, {"Clients", "Acme"}, {"Clients/Acme", "2027"}}, []string{"Clients", "Clients/Acme", "Clients/Acme/2027"}},
-		{"all there", false, []string{"2026", "2026/12"}, "2026/12", [][]string{}, []string{}},
+		{"nothing there yet", 0, nil, "2026/12", [][]string{{"", "2026"}, {"2026", "12"}}, []string{"2026", "2026/12"}},
+		{"the year is there", 0, []string{"2026"}, "2026/12", [][]string{{"2026", "12"}}, []string{"2026/12"}},
+		{"three levels", 0, nil, "Clients/Acme/2027", [][]string{{"", "Clients"}, {"Clients", "Acme"}, {"Clients/Acme", "2027"}}, []string{"Clients", "Clients/Acme", "Clients/Acme/2027"}},
+		{"all there", 0, []string{"2026", "2026/12"}, "2026/12", [][]string{}, []string{}},
 		// If Mail will not make a folder inside another, the full path is pushed onto the account once.
-		{"nesting refused", true, []string{"2026"}, "2026/12", [][]string{{"2026", "12"}, {"", "2026/12"}}, []string{"2026/12"}},
+		{"nesting refused", -10000, []string{"2026"}, "2026/12", [][]string{{"2026", "12"}, {"", "2026/12"}}, []string{"2026/12"}},
+		// A timeout (or a lost connection) is not a refusal: Mail may still be making the folder, so the
+		// full path is not pushed as well, and the script says it failed.
+		{"timed out", -1712, []string{"2026"}, "2026/12", [][]string{{"2026", "12"}}, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			setup := ""
-			if c.refuse {
-				setup += "refuseNested = true;\n"
+			if c.refuse != 0 {
+				setup += "refuseNested = " + strconv.Itoa(c.refuse) + ";\n"
 			}
 			for _, f := range c.existing {
 				setup += "folders[" + mustJSON(t, f) + "] = true;\n"
@@ -108,6 +112,12 @@ func TestEnsureMailboxScriptCreatesEachLevelOnce(t *testing.T) {
 			}
 			if err := json.Unmarshal(raw, &got); err != nil {
 				t.Fatalf("%v\n%s", err, raw)
+			}
+			if c.created == nil {
+				if got.Out.OK || !reflect.DeepEqual(got.Pushes, c.pushes) {
+					t.Errorf("want a failure after pushes %v; got %s", c.pushes, raw)
+				}
+				return
 			}
 			if !got.Out.OK {
 				t.Fatalf("the script failed: %s", raw)
