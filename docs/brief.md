@@ -68,8 +68,10 @@ options, and `sully config set brief.skip newsletters,attachments` leaves some o
 
 ### Sections sully writes itself
 
-Money, Attachments, Newsletters, Code, Unsubscribe and Filed are written by sully from its index, not by
-the model, so their numbers and links are exact.
+Money, Attachments, Newsletters, Code, Unsubscribe and Filed are laid out by sully from its index, not
+written by the model. Counts, dates and links come straight from your mail. The amounts in Money are
+read from each receipt by your model (as `sully extract` does), so every amount links to its receipt
+for you to check, and sully adds up the totals itself.
 
 - **Money** reads the receipts in the brief's span for amounts first (at most 60 a brief, and only when
   your model may read mail text), then lists one purchase a line, newest first. Every amount carries a

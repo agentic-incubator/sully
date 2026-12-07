@@ -55,7 +55,7 @@ type Deps struct {
 	Purchases func(ctx context.Context, start, end time.Time) ([]store.Purchase, error)
 	// ReadReceipts reads the window's receipt-like mail that has not been read for amounts yet, before
 	// the brief is written, so that the Money section has them. It is called only when Money is on and
-	// the brief is not a preview. Optional.
+	// the brief is neither a preview nor a dry run (which notes nothing). Optional.
 	ReadReceipts func(ctx context.Context, start, end time.Time) (ReceiptRun, error)
 	// Clock tells the time, to measure how long a brief took. With nil it is time.Now.
 	Clock func() time.Time
@@ -239,7 +239,7 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 	writer := Writer{Model: d.Model, Recipe: r, Budget: cfg.Engine.ContextTokens, Now: now, Logf: d.Logf}
 	// How much message text is read depends on how much the model can take in (engine.context_tokens).
 	limits := writer.Limits(r)
-	if d.ReadReceipts != nil && !o.Preview && r.Has(recipe.Money) {
+	if d.ReadReceipts != nil && !o.Preview && !o.DryRun && r.Has(recipe.Money) {
 		// The amounts are read first, so that the Money section lists them with the mail they came from.
 		// A failure leaves the brief without the amounts not read yet; it is still written.
 		rr, err := d.ReadReceipts(ctx, res.Window.Start, res.Window.End)

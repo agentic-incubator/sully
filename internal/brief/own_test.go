@@ -306,13 +306,16 @@ func TestRunReadsReceiptsFirst(t *testing.T) {
 			t.Errorf("the brief lacks %q:\n%s", want, res.Markdown)
 		}
 	}
-	// A preview, and a recipe without Money, read none.
+	// A preview, a dry run (which notes nothing), and a recipe without Money read none.
 	asked = nil
 	if _, err := Preview(context.Background(), h.deps, Options{Now: testEnd}); err != nil || len(asked) != 0 {
 		t.Errorf("a preview read receipts (err %v)", err)
 	}
-	h.deps.Config.Brief.Skip = []string{"money"}
 	if _, err := Run(context.Background(), h.deps, Options{Now: testEnd, Since: testEnd.Add(-20 * time.Hour), DryRun: true}); err != nil || len(asked) != 0 {
+		t.Errorf("a dry run read receipts (err %v)", err)
+	}
+	h.deps.Config.Brief.Skip = []string{"money"}
+	if _, err := Run(context.Background(), h.deps, Options{Now: testEnd, Since: testEnd.Add(-20 * time.Hour)}); err != nil || len(asked) != 0 {
 		t.Errorf("a brief without Money read receipts (err %v)", err)
 	}
 }

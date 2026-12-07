@@ -195,9 +195,10 @@ func chatter(text string) bool {
 }
 
 // write lays the brief out, and lowers the number of items each section shows until the whole fits the
-// recipe's length.
+// recipe's length. The reference lists (attachments, newsletters, code, unsubscribe) give up their lines
+// first, down to one item each; only then do the sections about what needs the reader get shorter.
 func (st *stitcher) write() string {
-	text := st.layout(0)
+	text := st.layout(0, 0)
 	if st.r.Lines <= 0 {
 		return text
 	}
@@ -205,10 +206,25 @@ func (st *stitcher) write() string {
 	for _, s := range st.r.Sections {
 		highest = max(highest, s.Show)
 	}
+	var ref int
+	for ref = highest - 1; ref >= 1 && visibleLines(text) > st.r.Lines; ref-- {
+		text = st.layout(ref, 0)
+	}
+	ref = max(ref, 1)
 	for limit := highest - 1; limit >= 1 && visibleLines(text) > st.r.Lines; limit-- {
-		text = st.layout(limit)
+		text = st.layout(min(ref, limit), limit)
 	}
 	return text
+}
+
+// referenceList reports whether a section is a list to look things up in, which gives up its lines
+// before the sections about what needs the reader.
+func referenceList(name string) bool {
+	switch name {
+	case recipe.Attachments, recipe.Newsletters, recipe.Code, recipe.Unsubscribe:
+		return true
+	}
+	return false
 }
 
 // visibleLines counts the lines a reader sees before opening any fold.
@@ -222,8 +238,9 @@ func visibleLines(md string) int {
 	return n
 }
 
-// layout writes the whole brief. limit, when above zero, lowers how many items a section shows.
-func (st *stitcher) layout(limit int) string {
+// layout writes the whole brief. ref and limit, when above zero, lower how many items a reference list
+// and any other section show.
+func (st *stitcher) layout(ref, limit int) string {
 	var out strings.Builder
 	out.WriteString("# " + Title(st.now) + "\n")
 	out.WriteString(st.summary() + "\n")
@@ -237,7 +254,11 @@ func (st *stitcher) layout(limit int) string {
 		out.WriteString("\n" + st.expand(st.glance) + "\n")
 	}
 	for _, s := range st.r.Sections {
-		if body, n := st.section(s, limit); body != "" {
+		l := limit
+		if referenceList(s.Name) && ref > 0 {
+			l = ref
+		}
+		if body, n := st.section(s, l); body != "" {
 			out.WriteString("\n## " + recipe.Heading(s.Heading, n) + "\n\n" + body)
 		}
 	}
