@@ -225,7 +225,7 @@ type MoveResult struct {
 	Err    error  // nil when the client accepted the move
 }
 
-// Organizer asks the client to make sully's only two changes. The client then syncs them to the server.
+// Organizer asks the client to make filing's only two changes (Archiver is the one other change). The client then syncs them to the server.
 type Organizer interface {
 	// EnsureFolder returns the folder at path in the account, creating each missing level.
 	EnsureFolder(ctx context.Context, accountRef, path string) (Folder, error)

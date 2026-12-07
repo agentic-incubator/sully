@@ -228,3 +228,18 @@ func TestDoctorChecksTheArchivePermissions(t *testing.T) {
 		t.Errorf("doctor asked Mail to archive %d times", n)
 	}
 }
+
+// TestArchiveLeavesMailMovedBackAlone: on Gmail, `sully unfile` only adds the Inbox label back. The
+// message is in the Inbox with its month label again, and the person wants it there: the archive pass
+// must not take it out once more.
+func TestArchiveLeavesMailMovedBackAlone(t *testing.T) {
+	w := archiveWorld(t)
+	w.ok("archive")
+	w.ok("sync")
+	w.sully("unfile", "--all", "--yes") // on Gmail it only adds the Inbox label back, and says so
+	w.mailSyncs()
+	v := w.object(exitOK, "archive", "--dry-run", "--json")
+	if path(t, v, "waiting") != float64(0) {
+		t.Errorf("after the person moved the mail back, the archive pass would take it out again: %v", v)
+	}
+}

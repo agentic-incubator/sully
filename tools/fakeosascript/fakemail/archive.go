@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 )
 
@@ -63,6 +64,16 @@ func (s *State) archive(argJSON string) (string, error) {
 	if err := takeOutOfInbox(db, rows[0], inbox); err != nil {
 		return "", err
 	}
+	// What scripting shows moves with it: a Gmail message now shows under a label it kept.
+	if shown, err := keptLabel(db, rows[0], req.AccountID); err != nil {
+		return "", err
+	} else if shown != "" {
+		for i := range s.Messages {
+			if s.Messages[i].ID == rows[0] && s.Messages[i].Account == req.AccountID {
+				s.Messages[i].Mailbox = shown
+			}
+		}
+	}
 	if s.ArchiveDropsLabels {
 		if _, err := db.Exec(`DELETE FROM labels WHERE message_id = ?`, rows[0]); err != nil {
 			return "", err
@@ -74,6 +85,20 @@ func (s *State) archive(argJSON string) (string, error) {
 		}
 	}
 	return done(map[string]any{"clicked": true, "closed": true})
+}
+
+// keptLabel returns the path of a label a row still has, "" when it has none.
+func keptLabel(db *sql.DB, row int64, account string) (string, error) {
+	var u string
+	err := db.QueryRow(`SELECT b.url FROM labels l JOIN mailboxes b ON b.ROWID = l.mailbox_id WHERE l.message_id = ? ORDER BY b.ROWID LIMIT 1`, row).Scan(&u)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	_, rest, _ := strings.Cut(u, "://"+account+"/")
+	return url.PathUnescape(rest)
 }
 
 // rowsInInbox returns the rows of an account that hold a message and show in its Inbox.

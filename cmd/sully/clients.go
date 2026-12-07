@@ -364,8 +364,8 @@ func (m *mailApps) TextState(ctx context.Context, ref bridge.MessageRef) (bridge
 	return bridge.TextUnknown, nil
 }
 
-// EnsureFolder and Move are the only two changes sully asks a mail app for. They go to the mail app of
-// the account, and only the filer calls them.
+// EnsureFolder and Move are the only two changes filing asks a mail app for (the archive pass, in
+// archive.go, is the one other). They go to the mail app of the account, and only the filer calls them.
 func (m *mailApps) EnsureFolder(ctx context.Context, accountRef, path string) (bridge.Folder, error) {
 	b, err := m.forAccount(ctx, accountRef)
 	if err != nil {

@@ -291,3 +291,15 @@ func TestStoppedBetweenMessages(t *testing.T) {
 		t.Errorf("%+v %v", rep, err)
 	}
 }
+
+func TestALookThatFailsIsNotNothingToDo(t *testing.T) {
+	w := newWorld(t, 2)
+	w.client.Down = true
+	rep, err := w.run(archive.Options{DryRun: true})
+	if !errors.Is(err, bridge.ErrClientNotRunning) || !rep.Stopped || !rep.ClientDown || rep.Reason == "" {
+		t.Errorf("%+v %v", rep, err)
+	}
+	if w.client.ArchiveCalls != 0 {
+		t.Errorf("asked %d times", w.client.ArchiveCalls)
+	}
+}

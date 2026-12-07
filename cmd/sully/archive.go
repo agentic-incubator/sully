@@ -182,7 +182,9 @@ func printArchive(a *app, r archive.Report) {
 		a.out("%s needs no archive pass: its mail app moves Gmail mail out of the Inbox itself.\n", email)
 	}
 	if r.Waiting == 0 {
-		a.out("Nothing to archive: no mail sully filed is still in a Gmail Inbox.\n")
+		if !r.Stopped { // stopped before anything was found: the error says why
+			a.out("Nothing to archive: no mail sully filed is still in a Gmail Inbox.\n")
+		}
 		return
 	}
 	if r.DryRun {

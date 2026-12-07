@@ -22,7 +22,6 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
@@ -121,6 +120,11 @@ func (p *Pass) Run(ctx context.Context, o Options) (Report, error) {
 	rep := Report{DryRun: o.DryRun}
 	work, err := p.find(ctx, o, &rep)
 	if err != nil {
+		// Nothing was asked of the mail app, and what is waiting is not known.
+		rep.Stopped, rep.Reason = true, plain(err)
+		rep.NeedsPermission = errors.Is(err, bridge.ErrPermission)
+		rep.ClientDown = errors.Is(err, bridge.ErrClientNotRunning)
+		rep.Paused = errors.Is(err, context.Canceled)
 		return rep, err
 	}
 	at := map[int64]int{}
@@ -295,14 +299,12 @@ func (p *Pass) find(ctx context.Context, o Options, rep *Report) ([]waiting, err
 	return out, nil
 }
 
-// filedOutOfInbox reports whether a log entry is sully filing a message out of the Inbox into a month
-// folder that is still in force: either a filing the mail app could only label, or one it confirmed
-// (before sully knew a Gmail move only labels).
+// filedOutOfInbox reports whether a log entry is a filing out of the Inbox that the mail app could only
+// label: not confirmed, not undone. Only those are archived. Once archived, the entry is confirmed, so a
+// message the person later brings back to the Inbox (on Gmail, `sully unfile` or their own hand only
+// adds the Inbox label again) is never taken out a second time.
 func filedOutOfInbox(e store.FilingEntry) bool {
-	if !e.UndoneAt.IsZero() || !strings.EqualFold(e.FromFolder, "INBOX") || e.ToFolder == "" {
-		return false
-	}
-	return filer.LabelledInInbox(e) || !e.ConfirmedAt.IsZero()
+	return e.ToFolder != "" && filer.LabelledInInbox(e)
 }
 
 func (p *Pass) now() time.Time {

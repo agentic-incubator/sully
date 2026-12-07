@@ -29,8 +29,9 @@ var fileCommand = command{
 		"  --yes        do not ask (for scripts)\n" +
 		"  --refile     also file mail you moved back with `sully unfile`\n" +
 		"  --account    work on one account only\n\n" +
-		"Filing follows the rules in your settings (`sully config rule list`). sully only ever asks your mail app\n" +
-		"to create a folder or move a message. `sully unfile` moves mail back.\n\n" +
+		"Filing follows the rules in your settings (`sully config rule list`). Filing only ever asks your mail\n" +
+		"app to create a folder or move a message. `sully unfile` moves mail back. On Gmail in Apple Mail a\n" +
+		"filed message only gets its label; `sully archive` takes it out of the Inbox, when you ask.\n\n" +
 		"Some mail a mail app can't move, or copies instead of moving. sully asks once, notes why, and from\n" +
 		"then on holds that mail where it is: the plan counts it as held. One case is known: Gmail keeps\n" +
 		"sent mail in Sent whatever is asked, so with file.sent on, Gmail's sent mail filed through\n" +
