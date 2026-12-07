@@ -244,7 +244,7 @@ func TestEmbedKeepsTheLocalOnlyPromise(t *testing.T) {
 	w.ok("sync")
 	w.settings("[engine]\nlocal_only = true\nbase_url = \"" + nowhereServer + "\"\n\n[embed]\nenabled = true\nbase_url = \"https://models.example.com/v1\"\nmodel = \"tiny-embed\"\n")
 	guard.askedElsewhere()
-	for _, args := range [][]string{{"embed"}, {"sync"}, {"watch", "--once"}} {
+	for _, args := range [][]string{{"embed"}, {"embed", "--scheduled"}, {"sync"}, {"watch", "--once"}} {
 		res := w.sully(args...)
 		if res.code != exitFailure || !strings.Contains(res.stderr, "local_only") {
 			t.Errorf("sully %v with an embedding model elsewhere and local-only on: exit %d, stderr %q", args, res.code, res.stderr)

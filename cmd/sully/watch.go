@@ -26,8 +26,9 @@ var watchCommand = command{
 		"seen at once. Only one watcher runs at a time; a second one stops at once.\n\n" +
 		"  --once   do one check (read what is new, file what is due) and stop\n\n" +
 		"After filing, it prepares new mail for search by meaning, a hundred messages at a time, newest\n" +
-		"first (see `sully help embed`; a large backlog is `sully embed`'s job). When the model for that\n" +
-		"does not answer, it says so once, goes on recording and filing, and tries again later.\n\n" +
+		"first (see `sully help embed`; a large backlog is the nightly job's, or `sully embed`'s). When the\n" +
+		"model for that does not answer, it says so once, goes on recording and filing, and tries again\n" +
+		"later.\n\n" +
 		"Last, it reads new receipts for the review of the year (see `sully help extract`), a few per check,\n" +
 		"and only when your engine may be shown the text of mail: an engine on this computer, or another\n" +
 		"one with engine.tools on. Otherwise it reads none and says nothing. When the engine does not\n" +

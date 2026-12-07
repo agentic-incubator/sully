@@ -22,7 +22,8 @@ var syncCommand = command{
 		"alone; only `sully file --backfill` files it. Mail that arrives afterwards is filed as it comes.\n\n" +
 		"A sync only records. When search by meaning is switched on, it says in one line how many messages\n" +
 		"wait to be prepared for it. They are prepared in the background: `sully watch` does new mail after\n" +
-		"filing it, and `sully embed` does them all now.\n",
+		"filing it, and the nightly job does the rest between embed.at and embed.until (both set up by\n" +
+		"`sully schedule install`). `sully embed` does them all now.\n",
 	run: runSync,
 }
 
@@ -161,6 +162,7 @@ func searchWaitingLine(waiting int, startOver bool) string {
 }
 
 // howSearchCatchesUp says how the mail waiting for search by meaning gets prepared.
-func howSearchCatchesUp(config.Config) string {
-	return "`sully watch` prepares them in the background, or `sully embed` does them all now"
+func howSearchCatchesUp(cfg config.Config) string {
+	return "the background jobs prepare them (new mail as it is filed, the rest each night from " + cfg.Embed.At +
+		"), or `sully embed` does them all now"
 }
