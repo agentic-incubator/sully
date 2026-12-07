@@ -310,9 +310,21 @@ The settings live under `[embed]`:
 
 With Ollama, fetch the model once: `ollama pull nomic-embed-text`.
 
-**Who does the work.** `sully sync` prepares up to 500 messages after each sync. The background
-watcher prepares 100 at a time after it files. `sully embed` works through everything that is still
-waiting, newest first, and shows how far it is:
+**Who does the work.** `sully sync` only records your mail. When search by meaning is on, it says in
+one line how many messages wait to be prepared. The preparing happens in the background:
+
+- The watcher prepares new mail, 100 messages at a time, after it files.
+- A nightly job, `sully embed --scheduled`, prepares everything else that waits. It starts at
+  `embed.at` (02:00) and stops at `embed.until` (06:00), then carries on the next night. It does
+  nothing when nothing waits. `sully schedule install` sets it up when search by meaning is on;
+  `sully schedule install --no-embed` leaves it out. After you change `embed.at`, run
+  `sully schedule install` again; `embed.until` is read each night.
+- The nightly job does not wake a sleeping computer. A Mac that sleeps through 02:00 starts the job
+  when it wakes, and then it does nothing unless it is still the night. Leave the computer on, or
+  run `sully embed` yourself.
+
+`sully embed` works through everything that is still waiting now, newest first, and shows how far it
+is:
 
 ```sh
 sully embed              # catch up on everything
@@ -320,14 +332,15 @@ sully embed --limit 2000 # or only this many
 ```
 
 You can stop it with Ctrl-C and run it again. It carries on where it stopped. When the search model
-does not answer, sync and the watcher say so in one line and carry on with everything else.
+does not answer, the watcher says so in one line and carries on with everything else. The nightly job
+stops and shows the problem in `sully schedule show`.
 
 **Changing the search model.** Fingerprints can only be compared with fingerprints made the same way.
 So sully remembers how its fingerprints were made: which model, how many numbers, and which labels
 went in front of the text. When you change `embed.model` or `embed.dims`, you do not have to do
 anything:
 
-1. The next sync, watcher round or `sully embed` notices that the settings no longer match.
+1. The next watcher round, nightly job or `sully embed` notices that the settings no longer match.
 2. It first asks the new model for one test fingerprint. If the model does not answer, the index is
    left as it is.
 3. If it answers, sully drops the old fingerprints, queues all your mail to be prepared again, and

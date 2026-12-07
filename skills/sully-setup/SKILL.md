@@ -207,8 +207,10 @@ the file is. Whether to share it, and with whom, is their decision: never post o
 sully sync
 ```
 
-It records who wrote, when, the subject and the folder of each message, and a search fingerprint made by
-the model on this computer. It never stores the text of a message. A large mailbox takes a while.
+It records who wrote, when, the subject and the folder of each message. It never stores the text of a
+message. A large mailbox takes a while. The search fingerprints, made by the model on this computer,
+come later: the watcher makes them for new mail and the nightly job (step 8) for the rest. With sully
+0.1.0, `sully sync` still makes them itself.
 
 ## Step 5: Set up filing
 
@@ -305,12 +307,14 @@ model and test again.
 
 Explain:
 
-> sully needs two background jobs. One notices new mail and files it. The other writes your brief on the
-> schedule you chose. Both run only while you are signed in, and the brief catches up if the computer
-> was asleep.
+> sully needs three background jobs. One notices new mail and files it. One writes your brief on the
+> schedule you chose. One prepares older mail for search by meaning each night, from 02:00 to 06:00.
+> All run only while you are signed in. The brief catches up if the computer was asleep; the nightly
+> job does not wake the computer, so it waits for a night when the computer is on.
 
-On yes, run `sully schedule install`, then confirm with `sully schedule show --json`. It lists both jobs
-and says when the next brief is due.
+On yes, run `sully schedule install`, then confirm with `sully schedule show --json`. It lists the jobs
+and says when the next brief is due. The nightly job is set up only when search by meaning is on;
+`--no-embed` leaves it out.
 
 With sully 0.1.0, set up the brief only and leave filing for 0.1.1: run
 `sully schedule install --no-watch` instead, and say that the watcher, which files new mail, waits for

@@ -34,7 +34,7 @@ dropped. It is never written to a file or a log.
 
 | Job | How much text | Which command |
 | --- | --- | --- |
-| Make a **search fingerprint**: a list of numbers that lets sully find mail by meaning | The subject and about the first 6,000 characters | `sully sync`, the watcher and `sully embed` |
+| Make a **search fingerprint**: a list of numbers that lets sully find mail by meaning | The subject and about the first 6,000 characters | The watcher (new mail), the nightly job from `sully schedule install`, and `sully embed` |
 | **Answer a question** you ask | Up to 8,000 characters of each message the model opens, and at most 12 lookups for one question | `sully ask` |
 | **Write your brief** | Of each message likely to matter: up to 2,000 characters, 60,000 in all, for a small model. For a large model (`engine.context_tokens`), up to 8,000 characters of each message, and half of what one call to the model holds in all. Bulk mail goes in by sender and subject only | `sully brief`, and the brief job from `sully schedule install` |
 | **Read a receipt** and note the purchase for the yearly review | Up to 6,000 characters of each receipt-like message | The watcher (at most 5 per check) and `sully extract` |
