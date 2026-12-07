@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS message (
   embedded_at           INTEGER NOT NULL DEFAULT 0,
   embed_model           TEXT NOT NULL DEFAULT '',
   extracted_at          INTEGER NOT NULL DEFAULT 0, -- purchase extraction ran (0 = not yet)
+  listing_hash          TEXT NOT NULL DEFAULT '',   -- fingerprint of the listing last recorded; see listingHash
   UNIQUE (account_id, message_id_hdr)
 );
 CREATE INDEX IF NOT EXISTS message_folder ON message(folder_id, received_at);

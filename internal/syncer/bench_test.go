@@ -78,17 +78,52 @@ func largeMailbox(n int) *fake.Client {
 	return c
 }
 
+// spent adds up where a sync's time went: listing mail in the mail client, or writing the index.
+type spent struct{ bridge, index time.Duration }
+
+func (s spent) report(b *testing.B) {
+	b.ReportMetric(s.bridge.Seconds()/float64(b.N), "bridge-s/op")
+	b.ReportMetric(s.index.Seconds()/float64(b.N), "index-s/op")
+}
+
+// timedSource times the mail client's listings.
+type timedSource struct {
+	bridge.Source
+	t *spent
+}
+
+func (s timedSource) Messages(ctx context.Context, q bridge.ListQuery) (bridge.Page, error) {
+	start := time.Now()
+	defer func() { s.t.bridge += time.Since(start) }()
+	return s.Source.Messages(ctx, q)
+}
+
+// timedWriter times writing pages of mail into the index.
+type timedWriter struct {
+	store.Writer
+	t *spent
+}
+
+func (w timedWriter) UpsertMessages(ctx context.Context, accountID int64, msgs []bridge.Message, links []string, now time.Time) ([]store.Upserted, error) {
+	start := time.Now()
+	defer func() { w.t.index += time.Since(start) }()
+	return w.Writer.UpsertMessages(ctx, accountID, msgs, links, now)
+}
+
 // benchSync runs one sync the way the CLI does: with a context that can be cancelled (sully stops on
-// Ctrl-C), which makes the SQLite driver watch every statement. The work is labelled "sync" in a CPU
-// profile, so `go tool pprof -tagfocus phase=sync` leaves out building the mailbox.
-func benchSync(b *testing.B, c *fake.Client, db *store.DB) Result {
+// Ctrl-C). The work is labelled with phase in a CPU profile ("sync" for what is timed), so
+// `go tool pprof -tagfocus phase=sync` leaves out the rest. Time spent in the mail client and the
+// index is added to t.
+func benchSync(b *testing.B, phase string, c *fake.Client, db *store.DB, t *spent) Result {
 	b.Helper()
 	cctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var res Result
 	var err error
-	pprof.Do(cctx, pprof.Labels("phase", "sync"), func(cctx context.Context) {
-		res, err = benchRun(cctx, c, db)
+	pprof.Do(cctx, pprof.Labels("phase", phase), func(cctx context.Context) {
+		res, err = Run(cctx, timedSource{c, t}, timedWriter{db, t}, Options{
+			Refresh: []string{bridge.RoleInbox, bridge.RoleSent}, Now: func() time.Time { return t0 },
+		})
 	})
 	if err != nil {
 		b.Fatalf("Run: %v", err)
@@ -96,14 +131,11 @@ func benchSync(b *testing.B, c *fake.Client, db *store.DB) Result {
 	return res
 }
 
-func benchRun(ctx context.Context, c *fake.Client, db *store.DB) (Result, error) {
-	return Run(ctx, c, db, Options{Refresh: []string{bridge.RoleInbox, bridge.RoleSent}, Now: func() time.Time { return t0 }})
-}
-
 // BenchmarkFirstSync records a whole made-up mailbox into an empty index.
 func BenchmarkFirstSync(b *testing.B) {
 	n := benchSize(b, 20000)
 	c := largeMailbox(n)
+	var t spent
 	b.ResetTimer()
 	for range b.N {
 		b.StopTimer()
@@ -112,11 +144,12 @@ func BenchmarkFirstSync(b *testing.B) {
 			b.Fatal(err)
 		}
 		b.StartTimer()
-		if res := benchSync(b, c, db); res.New != n {
+		if res := benchSync(b, "sync", c, db, &t); res.New != n {
 			b.Fatalf("recorded %d new messages, want %d", res.New, n)
 		}
 	}
 	b.ReportMetric(float64(n), "messages")
+	t.report(b)
 }
 
 // BenchmarkRepeatSync syncs a large mailbox again when nothing is new: the Inbox and Sent are still
@@ -129,13 +162,15 @@ func BenchmarkRepeatSync(b *testing.B) {
 		b.Fatal(err)
 	}
 	setup := time.Now()
-	benchSync(b, c, db)
+	benchSync(b, "setup", c, db, &spent{})
 	b.Logf("first sync of %d messages: %s", n, time.Since(setup).Round(time.Millisecond))
+	var t spent
 	b.ResetTimer()
 	for range b.N {
-		if res := benchSync(b, c, db); res.New != 0 || res.Left != 0 {
+		if res := benchSync(b, "sync", c, db, &t); res.New != 0 || res.Left != 0 {
 			b.Fatalf("repeat sync: %+v, want nothing new and nothing gone", res)
 		}
 	}
 	b.ReportMetric(float64(n), "messages")
+	t.report(b)
 }
