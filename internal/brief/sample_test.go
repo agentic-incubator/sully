@@ -124,7 +124,7 @@ func TestSampleMailbox(t *testing.T) {
 	}
 
 	// Waiting on: only what has waited long enough.
-	if loops, _ := s.WaitingOn(context.Background(), 6*24*time.Hour); len(loops) != 1 || loops[0].DaysWaiting != 8 {
+	if loops, _ := s.WaitingOnSince(context.Background(), 6*24*time.Hour, time.Time{}); len(loops) != 1 || loops[0].DaysWaiting != 8 {
 		t.Errorf("waiting for six days or more = %+v", loops)
 	}
 	if renewals, _ := s.Renewals(context.Background(), 10*24*time.Hour); len(renewals) != 1 || renewals[0].Name != "StreamCo" {
@@ -152,6 +152,18 @@ func TestSampleFeedsEverySection(t *testing.T) {
 		}
 		if _, ok := blockOf(b, sec.Name); !ok {
 			t.Errorf("the sample has nothing for the section %q", sec.Name)
+		}
+	}
+	// Waiting on: message 21 was sent three and a half days ago, so its three-day wait ran out inside the
+	// sample's day. Message 22's ran out days before it.
+	waiting, _ := blockOf(b, recipe.WaitingOn)
+	if len(waiting.entries) != 1 || waiting.entries[0].msg.sum.ID != 21 {
+		t.Errorf("waiting-on entries = %+v, want message 21 alone", waiting.entries)
+	}
+	// Messages 22 and 23 are open conversations from before the window: no section may show them.
+	for _, id := range []int64{22, 23} {
+		if b.messageByID(id) != nil {
+			t.Errorf("message %d is from before the window, and is in the brief's input", id)
 		}
 	}
 	if listed, read := b.Messages(); listed < 30 || read < 15 {

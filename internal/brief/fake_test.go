@@ -44,7 +44,11 @@ type fakeIndex struct {
 	replied  []string
 	calls    map[string]int
 	asked    query.LoopOptions
-	senders  query.SenderFilters
+	// What WaitingOnSince was asked.
+	waitAfter time.Duration
+	waitSince time.Time
+	clock     time.Time // the fake's now; the zero time means the end of the test window
+	senders   query.SenderFilters
 }
 
 func (f *fakeIndex) count(name string) {
@@ -67,9 +71,22 @@ func (f *fakeIndex) NeedsYou(_ context.Context, opts query.LoopOptions) ([]query
 	return f.needs, nil
 }
 
-func (f *fakeIndex) WaitingOn(context.Context, time.Duration) ([]query.Loop, error) {
+// WaitingOnSince answers like the index: the fixed loops sent at or after since that have waited
+// at least after by the fake's clock (clock, or the end of the test window).
+func (f *fakeIndex) WaitingOnSince(_ context.Context, after time.Duration, since time.Time) ([]query.Loop, error) {
 	f.count("WaitingOn")
-	return f.waiting, nil
+	f.waitAfter, f.waitSince = after, since
+	now := testEnd
+	if !f.clock.IsZero() {
+		now = f.clock
+	}
+	var out []query.Loop
+	for _, l := range f.waiting {
+		if !l.Since.Before(since) && !l.Since.After(now.Add(-after)) {
+			out = append(out, l)
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeIndex) Renewals(context.Context, time.Duration) ([]query.Renewal, error) {
@@ -143,7 +160,7 @@ var (
 	parcel = query.Address{Name: "Tailspin Parcels", Email: "track@tailspin.example.com"}
 )
 
-// testMail is a small made-up window: nine messages received, one sent earlier that still waits.
+// testMail is a small made-up window: nine messages received, and one sent on Tue 1 Dec whose three-day wait for an answer runs out inside the window.
 func testMail() (*fakeIndex, *fakeMail) {
 	venue := msg(1, 600, me, dana, "Venue deposit", false)
 	prizeMail := msg(2, 500, me, prize, "Prize notice", false)
@@ -151,7 +168,7 @@ func testMail() (*fakeIndex, *fakeMail) {
 	receipt := msg(4, 400, me, nwind, "Your receipt from Northwind Internet", true)
 	listMail := msg(5, 380, meWork, sam, "[acme-list] Kitchen remodel: new start date", true)
 	listMail.ThreadID = 900
-	quote := msg(6, 60*24*5, meWork, query.Address{Name: "Casey", Email: meWork}, "Quote for the kitchen", false)
+	quote := msg(6, 5520, meWork, query.Address{Name: "Casey", Email: meWork}, "Quote for the kitchen", false)
 	quote.To = []query.Address{sam}
 	signin := msg(7, 300, meWork, guard1, "New sign-in to your account", true)
 	plan := msg(8, 200, meWork, riley, "Q1 plan for sign-off", false)
@@ -192,7 +209,7 @@ func testMail() (*fakeIndex, *fakeMail) {
 			{ThreadID: 108, Subject: "Q1 plan for sign-off", Message: plan, With: []query.Address{riley}, Since: plan.Date, MessageCount: 1},
 		},
 		waiting: []query.Loop{
-			{ThreadID: 106, Subject: "Quote for the kitchen", Message: quote, With: []query.Address{sam}, Since: quote.Date, DaysWaiting: 5, MessageCount: 1},
+			{ThreadID: 106, Subject: "Quote for the kitchen", Message: quote, With: []query.Address{sam}, Since: quote.Date, DaysWaiting: 3, MessageCount: 1},
 		},
 		renewals: []query.Renewal{{
 			Subscription: query.Subscription{
