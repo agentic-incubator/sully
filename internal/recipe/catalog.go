@@ -29,7 +29,9 @@ const (
 	Deliveries       = "deliveries"
 	Attachments      = "attachments"
 	Newsletters      = "newsletters"
+	Code             = "code"
 	Security         = "security"
+	Unsubscribe      = "unsubscribe"
 	Filed            = "filed"
 	SuggestedReplies = "suggested-replies"
 	HeadsUp          = "heads-up"
@@ -120,8 +122,8 @@ var catalog = []entry{
 		options: []option{
 			{OptionInfo{Name: "after", Type: TypeWait, Default: "3d", About: "How long without an answer before a thread is listed, once, in the brief that covers that moment. \"until answered\" lists every unanswered thread in every brief until someone answers"}, "3d"},
 		}},
-	{SectionInfo: SectionInfo{Name: Money, Heading: "Money", Default: "on", CanSkip: true, Available: true, WrittenBy: ByModel,
-		Shows: "Receipts, invoices, charges and refunds with amounts"},
+	{SectionInfo: SectionInfo{Name: Money, Heading: "Money", Default: "on", CanSkip: true, Available: true, WrittenBy: BySully,
+		Shows: "Receipts, invoices, charges and refunds, one a line, each amount with a link to the mail it came from"},
 		options: []option{
 			{OptionInfo{Name: "min_amount", Type: TypeNumber, Default: "0", About: "Leave out amounts smaller than this"}, float64(0)},
 			{OptionInfo{Name: "totals", Type: TypeBool, Default: "true", About: "End the section with a line of totals"}, true},
@@ -145,18 +147,22 @@ var catalog = []entry{
 		Shows: "Bookings, check-ins, itinerary changes"}},
 	{SectionInfo: SectionInfo{Name: Deliveries, Heading: "Deliveries", Default: "on", CanSkip: true, Available: true, WrittenBy: ByModel,
 		Shows: "Shipped, out for delivery, return-by dates"}},
-	{SectionInfo: SectionInfo{Name: Attachments, Heading: "Attachments", Default: "on", CanSkip: true, Available: true, WrittenBy: ByModel,
-		Shows: "Files received, by type"},
+	{SectionInfo: SectionInfo{Name: Attachments, Heading: "Attachments", Default: "on", CanSkip: true, Available: true, WrittenBy: BySully,
+		Shows: "Files received, one a line, with who sent them and a link; logos, tracking pictures and other images made by machines are left out"},
 		options: []option{
 			{OptionInfo{Name: "types", Type: TypeList, Allowed: AttachmentKinds, About: "Only these kinds of file; empty = every kind"}, []string{}},
 		}},
-	{SectionInfo: SectionInfo{Name: Newsletters, Heading: "Newsletters", Default: "on, as headlines", CanSkip: true, Available: true, WrittenBy: ByModel,
-		Shows: "Bulk mail as headlines, as a count, or left out"},
+	{SectionInfo: SectionInfo{Name: Newsletters, Heading: "Newsletters", Default: "on, as headlines", CanSkip: true, Available: true, WrittenBy: BySully,
+		Shows: "Bulk mail, one line for each sender with how many came and the latest headline; or a count; or left out"},
 		options: []option{
 			{OptionInfo{Name: "mode", Type: TypeChoice, Default: ModeHeadlines, Allowed: []string{ModeHeadlines, ModeCount, ModeOff}, About: "Headlines, only a count, or nothing"}, ModeHeadlines},
 		}},
+	{SectionInfo: SectionInfo{Name: Code, Heading: "Code", Default: "on", CanSkip: true, Available: true, WrittenBy: BySully,
+		Shows: "Mail from GitHub, GitLab and Bitbucket, one line for each repository: pull requests, issues, failed runs, releases and Dependabot"}},
 	{SectionInfo: SectionInfo{Name: Security, Heading: "Security", Default: "on", CanSkip: true, Available: true, WrittenBy: ByModel,
 		Shows: "Sign-ins, password resets, new devices"}},
+	{SectionInfo: SectionInfo{Name: Unsubscribe, Heading: "Unsubscribe", Default: "on", CanSkip: true, Available: true, WrittenBy: BySully,
+		Shows: "The lists and services that mailed you in the brief's span of time, A to Z, each with the unsubscribe link from its newest mail"}},
 	{SectionInfo: SectionInfo{Name: Filed, Heading: "Filed", Default: "on", CanSkip: true, Available: true, WrittenBy: BySully,
 		Shows: "How much went into which month folder, Inbox and Sent, and what a rule kept back"}},
 	{SectionInfo: SectionInfo{Name: SuggestedReplies, Heading: "Suggested replies", Default: "coming later", CanSkip: true, Available: false, WrittenBy: ByModel,

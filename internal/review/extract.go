@@ -51,8 +51,11 @@ type Extractor struct {
 
 // ExtractOptions says what a run covers.
 type ExtractOptions struct {
-	Year  int
-	Limit int // the most mails to read in this run; 0 = all of them
+	Year int
+	// Start and End, when both are set, take the place of Year: the run covers the mail received from
+	// Start up to End. A brief uses it to read its own window's receipts before it is written.
+	Start, End time.Time
+	Limit      int // the most mails to read in this run; 0 = all of them
 	// Progress is called after each mail: how many of the waiting mails have been looked at.
 	Progress func(done, total int)
 }
@@ -137,7 +140,12 @@ func (x *Extractor) Run(ctx context.Context, opts ExtractOptions) (ExtractReport
 		return rep, err
 	}
 	loc := x.now().Location()
-	waiting, err := Candidates(ctx, x.RO, opts.Year, loc)
+	start, end := yearSpan(opts.Year, loc)
+	span := !opts.Start.IsZero() && opts.End.After(opts.Start)
+	if span {
+		start, end = opts.Start, opts.End
+	}
+	waiting, err := CandidatesBetween(ctx, x.RO, start, end)
 	if err != nil {
 		return rep, err
 	}
@@ -173,12 +181,15 @@ func (x *Extractor) Run(ctx context.Context, opts ExtractOptions) (ExtractReport
 			opts.Progress(i+1, len(waiting))
 		}
 	}
-	start, end := yearSpan(opts.Year, loc)
 	if rep.Duplicates, err = x.recordDuplicates(ctx, start, end); err != nil {
 		return rep, err
 	}
-	x.logf("read %d of %d receipt-like mails for %d: %d purchases kept, %d rows thrown away, %d repeats of an earlier mail",
-		rep.Read, rep.Waiting, opts.Year, rep.Purchases, len(rep.Rejected), rep.Duplicates)
+	what := fmt.Sprint(opts.Year)
+	if span {
+		what = start.Format("2 Jan 15:04") + " to " + end.Format("2 Jan 15:04")
+	}
+	x.logf("read %d of %d receipt-like mails for %s: %d purchases kept, %d rows thrown away, %d repeats of an earlier mail",
+		rep.Read, rep.Waiting, what, rep.Purchases, len(rep.Rejected), rep.Duplicates)
 	return rep, nil
 }
 

@@ -29,12 +29,13 @@ type Bundle struct {
 	// Flagged lists the messages that looked like instructions to an AI.
 	Flagged []guard.Flag
 
-	blocks   []block    // the model's input, a block for each section that needs one
-	messages []*message // every message the brief can link to; message n is messages[n-1]
-	unsubs   []string   // unsubscribe links; link n is unsubs[n-1]
-	links    []string   // every address found in the window's mail
-	read     int        // how many messages had their text read
-	cut      int        // how many of those texts were cut at the limit
+	blocks   []block                // the model's input, a block for each section that needs one
+	messages []*message             // every message the brief can link to; message n is messages[n-1]
+	unsubs   []string               // unsubscribe links; link n is unsubs[n-1]
+	links    []string               // every address found in the window's mail
+	own      map[string]*ownSection // the sections sully writes itself, by name
+	read     int                    // how many messages had their text read
+	cut      int                    // how many of those texts were cut at the limit
 }
 
 // message is one message of the input.
@@ -45,6 +46,11 @@ type message struct {
 	withheld bool   // the subject looked like instructions to an AI
 	flagged  bool   // the subject or the text looked like instructions to an AI
 	link     string // opens the message: in the mail program when it can, else in the browser
+	// own marks a message only the sections sully writes link to: it is not read and not shown to
+	// the model.
+	own bool
+	// earlier marks a message that came in before the last main brief's window ended.
+	earlier bool
 
 	// The text is here and nowhere else.
 	body string
@@ -86,7 +92,12 @@ type Stats struct {
 	// Texts is how many message texts went to the model, TextChars their characters in all, and
 	// LongestText the characters of the longest one.
 	Texts, TextChars, LongestText int
+	// AnswerBytes is the size of everything the model wrote back, before any of it was taken out.
+	AnswerBytes int
 }
+
+// AnswerTokens is an estimate of the tokens the model wrote, at three bytes a token.
+func (s Stats) AnswerTokens() int { return (s.AnswerBytes + bytesPerToken - 1) / bytesPerToken }
 
 // PromptTokens is the estimated tokens of all the calls together.
 func (s Stats) PromptTokens() int {
@@ -121,7 +132,14 @@ func (b Bundle) textStats() Stats {
 // a part of the window's mail, b.Data.Total, which the brief's summary line counts: every message
 // received and sent in the window. Most bulk mail and the person's own sent mail are counted there and
 // not listed one by one.
-func (b Bundle) Messages() (listed, read int) { return len(b.messages), b.read }
+func (b Bundle) Messages() (listed, read int) {
+	for _, m := range b.messages {
+		if !m.own {
+			listed++
+		}
+	}
+	return listed, b.read
+}
 
 // Cut is how many of the texts read were cut at the limit, so that the model saw only their start.
 func (b Bundle) Cut() int { return b.cut }

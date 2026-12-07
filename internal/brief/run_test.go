@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -108,8 +109,9 @@ func TestRun(t *testing.T) {
 	if res.Title != "Mail brief, Saturday 5 December" {
 		t.Errorf("title = %q", res.Title)
 	}
-	if res.Messages != 10 || res.Read != 5 {
-		t.Errorf("messages = %d, read = %d, want 10 and 5", res.Messages, res.Read)
+	// The receipt is linked from the Money section sully writes, and not shown to the model.
+	if res.Messages != 9 || res.Read != 5 {
+		t.Errorf("messages = %d, read = %d, want 9 and 5", res.Messages, res.Read)
 	}
 	// The count at the top of the brief and Result.Total are the same number: all the window's mail.
 	if res.Total != 10 || res.Cut != 0 || !strings.Contains(res.Markdown, "\n10 messages in 2 accounts,") {
@@ -122,7 +124,10 @@ func TestRun(t *testing.T) {
 	// Every step left its mark on the text: the writer (title, counts, real links), the guard
 	// (Heads-up, the invented link gone) and the page.
 	golden(t, "run.golden.md", res.Markdown)
-	for _, want := range []string{"# Mail brief, Saturday 5 December", "## Needs you (2)", "[open](message://%3Cm1@mail.example.org%3E)", "## Heads-up (3)", "Prize desk", "[amount removed]"} {
+	for _, want := range []string{"# Mail brief, Saturday 5 December", "## Needs you (2)", "[open](message://%3Cm1@mail.example.org%3E)", "## Heads-up (3)", "Prize desk",
+		"- **Northwind Internet**: $64.00 · Fri 4 Dec · [receipt](message://%3Cm4@mail.example.org%3E)",
+		"\n*Written in 0 s by test-model (ollama); 1 call, about ",
+	} {
 		if !strings.Contains(res.Markdown, want) {
 			t.Errorf("the brief lacks %q", want)
 		}
@@ -764,7 +769,7 @@ func TestPreview(t *testing.T) {
 		t.Fatalf("model calls = %d", len(model.calls))
 	}
 	in := model.calls[0].input
-	for _, want := range []string{"55 messages", "casey@example.com (Gmail)", "casey@contoso.example.com (Outlook)", "Dana Reyes", "untrusted"} {
+	for _, want := range []string{"60 messages", "casey@example.com (Gmail)", "casey@contoso.example.com (Outlook)", "Dana Reyes", "untrusted"} {
 		if !strings.Contains(in, want) {
 			t.Errorf("the model's input lacks %q", want)
 		}
@@ -773,11 +778,10 @@ func TestPreview(t *testing.T) {
 	golden(t, "preview.golden.md", res.Markdown)
 	for _, want := range []string{
 		previewNotice,
-		"55 messages in 2 accounts",
-		"## Needs you (7)", "- and 2 more",
+		"60 messages in 2 accounts",
+		"## Needs you (7)", "- and 5 more",
 		"[open](https://example.com/sample-mail/11)", // #m1 is the sample's message 11
 		"[unsubscribe](https://streamco.example.com/unsubscribe?u=42)",
-		"[amount removed]", // the $75.00 fee the model made up
 		"## Heads-up (3)", "Prize desk", "Deals",
 		"2 links were removed",
 		"4 receipts, $211.40 spent, $212.00 back.",
@@ -808,13 +812,19 @@ func TestPreview(t *testing.T) {
 func TestPreviewWithDefaultSettings(t *testing.T) {
 	var delivered []deliver.Brief
 	model := &fakeModel{answer: func(n int, input string) string {
+		out := ""
 		if n == 0 {
-			return "## At a glance\nA busy day.\n\n## Needs you\n- **Acme billing** (Outlook, VIP): disputes invoice 2291. [open](#m1)\n"
+			out = "## At a glance\nA busy day.\n\n## Needs you\n- **Acme billing** (Outlook, VIP): disputes invoice 2291. [open](#m1)\n"
 		}
 		if strings.Contains(input, "== Security ==") {
-			return "## Security\n- **CloudBox**: your password was changed. [open](#m24)\n"
+			n := regexp.MustCompile(`#m(\d+) \|[^\n]*security@cloudbox`).FindStringSubmatch(input)
+			if n == nil {
+				t.Errorf("the CloudBox mail is not in the Security part:\n%s", input)
+				return ""
+			}
+			out += "\n## Security\n- **CloudBox**: your password was changed. [open](#m" + n[1] + ")\n"
 		}
-		return ""
+		return out
 	}}
 	deps := Deps{Config: config.Default(), Model: model, Deliver: func(_ context.Context, c config.Config, b deliver.Brief) []deliver.Result {
 		delivered = append(delivered, b)

@@ -102,6 +102,7 @@ func (w Writer) write(ctx context.Context, b Bundle, st *Stats) (string, error) 
 			}
 			return "", fmt.Errorf("the model could not write the brief: %w", err)
 		}
+		st.AnswerBytes += len(out)
 		out = clean(engine.StripThinking(out))
 		// An amount of money may be copied from the input and never made up or added up.
 		out, removed := guard.Amounts(out, guard.AmountsIn(input))

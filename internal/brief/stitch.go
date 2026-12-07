@@ -321,11 +321,7 @@ func (st *stitcher) section(s recipe.Section, limit int) (string, int) {
 		return "", 0 // written elsewhere: on top, as the closing line, and by the guard
 	}
 	if s.WrittenBy != recipe.ByModel {
-		if s.Name == recipe.Newsletters && st.b.Data.Bulk.Count > 0 {
-			n := st.b.Data.Bulk.Count
-			return fmt.Sprintf("- %s arrived.\n", countOf(n, "newsletter or other bulk mail", "newsletters and other bulk mails")), n
-		}
-		return "", 0
+		return st.own(s, limit)
 	}
 	sec := st.sections[s.Name]
 	if sec == nil {
@@ -364,6 +360,9 @@ func (st *stitcher) section(s recipe.Section, limit int) (string, int) {
 	if show > 0 && len(items) > show {
 		items, hidden = items[:show], items[show:]
 	}
+	if s.Name == recipe.NeedsYou {
+		items, hidden = st.markEarlier(items), st.markEarlier(hidden)
+	}
 	for _, it := range items {
 		st.item(&out, it)
 	}
@@ -373,23 +372,67 @@ func (st *stitcher) section(s recipe.Section, limit int) (string, int) {
 			st.item(&out, it)
 		}
 	}
-	switch s.Name {
-	case recipe.Newsletters:
-		if out.Len() > 0 {
-			n = st.b.Data.Bulk.Count // the heading counts the mail, not the one line about it
+	return out.String(), n
+}
+
+// own writes a section sully wrote itself: its line on top, its items folded after Show, and its
+// closing lines.
+func (st *stitcher) own(s recipe.Section, limit int) (string, int) {
+	sec := st.b.own[s.Name]
+	if sec == nil {
+		return "", 0
+	}
+	var out strings.Builder
+	if sec.lead != "" {
+		out.WriteString(st.expand(sec.lead) + "\n")
+		if len(sec.items) > 0 || len(sec.tail) > 0 {
+			out.WriteString("\n")
 		}
-	case recipe.Money:
-		if total := totals(st.b.Purchases); total != "" && s.Bool("totals") {
-			if out.Len() > 0 && len(sec.items) == 0 && more == 0 {
-				out.WriteString("\n") // straight under a table
-			}
-			out.WriteString("- " + total + "\n")
-			if n == 0 {
-				n = purchaseCount(st.b.Purchases)
+	}
+	show := s.Show
+	if limit > 0 && show > limit {
+		show = limit
+	}
+	items, hidden := sec.items, []item(nil)
+	if show > 0 && len(items) > show {
+		items, hidden = items[:show], items[show:]
+	}
+	for _, it := range items {
+		st.item(&out, it)
+	}
+	if len(hidden) > 0 {
+		out.WriteString("- " + render.MoreLine(len(hidden)) + "\n")
+		for _, it := range hidden {
+			st.item(&out, it)
+		}
+	}
+	if len(sec.tail) > 0 {
+		if len(sec.items) > 0 {
+			out.WriteString("\n")
+		}
+		out.WriteString(strings.Join(sec.tail, "\n\n") + "\n")
+	}
+	return out.String(), sec.count
+}
+
+// earlierMark follows an item of a weekly or monthly brief's Needs you that the last main brief
+// already listed.
+const earlierMark = "*(came in before your last brief)*"
+
+// markEarlier adds earlierMark to the items whose messages came in before the last main brief ended.
+func (st *stitcher) markEarlier(items []item) []item {
+	out := make([]item, len(items))
+	for i, it := range items {
+		out[i] = it
+		for _, ref := range msgRefRE.FindAllString(it.text, -1) {
+			n, _ := strconv.Atoi(ref[2:])
+			if n >= 1 && n <= len(st.b.messages) && st.b.messages[n-1].earlier {
+				out[i].text = it.text + " " + earlierMark
+				break
 			}
 		}
 	}
-	return out.String(), n
+	return out
 }
 
 func (st *stitcher) item(out *strings.Builder, it item) {
@@ -448,17 +491,6 @@ func (st *stitcher) expand(line string) string {
 		line = strings.Replace(line, "\x00"+strconv.Itoa(i)+"\x00", l, 1)
 	}
 	return line
-}
-
-// purchaseCount is how many amounts were worked out, duplicates left out.
-func purchaseCount(rows []store.Purchase) int {
-	n := 0
-	for _, p := range rows {
-		if p.DupOf == 0 {
-			n++
-		}
-	}
-	return n
 }
 
 // totals adds up the amounts sully worked out for the window's receipts, one total for each currency:

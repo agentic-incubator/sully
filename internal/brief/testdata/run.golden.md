@@ -18,14 +18,11 @@ Dana Reyes needs the venue deposit confirmed by Mon 7 Dec.
 
 - **Sam Okafor**: you asked for the kitchen quote on Mon 30 Nov. [open](message://%3Cm6@mail.example.org%3E)
 
-## Money (2)
+## Money (1)
 
-| What | Amount | Date |
-|---|---:|---|
-| Northwind Internet | $64.00 | Fri 4 Dec [open](message://%3Cm4@mail.example.org%3E) |
-| Mystery fee | [amount removed] | Fri 4 Dec |
+- **Northwind Internet**: $64.00 · Fri 4 Dec · [receipt](message://%3Cm4@mail.example.org%3E)
 
-- 2 receipts, $64.00 spent, $212.00 back.
+*Totals of the amounts above: 1 receipt, $64.00 spent.*
 
 ## Subscriptions (1)
 
@@ -39,9 +36,15 @@ Dana Reyes needs the venue deposit confirmed by Mon 7 Dec.
 
 - **Riley Chen** (riley@fabrikam.example.com): the Q1 plan. [open](message://%3Cm8@mail.example.org%3E)
 
+## Attachments (1)
+
+- **q1-plan.pdf** (pdf, 240 KB) from Riley Chen · Sat 5 Dec · [open](message://%3Cm8@mail.example.org%3E)
+
 ## Newsletters (7)
 
-- 7 newsletters. Headlines: Go 1.27 freeze (www.goweekly.example.com/issue/212).
+7 newsletters and other bulk mails arrived. Those not listed in another section, by sender:
+
+- **Go Weekly**: Go 1.27 freeze, and a look at www.goweekly.example.com/issue/212 · [open](message://%3Cm3@mail.example.org%3E)
 
 ## Security (1)
 
@@ -54,3 +57,5 @@ Dana Reyes needs the venue deposit confirmed by Mon 7 Dec.
 - 1 link was removed from this text: it was not in your mail, or it came from a message listed here.
 
 *Filed: 6 into 2026/12. Kept in Inbox by rules: 3.*
+
+*Written in 0 s by test-model (ollama); 1 call, about 3,602 tokens in and 464 out; 9 messages shown to the model, 5 with their text.*

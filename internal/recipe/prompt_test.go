@@ -178,8 +178,8 @@ func TestPromptAppliesOptions(t *testing.T) {
 	}
 	system, home := recipes["detailed-home"].Prompt()
 	for _, want := range []string{
-		"up to 30 days later", "Leave out amounts smaller than 12.5.", "Write no totals.", "renewals due within 45 days",
-		"A sender from acme.example, northwind.example and contoso.example is a customer", "(only pdf and spreadsheet)", "At most 20 items.",
+		"up to 30 days later", "renewals due within 45 days",
+		"A sender from acme.example, northwind.example and contoso.example is a customer", "At most 20 items.",
 	} {
 		if !strings.Contains(home, want) {
 			t.Errorf("detailed-home instructions should say %q:\n%s", want, home)

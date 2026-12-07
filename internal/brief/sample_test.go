@@ -22,7 +22,9 @@ func TestSampleIsMadeUp(t *testing.T) {
 	}
 	for _, m := range hosts {
 		host := strings.ToLower(strings.TrimRight(m[1], "."))
-		ok := false
+		// The Code section knows the code hosts by their real domains, so the sample's code mail comes
+		// from the one address GitHub sends its notifications from. Nothing else may be real.
+		ok := m[0] == "@github.com" || m[0] == "notifications@github.com"
 		for _, reserved := range []string{"example.com", "example.org", "example.net"} {
 			if host == reserved || strings.HasSuffix(host, "."+reserved) {
 				ok = true
@@ -71,8 +73,8 @@ func TestSampleMailbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Total != 55 || d.Personal.Count != 16 || d.Bulk.Count != 37 || d.Sent.Count != 2 {
-		t.Errorf("window: %d in all, %d from people, %d bulk, %d sent; want 55, 16, 37, 2", d.Total, d.Personal.Count, d.Bulk.Count, d.Sent.Count)
+	if d.Total != 60 || d.Personal.Count != 16 || d.Bulk.Count != 42 || d.Sent.Count != 2 {
+		t.Errorf("window: %d in all, %d from people, %d bulk, %d sent; want 60, 16, 42, 2", d.Total, d.Personal.Count, d.Bulk.Count, d.Sent.Count)
 	}
 	if d.Security.Count != 3 || d.Receipts.Count != 5 || d.Travel.Count != 3 || d.Deliveries.Count != 3 {
 		t.Errorf("window: %d security, %d receipts, %d travel, %d deliveries", d.Security.Count, d.Receipts.Count, d.Travel.Count, d.Deliveries.Count)
@@ -80,7 +82,7 @@ func TestSampleMailbox(t *testing.T) {
 	if d.NewSendersCount != 5 || d.ThreadsMovedCount != 2 || len(d.AttachmentsReceived) != 5 || d.AttachmentsReceived[0].Kind != "image" {
 		t.Errorf("window: %d new senders, %d conversations, attachments %+v", d.NewSendersCount, d.ThreadsMovedCount, d.AttachmentsReceived)
 	}
-	if d.FiledTotal != 39 || d.InInbox != 16 || len(d.Filed) != 1 || d.Filed[0].Folder != "2026/12" {
+	if d.FiledTotal != 39 || d.InInbox != 21 || len(d.Filed) != 1 || d.Filed[0].Folder != "2026/12" {
 		t.Errorf("window: filed %+v (%d), in the inbox %d", d.Filed, d.FiledTotal, d.InInbox)
 	}
 	for i := 1; i < len(d.Bulk.Messages); i++ {
@@ -154,6 +156,11 @@ func TestSampleFeedsEverySection(t *testing.T) {
 			t.Errorf("the sample has nothing for the section %q", sec.Name)
 		}
 	}
+	for _, name := range []string{recipe.Money, recipe.Attachments, recipe.Newsletters, recipe.Code, recipe.Unsubscribe} {
+		if sec := b.own[name]; sec == nil || len(sec.items) == 0 {
+			t.Errorf("the sample has nothing for the section %q, which sully writes", name)
+		}
+	}
 	// Waiting on: message 21 was sent three and a half days ago, so its three-day wait ran out inside the
 	// sample's day. Message 22's ran out days before it.
 	waiting, _ := blockOf(b, recipe.WaitingOn)
@@ -166,7 +173,7 @@ func TestSampleFeedsEverySection(t *testing.T) {
 			t.Errorf("message %d is from before the window, and is in the brief's input", id)
 		}
 	}
-	if listed, read := b.Messages(); listed < 30 || read < 15 {
+	if listed, read := b.Messages(); listed < 25 || read < 15 {
 		t.Errorf("the sample gives %d messages, %d of them read", listed, read)
 	}
 	if len(b.Flagged) != 2 {
@@ -188,7 +195,7 @@ func TestSampleMovesWithTheClock(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if d.Total != 55 || d.Filed[0].Folder != now.Format("2006/01") {
+		if d.Total != 60 || d.Filed[0].Folder != now.Format("2006/01") {
 			t.Errorf("seen from %s: %d messages, filed into %s", now, d.Total, d.Filed[0].Folder)
 		}
 	}

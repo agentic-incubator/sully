@@ -211,6 +211,14 @@ func Candidates(ctx context.Context, ro *sql.DB, year int, loc *time.Location) (
 		return nil, errNoIndex
 	}
 	start, end := yearSpan(year, loc)
+	return CandidatesBetween(ctx, ro, start, end)
+}
+
+// CandidatesBetween is Candidates for the mail received from start up to (not including) end.
+func CandidatesBetween(ctx context.Context, ro *sql.DB, start, end time.Time) ([]Candidate, error) {
+	if ro == nil {
+		return nil, errNoIndex
+	}
 	return listCandidates(ctx, ro, candidateSQL+` AND m.received_at >= ? AND m.received_at < ? ORDER BY m.received_at, m.id`,
 		start.Unix(), end.Unix())
 }

@@ -44,7 +44,9 @@ func TestCatalogMatchesDesign(t *testing.T) {
 		{"deliveries", "Deliveries", "on", nil},
 		{"attachments", "Attachments", "on", []string{"types"}},
 		{"newsletters", "Newsletters", "on, as headlines", []string{"mode"}},
+		{"code", "Code", "on", nil},
 		{"security", "Security", "on", nil},
+		{"unsubscribe", "Unsubscribe", "on", nil},
 		{"filed", "Filed", "on", nil},
 		{"suggested-replies", "Suggested replies", "coming later", []string{"tone"}},
 		{"heads-up", "Heads-up", "always on", nil},
@@ -103,7 +105,7 @@ func TestDefaultRecipe(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"at-a-glance", "needs-you", "deadlines", "waiting-on", "money", "subscriptions", "threads", "people",
-		"travel", "deliveries", "attachments", "newsletters", "security", "filed", "heads-up"}
+		"travel", "deliveries", "attachments", "newsletters", "code", "security", "unsubscribe", "filed", "heads-up"}
 	if !reflect.DeepEqual(names(r), want) {
 		t.Errorf("sections = %v\nwant       %v", names(r), want)
 	}
@@ -125,11 +127,17 @@ func TestDefaultRecipe(t *testing.T) {
 		}
 	}
 	money, _ := r.Section(Money)
-	if !money.Bool("totals") || money.Number("min_amount") != 0 {
+	if !money.Bool("totals") || money.Number("min_amount") != 0 || money.WrittenBy != BySully || money.Show != 5 {
 		t.Errorf("money = %+v", money)
 	}
+	// The lists sully writes line by line fold like the model's.
+	for _, name := range []string{Money, Attachments, Newsletters, Code, Unsubscribe} {
+		if s, _ := r.Section(name); s.WrittenBy != BySully || s.Show != 5 || s.Write != 10 {
+			t.Errorf("%s = %+v", name, s)
+		}
+	}
 	news, _ := r.Section(Newsletters)
-	if news.Text("mode") != ModeHeadlines || news.WrittenBy != ByModel || news.Limited() {
+	if news.Text("mode") != ModeHeadlines {
 		t.Errorf("newsletters = %+v", news)
 	}
 	for _, name := range []string{Filed, HeadsUp} {
@@ -141,7 +149,7 @@ func TestDefaultRecipe(t *testing.T) {
 	for _, s := range r.ModelSections() {
 		model = append(model, s.Name)
 	}
-	if len(model) != 13 || model[0] != AtAGlance || model[12] != Security {
+	if len(model) != 10 || model[0] != AtAGlance || model[9] != Security {
 		t.Errorf("the model writes %v", model)
 	}
 }
@@ -172,23 +180,23 @@ func TestSkipAndOrder(t *testing.T) {
 	}{
 		{name: "skip leaves sections out",
 			skip: []string{"travel", "deliveries", "attachments", "security", "people", "subscriptions", "money", "waiting-on"},
-			want: []string{"at-a-glance", "needs-you", "deadlines", "threads", "newsletters", "filed", "heads-up"}},
+			want: []string{"at-a-glance", "needs-you", "deadlines", "threads", "newsletters", "code", "unsubscribe", "filed", "heads-up"}},
 		{name: "listed sections come first, the rest keep their order",
 			order: []string{"money", "needs-you"},
 			want: []string{"at-a-glance", "money", "needs-you", "deadlines", "waiting-on", "subscriptions", "threads", "people",
-				"travel", "deliveries", "attachments", "newsletters", "security", "filed", "heads-up"}},
+				"travel", "deliveries", "attachments", "newsletters", "code", "security", "unsubscribe", "filed", "heads-up"}},
 		{name: "at-a-glance, filed and heads-up keep their places",
 			order: []string{"filed", "security", "at-a-glance", "heads-up"},
-			skip:  []string{"needs-you", "deadlines", "waiting-on", "money", "subscriptions", "threads", "people", "travel", "deliveries", "attachments"},
+			skip:  []string{"needs-you", "deadlines", "waiting-on", "money", "subscriptions", "threads", "people", "travel", "deliveries", "attachments", "code", "unsubscribe"},
 			want:  []string{"at-a-glance", "security", "newsletters", "filed", "heads-up"}},
 		{name: "a skipped section may still be in the order",
 			order: []string{"travel", "money"}, skip: []string{"travel", "at-a-glance", "filed"},
 			want: []string{"money", "needs-you", "deadlines", "waiting-on", "subscriptions", "threads", "people",
-				"deliveries", "attachments", "newsletters", "security", "heads-up"}},
+				"deliveries", "attachments", "newsletters", "code", "security", "unsubscribe", "heads-up"}},
 		{name: "skipping the one that has not shipped is harmless",
 			skip: []string{"suggested-replies", "travel"},
 			want: []string{"at-a-glance", "needs-you", "deadlines", "waiting-on", "money", "subscriptions", "threads", "people",
-				"deliveries", "attachments", "newsletters", "security", "filed", "heads-up"}},
+				"deliveries", "attachments", "newsletters", "code", "security", "unsubscribe", "filed", "heads-up"}},
 		{name: "unknown name in skip", skip: []string{"pets"}, err: `brief.skip has "pets"`},
 		{name: "heads-up in skip", skip: []string{"heads-up"}, err: "brief.skip can't include heads-up"},
 		{name: "twice in skip", skip: []string{"money", "money"}, err: `brief.skip lists "money" twice`},

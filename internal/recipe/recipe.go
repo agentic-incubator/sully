@@ -91,10 +91,12 @@ func FromConfig(b config.Brief) (Recipe, error) {
 			case ModeOff:
 				continue
 			case ModeCount:
-				s.WrittenBy = BySully // a count needs no model
+				// one line with the count
 			default:
-				s.Write = bud.show // that many headlines, on one line
+				s.Show, s.Write = bud.show, bud.write // a line for each sender; the rest fold
 			}
+		case Money, Attachments, Code, Unsubscribe:
+			s.Show, s.Write = bud.show, bud.write // sully writes every line; past Show they fold
 		case Threads:
 			s.Show, s.Write = bud.show, bud.write
 			if limit := s.Int("max"); limit > 0 {

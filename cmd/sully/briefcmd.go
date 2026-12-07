@@ -12,6 +12,7 @@ import (
 	"github.com/agentic-incubator/sully/internal/brief"
 	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/recipe"
+	"github.com/agentic-incubator/sully/internal/review"
 	"github.com/agentic-incubator/sully/internal/store"
 )
 
@@ -295,6 +296,13 @@ func briefNow(ctx context.Context, a *app, f briefFlags) error {
 			return err
 		}
 		deps.Mail = mail
+		// The window's receipts are read for amounts before the brief is written, so that the Money
+		// section lists each amount with the mail it came from. Same rule: only for an engine that may
+		// read message text.
+		x := review.NewExtractor(reviewDeps(a, cfg, l, db, mail, eng))
+		deps.ReadReceipts = func(ctx context.Context, start, end time.Time) (brief.ReceiptRun, error) {
+			return readReceipts(ctx, a, x, start, end)
+		}
 	}
 	var problems []error
 	if mainDue {
@@ -565,4 +573,22 @@ func briefSections(a *app, asJSON bool) error {
 		a.out("\nThe brief's settings need a fix: %s\n", view.Problem)
 	}
 	return nil
+}
+
+// receiptsPerBrief is the most receipt-like mails one brief reads for amounts before it is written. A
+// window with more (a first monthly brief, a busy week) leaves the rest to `sully extract`, and the
+// Money section says how many.
+const receiptsPerBrief = 60
+
+// readReceipts reads a brief's window's receipts for amounts, and says what it did.
+func readReceipts(ctx context.Context, a *app, x *review.Extractor, start, end time.Time) (brief.ReceiptRun, error) {
+	calls := 0
+	opts := review.ExtractOptions{Start: start, End: end, Limit: receiptsPerBrief, Progress: func(done, total int) {
+		calls = done
+		if done%10 == 0 || done == total {
+			a.errf("receipts for the brief: looked at %d of %d\n", done, total)
+		}
+	}}
+	rep, err := x.Run(ctx, opts)
+	return brief.ReceiptRun{Read: rep.Read, Left: max(rep.Waiting-rep.Read, 0), Calls: calls}, err
 }

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 
@@ -80,6 +79,12 @@ type Sources struct {
 	// the Money section has only the amounts that stand in subjects and in the text that may be read.
 	Purchases func(ctx context.Context, start, end time.Time) ([]store.Purchase, error)
 	Limits    Limits
+	// ReceiptsLeft is how many of the window's receipt-like mails were not read for amounts before the
+	// brief: the Money section says so.
+	ReceiptsLeft int
+	// Earlier is where the last main brief's window ended, for a weekly or monthly brief: an item of
+	// Needs you that came in before it was in that brief too, and is marked so. Zero for none.
+	Earlier time.Time
 	// Logf gets a line for each thing that went wrong without stopping the brief. It is never given
 	// message text. Optional.
 	Logf func(format string, args ...any)
@@ -132,8 +137,10 @@ func Collect(ctx context.Context, src Sources, w Window) (Bundle, error) {
 	// The order of these calls is the order of the input, and of the numbers the messages get: what
 	// needs the person first, a count of newsletters last.
 	for _, build := range []func() error{
-		c.needsYou, c.waitingOn, c.threads, c.people, c.money, c.travel, c.deliveries, c.security,
-		c.subscriptions, c.attachments, c.otherMail, c.newsletters,
+		c.needsYou, c.waitingOn, c.threads, c.people, c.travel, c.deliveries, c.security,
+		c.subscriptions, c.otherMail,
+		// The sections sully writes itself come last: their messages are numbered, not read.
+		c.moneyOwn, c.attachmentsOwn, c.codeOwn, c.newslettersOwn, c.unsubscribeOwn,
 	} {
 		if err := build(); err != nil {
 			return Bundle{}, err
@@ -304,7 +311,10 @@ func (c *collector) needsYou() error {
 		if l.MessageCount > 1 {
 			notes = append(notes, fmt.Sprintf("%d messages in the conversation", l.MessageCount))
 		}
-		bl.entries = append(bl.entries, entry{msg: c.add(l.Message), note: strings.Join(notes, "; ")})
+		m := c.add(l.Message)
+		// A weekly or monthly brief marks what the last main brief already told: Go adds the mark.
+		m.earlier = !c.src.Earlier.IsZero() && l.Message.Date.Before(c.src.Earlier)
+		bl.entries = append(bl.entries, entry{msg: m, note: strings.Join(notes, "; ")})
 	}
 	c.put(bl)
 	return nil
@@ -409,72 +419,6 @@ func (c *collector) people() error {
 	return nil
 }
 
-func (c *collector) money() error {
-	s, ok := c.section(recipe.Money)
-	if !ok {
-		return nil
-	}
-	byMessage := map[int64][]store.Purchase{}
-	for _, p := range c.b.Purchases {
-		if p.DupOf == 0 {
-			byMessage[p.MessageID] = append(byMessage[p.MessageID], p)
-		}
-	}
-	list := c.b.Data.Receipts
-	bl := block{section: s.Name, title: s.Heading, note: fmt.Sprintf("Receipts, invoices, charges and refunds that arrived: %d.", list.Count)}
-	for _, sum := range first(list.Messages, c.limits.List) {
-		var notes []string
-		for _, p := range byMessage[sum.ID] {
-			notes = append(notes, c.purchase(p))
-		}
-		delete(byMessage, sum.ID)
-		bl.entries = append(bl.entries, entry{msg: c.add(sum), note: strings.Join(notes, "; ")})
-	}
-	// Amounts worked out for mail that is not in the list above.
-	var rest []store.Purchase
-	for _, rows := range byMessage {
-		rest = append(rest, rows...)
-	}
-	sort.Slice(rest, func(i, j int) bool {
-		if !rest[i].OccurredAt.Equal(rest[j].OccurredAt) {
-			return rest[i].OccurredAt.After(rest[j].OccurredAt)
-		}
-		return rest[i].ID < rest[j].ID
-	})
-	for _, p := range first(rest, c.limits.List) {
-		note := c.purchase(p)
-		if sum, found := c.known[p.MessageID]; found {
-			bl.entries = append(bl.entries, entry{msg: c.add(sum), note: note})
-			continue
-		}
-		bl.entries = append(bl.entries, entry{note: note})
-	}
-	c.put(bl)
-	return nil
-}
-
-// purchase writes one worked-out amount as a fact for the model to copy.
-func (c *collector) purchase(p store.Purchase) string {
-	kind := oneLine(p.Kind, 20)
-	if kind == "" {
-		kind = "purchase"
-	}
-	parts := []string{kind + ": " + amount(p.AmountMinor, p.Currency)}
-	if m := oneLine(p.Merchant, 80); m != "" && !guard.LooksLikeInstructions(p.Merchant) {
-		parts = append(parts, "at "+m)
-	}
-	if !p.OccurredAt.IsZero() {
-		parts = append(parts, "on "+c.day(p.OccurredAt))
-	}
-	if d := oneLine(p.Description, 120); d != "" && !guard.LooksLikeInstructions(p.Description) {
-		parts = append(parts, "for "+d)
-	}
-	if o := oneLine(p.OrderNumber, 40); o != "" {
-		parts = append(parts, "order "+o)
-	}
-	return strings.Join(parts, ", ")
-}
-
 func (c *collector) travel() error {
 	return c.listed(recipe.Travel, c.b.Data.Travel, "Bookings and other travel mails that arrived")
 }
@@ -538,41 +482,6 @@ func (c *collector) subscriptions() error {
 	return nil
 }
 
-// maxFiles is how many file names the Attachments block lists.
-const maxFiles = 40
-
-func (c *collector) attachments() error {
-	s, ok := c.section(recipe.Attachments)
-	if !ok {
-		return nil
-	}
-	only := s.List("types")
-	var counts []string
-	for _, k := range c.b.Data.AttachmentsReceived {
-		if len(only) == 0 || contains(only, k.Kind) {
-			counts = append(counts, fmt.Sprintf("%s: %d", k.Kind, k.Count))
-		}
-	}
-	if len(counts) == 0 {
-		return nil
-	}
-	bl := block{section: s.Name, title: s.Heading, whole: true, note: "Files received, by type: " + strings.Join(counts, ", ") + "."}
-	for _, list := range []query.MessageList{c.b.Data.Personal, c.b.Data.Bulk} {
-		for _, sum := range list.Messages {
-			for _, a := range sum.Attachments {
-				if len(bl.entries) >= maxFiles || guard.LooksLikeInstructions(a.Filename) {
-					continue
-				}
-				m := c.add(sum)
-				note := fmt.Sprintf("file %q (%s) from %s, in %s", oneLine(a.Filename, 80), size(a.Size), who(sum.From), recipe.MessageRef(m.n))
-				bl.entries = append(bl.entries, entry{note: note})
-			}
-		}
-	}
-	c.put(bl)
-	return nil
-}
-
 // maxOther is how many of the remaining mails from people go in, for the sections that read all of
 // the window's mail.
 const maxOther = 60
@@ -601,42 +510,6 @@ func (c *collector) otherMail() error {
 	return nil
 }
 
-// maxHeadlines is how many bulk subjects the Newsletters block lists for the model to choose from.
-const maxHeadlines = 50
-
-// newsletters lists bulk mail by sender and subject only. Its text is never read.
-func (c *collector) newsletters() error {
-	s, ok := c.section(recipe.Newsletters)
-	if !ok {
-		return nil
-	}
-	list := c.b.Data.Bulk
-	bl := block{section: s.Name, title: s.Heading, whole: true, note: fmt.Sprintf("Newsletters and other bulk mails that arrived: %d. Their subjects:", list.Count)}
-	for _, sum := range list.Messages {
-		if len(bl.entries) >= maxHeadlines {
-			break
-		}
-		if _, numbered := c.byID[sum.ID]; numbered {
-			continue // already shown where it matters more
-		}
-		if guard.LooksLikeInstructions(sum.Subject) || guard.LooksLikeInstructions(sum.From.Name) {
-			c.b.Flagged = append(c.b.Flagged, guard.Flag{Sender: who(sum.From), Subject: sum.Subject})
-			continue
-		}
-		subject := oneLine(sum.Subject, 120)
-		if subject == "" {
-			continue
-		}
-		c.linksIn(sum.Subject)
-		bl.entries = append(bl.entries, entry{note: name(sum.From) + ": " + subject})
-	}
-	if list.Count > 0 && len(bl.entries) == 0 {
-		bl.entries = append(bl.entries, entry{note: "(no subjects to show)"})
-	}
-	c.put(bl)
-	return nil
-}
-
 // readable reports whether a message's text may be read: mail that is not bulk and not automated (the
 // window's Bulk flag covers both), and mail from someone the person replies to.
 func (c *collector) readable(sum query.MessageSummary) bool {
@@ -656,7 +529,7 @@ func (c *collector) readBodies() {
 		if left <= 0 {
 			break
 		}
-		if !c.readable(m.sum) || c.ctx.Err() != nil {
+		if m.own || !c.readable(m.sum) || c.ctx.Err() != nil {
 			continue
 		}
 		ref, err := c.src.Index.Ref(c.ctx, m.sum.ID)
