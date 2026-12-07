@@ -41,6 +41,7 @@ How filing works, step by step, is in [filing.md](filing.md).
 | `sully subs` | newsletters, shops and services that keep writing to you |
 | `sully open <id>` | open one message in your mail app |
 | `sully embed` | prepare mail for search by meaning (catch up) |
+| `sully embed --scheduled` | the nightly job: prepare what waits, until embed.until |
 
 ## The brief and the year in review
 

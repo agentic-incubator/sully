@@ -44,7 +44,7 @@ func runDoctor(ctx context.Context, a *app, args []string) error {
 	checks = append(checks, settings)
 	checks = append(checks, checkMailApp(ctx, cfg)...)
 	checks = append(checks, checkIndex(ctx, a, cfg)...)
-	checks = append(checks, checkBackground(ctx, a)...)
+	checks = append(checks, checkBackground(ctx, a, cfg)...)
 	checks = append(checks, checkModels(ctx, cfg)...)
 	checks = append(checks, checkBriefSettings(cfg))
 	return reportChecks(a, checks, *asJSON)
@@ -350,7 +350,7 @@ func (a *app) when(t time.Time) string {
 }
 
 // checkBackground reports on the background service and on the watcher itself.
-func checkBackground(ctx context.Context, a *app) []checkView {
+func checkBackground(ctx context.Context, a *app, cfg config.Config) []checkView {
 	state := watcherState{}
 	lockErr := error(nil)
 	if indexFile, err := a.indexFile(); err == nil {
@@ -401,7 +401,60 @@ func checkBackground(ctx context.Context, a *app) []checkView {
 	default:
 		watcher.Detail = "Not running." + lastRun(a, state)
 	}
-	return []checkView{service, watcher, checkBriefJob(jobs, err)}
+	return []checkView{service, watcher, checkBriefJob(jobs, err), checkEmbedJob(ctx, a, cfg, jobs, err)}
+}
+
+// checkEmbedJob reports on the nightly job that prepares mail for search by meaning, and on how much
+// waits for it. It reads sully's index only and never asks the model. Not having the job is a choice,
+// so it is a note, and only when mail waits; a last run that failed is a problem.
+func checkEmbedJob(ctx context.Context, a *app, cfg config.Config, jobs []schedule.JobStatus, err error) checkView {
+	c := checkView{Name: "Nightly search preparation", OK: true}
+	if !cfg.Embed.Enabled {
+		c.Detail = "Not needed: search by meaning is switched off (embed.enabled)."
+		return c
+	}
+	var job schedule.JobStatus
+	for _, j := range jobs {
+		if j.Job == "embed" {
+			job = j
+		}
+	}
+	waiting, backlog := -1, ""
+	if db, dbErr := a.readIndex(); dbErr == nil {
+		if n, startOver, countErr := searchBacklog(ctx, db, cfg); countErr == nil {
+			waiting = n
+			switch {
+			case startOver:
+				backlog = fmt.Sprintf(" The model or its settings changed, so all %s wait to be prepared again.", count(n, "message"))
+			case n == 0:
+				backlog = " Nothing is waiting."
+			default:
+				backlog = fmt.Sprintf(" %s waiting.", countAre(n, "message"))
+			}
+		}
+	}
+	night := fmt.Sprintf("each night from %s to %s", cfg.Embed.At, cfg.Embed.Until)
+	switch {
+	case err != nil:
+		c.Warning = true
+		c.Detail, c.Fix = "sully could not ask the computer about it."+backlog, "Run `sully schedule show` to see more."
+	case job.Installed && job.Loaded && job.Exited && job.LastExit != 0:
+		c.OK = false
+		c.Detail = fmt.Sprintf("Set up, but its last run stopped with a problem (code %d).%s", job.LastExit, backlog)
+		c.Fix = "Run `sully embed` to see what stops it."
+	case job.Installed && job.Loaded:
+		c.Detail = "Set up: mail waiting for search by meaning is prepared " + night + "." + backlog
+	case job.Installed:
+		c.OK = false
+		c.Detail, c.Fix = "Set up, but the computer has not started it."+backlog, "Run `sully schedule install` again."
+	case waiting > 0:
+		c.Warning = true
+		c.Detail = "Not set up, so only `sully watch` (new mail) and `sully embed` prepare mail for search by meaning." + backlog
+		c.Fix = "Run `sully schedule install` to have it done " + night + ", or `sully embed` to do it now."
+	default:
+		c.Detail = "Not set up." + backlog + " `sully schedule install` sets it up."
+	}
+	return c
 }
 
 // checkBriefJob reports on the job that writes the scheduled brief. Not having one is a choice, so it

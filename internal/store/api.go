@@ -169,6 +169,10 @@ type Writer interface {
 	// and references, assigns its thread, keeps message_fts in step and builds its links. It reports
 	// whether the message is new to the index. now sets first_seen_at for a new message.
 	UpsertMessage(ctx context.Context, accountID int64, m bridge.Message, clientLink string, now time.Time) (id int64, created bool, err error)
+	// UpsertMessages does the same for a page of messages in one transaction. Each message is recorded
+	// whole or not at all; on an error the ones before the failing message stay recorded and are
+	// returned, and the ones after it are not tried.
+	UpsertMessages(ctx context.Context, accountID int64, msgs []bridge.Message, clientLinks []string, now time.Time) ([]Upserted, error)
 	// MessageMoved records that the client moved a message: its folder and its new client ref. An empty
 	// newClientRef keeps the ref the index already has (Apple Mail does not report a new one).
 	MessageMoved(ctx context.Context, messageID, folderID int64, newClientRef string) error

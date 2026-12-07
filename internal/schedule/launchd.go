@@ -123,6 +123,20 @@ func (j job) briefPlist() string {
 	return p.finish(j.briefLog())
 }
 
+// embedPlist is the nightly job: started once a day at embed.at, at a low priority so that it does not
+// slow down anything the person is doing if they are still up. A Mac that sleeps through that time
+// starts it on waking; `sully embed --scheduled` then does nothing unless it is still the night.
+func (j job) embedPlist() string {
+	p := j.plistStart(EmbedLabel, j.embedArgs())
+	p.key("StartCalendarInterval")
+	p.calendar(j.embedAt)
+	p.key("LowPriorityIO")
+	p.flag(true)
+	p.key("Nice")
+	p.num(10)
+	return p.finish(j.embedLog())
+}
+
 // calendar writes one StartCalendarInterval entry. A key that is left out means "every": no Hour key
 // starts the job at that minute of every hour.
 func (p *plist) calendar(c clock) {

@@ -188,6 +188,10 @@ func configSet(ctx context.Context, a *app, key, value string) error {
 			}
 		}
 	}
+	// The same for the nightly job's start. Its end (embed.until) is read each night.
+	if key == "embed.at" {
+		a.errf("Run `sully schedule install` again for the nightly job to start at %s; until then it starts at the old time.\n", now)
+	}
 	return nil
 }
 

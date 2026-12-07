@@ -18,23 +18,28 @@ type step struct {
 	mayFail bool
 }
 
-// stopSteps unload both jobs. They fail harmlessly when a job was never installed.
+// stopSteps unload every job. They fail harmlessly when a job was never installed. On Linux the
+// nightly job's service is stopped as well as its timer: switching a timer off does not stop a run
+// that is under way, and that run may last hours.
 func (t target) stopSteps() []step {
 	if t.goos == "darwin" {
 		domain := "gui/" + strconv.Itoa(t.uid)
 		return []step{
+			{[]string{"launchctl", "bootout", domain + "/" + EmbedLabel}, true},
 			{[]string{"launchctl", "bootout", domain + "/" + BriefLabel}, true},
 			{[]string{"launchctl", "bootout", domain + "/" + WatchLabel}, true},
 		}
 	}
 	return []step{
+		{[]string{"systemctl", "--user", "disable", "--now", EmbedTimer}, true},
+		{[]string{"systemctl", "--user", "stop", EmbedService}, true},
 		{[]string{"systemctl", "--user", "disable", "--now", BriefTimer}, true},
 		{[]string{"systemctl", "--user", "disable", "--now", WatchService}, true},
 	}
 }
 
 // startSteps load the jobs the plan asks for.
-func (t target) startSteps(watch, brief bool) []step {
+func (t target) startSteps(watch, brief, embed bool) []step {
 	var out []step
 	if t.goos == "darwin" {
 		domain := "gui/" + strconv.Itoa(t.uid)
@@ -44,6 +49,9 @@ func (t target) startSteps(watch, brief bool) []step {
 		if brief {
 			out = append(out, step{[]string{"launchctl", "bootstrap", domain, t.briefPaths()[0]}, false})
 		}
+		if embed {
+			out = append(out, step{[]string{"launchctl", "bootstrap", domain, t.embedPaths()[0]}, false})
+		}
 		return out
 	}
 	out = append(out, step{[]string{"systemctl", "--user", "daemon-reload"}, false})
@@ -52,6 +60,9 @@ func (t target) startSteps(watch, brief bool) []step {
 	}
 	if brief {
 		out = append(out, step{[]string{"systemctl", "--user", "enable", "--now", BriefTimer}, false})
+	}
+	if embed {
+		out = append(out, step{[]string{"systemctl", "--user", "enable", "--now", EmbedTimer}, false})
 	}
 	return out
 }
@@ -76,7 +87,7 @@ func (p Plan) Commands() [][]string {
 }
 
 func (p Plan) commands(t target) [][]string {
-	return argvs(append(t.stopSteps(), t.startSteps(p.Watch, p.Brief)...))
+	return argvs(append(t.stopSteps(), t.startSteps(p.Watch, p.Brief, p.Embed)...))
 }
 
 // UninstallCommands returns the commands Uninstall runs.
@@ -102,7 +113,7 @@ func (t target) forgetSteps() []step {
 }
 
 // Install writes the unit files and loads the jobs. It is safe to run again: the jobs are replaced, and
-// a job the plan leaves out (Watch or Brief false) is removed.
+// a job the plan leaves out (Watch, Brief or Embed false) is removed.
 func (p Plan) Install() error {
 	t, err := current()
 	if err != nil {
@@ -130,7 +141,7 @@ func (p Plan) install(ctx context.Context, t target) error {
 	for _, f := range files {
 		keep[f.Path] = true
 	}
-	for _, path := range append([]string{t.watchPath()}, t.briefPaths()...) {
+	for _, path := range t.allPaths() {
 		if !keep[path] {
 			if err := removeIfThere(path); err != nil {
 				return err
@@ -145,10 +156,10 @@ func (p Plan) install(ctx context.Context, t target) error {
 			return fmt.Errorf("could not write %s: %w", f.Path, err)
 		}
 	}
-	return t.runSteps(ctx, t.startSteps(p.Watch, p.Brief))
+	return t.runSteps(ctx, t.startSteps(p.Watch, p.Brief, p.Embed))
 }
 
-// Uninstall stops both jobs and deletes their unit files. It is fine to call when nothing is installed.
+// Uninstall stops every job and deletes their unit files. It is fine to call when nothing is installed.
 func Uninstall() error {
 	t, err := current()
 	if err != nil {
@@ -161,7 +172,7 @@ func (t target) uninstall(ctx context.Context) error {
 	for _, s := range t.stopSteps() {
 		_, _ = runOne(ctx, s.argv) // nothing to stop is fine, and so is a computer without the tool
 	}
-	for _, path := range append([]string{t.watchPath()}, t.briefPaths()...) {
+	for _, path := range t.allPaths() {
 		if err := removeIfThere(path); err != nil {
 			return err
 		}

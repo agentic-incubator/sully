@@ -101,6 +101,10 @@ func writeCalls(f fixture, messageID, logID, inboxID, purchaseID int64) map[stri
 			_, _, err := d.UpsertMessage(ctx, f.gmail.ID, mail("ro@example.org", "a@example.org", "Read-only", 0), "", t0)
 			return err
 		},
+		"UpsertMessages": func(d *DB) error {
+			_, err := d.UpsertMessages(ctx, f.gmail.ID, []bridge.Message{mail("ro@example.org", "a@example.org", "Read-only", 0)}, []string{""}, t0)
+			return err
+		},
 		"MessageMoved": func(d *DB) error { return d.MessageMoved(ctx, messageID, inboxID, "x") },
 		"LogFiling": func(d *DB) error {
 			_, err := d.LogFiling(ctx, messageID, "INBOX", "2026/12", t0)

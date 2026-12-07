@@ -22,7 +22,11 @@ import (
 //go:embed schema.sql
 var schemaSQL string
 
-// SchemaVersion is stored in PRAGMA user_version. Raise it and add a step in migrate when the schema changes.
+// SchemaVersion is stored in PRAGMA user_version. Raise it and add a step in migrate when the schema
+// changes in a way an older sully can't work with: an older sully refuses an index with a higher number.
+//
+// A column that an older sully can simply ignore is added by addColumns instead, without raising it, so
+// going back to the previous release keeps working.
 const SchemaVersion = 1
 
 // ErrNotFound is returned when a row does not exist.
@@ -164,7 +168,7 @@ func (d *DB) migrate(ctx context.Context) error {
 		return fmt.Errorf("the index was written by a newer sully (schema %d, this sully knows %d)", v, SchemaVersion)
 	}
 	if v == SchemaVersion {
-		return nil
+		return d.addColumns(ctx)
 	}
 	tx, err := d.rw.BeginTx(ctx, nil)
 	if err != nil {
@@ -179,7 +183,60 @@ func (d *DB) migrate(ctx context.Context) error {
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", SchemaVersion)); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return d.addColumns(ctx)
+}
+
+// addedColumns are the columns added to schema.sql since its first release. An index made before one
+// was added gets it from addColumns. Each must have a default, and an older sully must be able to
+// ignore it.
+var addedColumns = []struct{ table, column, definition string }{
+	// The fingerprint of the listing last recorded (see listingHash). An empty one matches no listing,
+	// so the first sync after the column is added records every message once more and fills it in.
+	{"message", "listing_hash", `TEXT NOT NULL DEFAULT ''`},
+}
+
+// addColumns adds the columns of addedColumns that the index does not have yet. Only when one is
+// missing does it take the write lock, and it looks again under the lock, so two sullys opening the
+// same index at once do not both add it.
+func (d *DB) addColumns(ctx context.Context) error {
+	type querier interface {
+		QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	}
+	has := func(q querier, table, column string) (bool, error) {
+		var n int
+		err := q.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info(?) WHERE name = ?`, table, column).Scan(&n)
+		return n > 0, err
+	}
+	missing := false
+	for _, c := range addedColumns {
+		ok, err := has(d.rw, c.table, c.column)
+		if err != nil {
+			return err
+		}
+		missing = missing || !ok
+	}
+	if !missing {
+		return nil
+	}
+	return d.inTx(ctx, func(tx *sql.Tx) error {
+		for _, c := range addedColumns {
+			ok, err := has(tx, c.table, c.column)
+			if err != nil {
+				return err
+			}
+			if ok {
+				continue
+			}
+			// Fixed names from the list above only.
+			if _, err := tx.ExecContext(ctx, `ALTER TABLE `+c.table+` ADD COLUMN `+c.column+` `+c.definition); err != nil { //nolint:gosec // G202: fixed names only
+				return fmt.Errorf("add %s.%s to the index: %w", c.table, c.column, err)
+			}
+		}
+		return nil
+	})
 }
 
 // writer returns the read-write handle, or an error when the index was opened read-only.

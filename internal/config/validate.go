@@ -230,6 +230,15 @@ func (c Config) validateEmbed() error {
 	if e.MaxChars < 1 {
 		return fmt.Errorf("embed.max_chars must be at least 1, got %d (6000 is the usual value)", e.MaxChars)
 	}
+	if _, _, err := ParseClock(e.At); err != nil {
+		return fmt.Errorf("embed.at: %w", err)
+	}
+	if _, _, err := ParseClock(e.Until); err != nil {
+		return fmt.Errorf("embed.until: %w", err)
+	}
+	if _, err := e.Night(); err != nil {
+		return fmt.Errorf("embed.at and embed.until are both %s: the nightly job needs time between them, like 02:00 and 06:00", strings.TrimSpace(e.At))
+	}
 	if !e.Enabled {
 		return nil
 	}

@@ -235,3 +235,15 @@ func TestConfigGetPrintsAListSetting(t *testing.T) {
 		t.Errorf("after --all, accounts.use = %q, want it empty", got)
 	}
 }
+
+// Changing when the nightly job starts says that it must be set up again; changing when it stops
+// does not, since that is read each night.
+func TestConfigSetEmbedAtSaysToReinstall(t *testing.T) {
+	w := newWorld(t)
+	if res := w.ok("config", "set", "embed.at", "01:30"); !strings.Contains(res.stderr, "Run `sully schedule install` again for the nightly job to start at 01:30") {
+		t.Errorf("config set embed.at said %q", res.stderr)
+	}
+	if res := w.ok("config", "set", "embed.until", "05:30"); strings.Contains(res.stderr, "schedule install") {
+		t.Errorf("config set embed.until said %q", res.stderr)
+	}
+}

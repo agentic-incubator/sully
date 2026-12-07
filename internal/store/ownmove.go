@@ -43,7 +43,7 @@ func (m ownMove) fresh(now time.Time) bool {
 
 // lastOwnMove returns sully's latest confirmed move of a message; ok is false when it never moved it.
 // An undone filing is a move back: out of the folder it was filed to, into the one it came from.
-func lastOwnMove(ctx context.Context, tx *sql.Tx, messageID int64) (m ownMove, ok bool, err error) {
+func lastOwnMove(ctx context.Context, tx sqlRunner, messageID int64) (m ownMove, ok bool, err error) {
 	var confirmed, undone int64
 	err = tx.QueryRowContext(ctx, `
 		SELECT from_folder, to_folder, confirmed_at, undone_at FROM filing_log
@@ -65,7 +65,7 @@ func lastOwnMove(ctx context.Context, tx *sql.Tx, messageID int64) (m ownMove, o
 // listedBeforeOwnMove reports whether a listing that shows a message in listedFolder is older news
 // than sully's own move of it: the index has the message in currentFolder because sully just moved it
 // there, out of listedFolder.
-func listedBeforeOwnMove(ctx context.Context, tx *sql.Tx, messageID, currentFolder, listedFolder int64, now time.Time) (bool, error) {
+func listedBeforeOwnMove(ctx context.Context, tx sqlRunner, messageID, currentFolder, listedFolder int64, now time.Time) (bool, error) {
 	move, ok, err := lastOwnMove(ctx, tx, messageID)
 	if err != nil || !ok || !move.fresh(now) {
 		return false, err
@@ -82,7 +82,7 @@ func listedBeforeOwnMove(ctx context.Context, tx *sql.Tx, messageID, currentFold
 
 // justMovedInto reports whether sully's own latest move put the message into the folder with this
 // path, less than the grace ago.
-func justMovedInto(ctx context.Context, tx *sql.Tx, messageID int64, path string, now time.Time) (bool, error) {
+func justMovedInto(ctx context.Context, tx sqlRunner, messageID int64, path string, now time.Time) (bool, error) {
 	move, ok, err := lastOwnMove(ctx, tx, messageID)
 	if err != nil || !ok {
 		return false, err

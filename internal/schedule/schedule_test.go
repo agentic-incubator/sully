@@ -24,6 +24,13 @@ func both() Plan {
 	return Plan{Sully: "/opt/homebrew/bin/sully", Watch: true, Brief: true}
 }
 
+// all three jobs, the nightly one at its usual time.
+func all3() Plan {
+	p := both()
+	p.Embed, p.EmbedAt = true, "02:00"
+	return p
+}
+
 func fileMap(t *testing.T, tg target, p Plan) map[string]string {
 	t.Helper()
 	files, err := p.files(tg)
@@ -396,6 +403,7 @@ func TestOnlyWatchAndBrief(t *testing.T) {
 func TestCommands(t *testing.T) {
 	got := both().commands(mac)
 	want := [][]string{
+		{"launchctl", "bootout", "gui/501/io.github.agentic-incubator.sully.embed"},
 		{"launchctl", "bootout", "gui/501/io.github.agentic-incubator.sully.brief"},
 		{"launchctl", "bootout", "gui/501/io.github.agentic-incubator.sully.watch"},
 		{"launchctl", "bootstrap", "gui/501", "/Users/dana/Library/LaunchAgents/io.github.agentic-incubator.sully.watch.plist"},
@@ -404,8 +412,15 @@ func TestCommands(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("macOS commands:\n%v\nwant:\n%v", got, want)
 	}
+	got = all3().commands(mac)
+	want = append(want, []string{"launchctl", "bootstrap", "gui/501", "/Users/dana/Library/LaunchAgents/io.github.agentic-incubator.sully.embed.plist"})
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("macOS commands with the nightly job:\n%v\nwant:\n%v", got, want)
+	}
 	got = both().commands(linux)
 	want = [][]string{
+		{"systemctl", "--user", "disable", "--now", "sully-embed.timer"},
+		{"systemctl", "--user", "stop", "sully-embed.service"},
 		{"systemctl", "--user", "disable", "--now", "sully-brief.timer"},
 		{"systemctl", "--user", "disable", "--now", "sully-watch.service"},
 		{"systemctl", "--user", "daemon-reload"},
@@ -415,11 +430,16 @@ func TestCommands(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Linux commands:\n%v\nwant:\n%v", got, want)
 	}
+	if got := all3().commands(linux); !reflect.DeepEqual(got, append(want, []string{"systemctl", "--user", "enable", "--now", "sully-embed.timer"})) {
+		t.Errorf("Linux commands with the nightly job: %v", got)
+	}
 	watchOnly := Plan{Sully: "/usr/bin/sully", Watch: true}
-	if got := watchOnly.commands(linux); len(got) != 4 || got[3][4] != "sully-watch.service" {
+	if got := watchOnly.commands(linux); len(got) != 6 || got[5][4] != "sully-watch.service" {
 		t.Errorf("watch-only Linux commands: %v", got)
 	}
 	wantStop := [][]string{
+		{"systemctl", "--user", "disable", "--now", "sully-embed.timer"},
+		{"systemctl", "--user", "stop", "sully-embed.service"},
 		{"systemctl", "--user", "disable", "--now", "sully-brief.timer"},
 		{"systemctl", "--user", "disable", "--now", "sully-watch.service"},
 		{"systemctl", "--user", "daemon-reload"},
@@ -427,7 +447,7 @@ func TestCommands(t *testing.T) {
 	if got := argvs(linux.uninstallSteps()); !reflect.DeepEqual(got, wantStop) {
 		t.Errorf("Linux uninstall commands: %v", got)
 	}
-	if got := argvs(mac.uninstallSteps()); len(got) != 2 || got[0][1] != "bootout" || got[1][1] != "bootout" {
+	if got := argvs(mac.uninstallSteps()); len(got) != 3 || got[0][1] != "bootout" || got[1][1] != "bootout" || got[2][1] != "bootout" {
 		t.Errorf("macOS uninstall commands: %v", got)
 	}
 }
@@ -537,8 +557,8 @@ func TestInstallRetriesBootstrap(t *testing.T) {
 	if err := p.install(context.Background(), tg); err != nil {
 		t.Fatalf("two failed tries should be forgiven: %v", err)
 	}
-	if n := len(rec.calls); n != 5 { // 2 bootouts + 3 bootstraps
-		t.Errorf("ran %d commands, want 5: %v", n, rec.calls)
+	if n := len(rec.calls); n != 6 { // 3 bootouts + 3 bootstraps
+		t.Errorf("ran %d commands, want 6: %v", n, rec.calls)
 	}
 }
 
@@ -604,7 +624,7 @@ func TestUninstallRemovesEveryFile(t *testing.T) {
 		t.Run(goos, func(t *testing.T) {
 			tg := tempTarget(t, goos)
 			(&recorder{}).install(t)
-			if err := both().install(context.Background(), tg); err != nil {
+			if err := all3().install(context.Background(), tg); err != nil {
 				t.Fatal(err)
 			}
 			if err := tg.uninstall(context.Background()); err != nil {
@@ -674,6 +694,7 @@ func TestStatusLaunchd(t *testing.T) {
 	want := []JobStatus{
 		{Job: "watch", Unit: WatchLabel, Path: tg.watchPath(), Installed: true, Loaded: true, Running: true, Exited: true, LastExit: 78},
 		{Job: "brief", Unit: BriefLabel, Path: tg.briefPaths()[0], Loaded: true},
+		{Job: "embed", Unit: EmbedLabel, Path: tg.embedPaths()[0], Loaded: true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("status:\n%+v\nwant:\n%+v", got, want)
@@ -698,7 +719,7 @@ func TestStatusNothingInstalled(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(got) != 2 {
+			if len(got) != 3 {
 				t.Fatalf("got %d jobs", len(got))
 			}
 			for _, s := range got {
@@ -721,6 +742,10 @@ func TestStatusSystemd(t *testing.T) {
 			return []byte("ActiveState=inactive\nExecMainStatus=0\nExecMainExitTimestampMonotonic=5512\n"), nil
 		case BriefTimer:
 			return []byte("LoadState=loaded\nUnitFileState=enabled\nActiveState=active\n"), nil
+		case EmbedTimer: // there, but switched off
+			return []byte("LoadState=loaded\nUnitFileState=disabled\nActiveState=inactive\n"), nil
+		case EmbedService:
+			return []byte("ActiveState=inactive\nExecMainStatus=0\nExecMainExitTimestampMonotonic=0\n"), nil
 		default: // the brief service: finished its last run with exit code 1
 			return []byte("ActiveState=failed\nExecMainStatus=1\nExecMainExitTimestampMonotonic=991234\n"), nil
 		}
@@ -733,6 +758,7 @@ func TestStatusSystemd(t *testing.T) {
 	want := []JobStatus{
 		{Job: "watch", Unit: WatchService, Path: tg.watchPath(), Loaded: true, Exited: true},
 		{Job: "brief", Unit: BriefTimer, Path: tg.briefPaths()[1], Loaded: true, Exited: true, LastExit: 1},
+		{Job: "embed", Unit: EmbedTimer, Path: tg.embedPaths()[1]},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("status:\n%+v\nwant:\n%+v", got, want)
@@ -785,5 +811,172 @@ func TestLeadingInt(t *testing.T) {
 		if got, ok := leadingInt(c.in); got != c.want || ok != c.ok {
 			t.Errorf("leadingInt(%q) = %d, %v; want %d, %v", c.in, got, ok, c.want, c.ok)
 		}
+	}
+}
+
+const wantEmbedPlist = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Written by sully (schedule install). Change the schedule in sully's settings and run that again; edits here are overwritten. Quiet hours and days off are not in this file: sully checks them each time the brief job starts. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>io.github.agentic-incubator.sully.embed</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/opt/homebrew/bin/sully</string>
+		<string>embed</string>
+		<string>--scheduled</string>
+	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+	</dict>
+	<key>StartCalendarInterval</key>
+	<dict>
+		<key>Hour</key>
+		<integer>2</integer>
+		<key>Minute</key>
+		<integer>0</integer>
+	</dict>
+	<key>LowPriorityIO</key>
+	<true/>
+	<key>Nice</key>
+	<integer>10</integer>
+	<key>ProcessType</key>
+	<string>Background</string>
+	<key>StandardOutPath</key>
+	<string>/Users/dana/Library/Logs/sully/embed.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/dana/Library/Logs/sully/embed.log</string>
+</dict>
+</plist>
+`
+
+const wantEmbedUnit = `# Written by ` + "`sully schedule install`" + `. Change the schedule in sully's settings and run that again;
+# edits here are overwritten. Quiet hours and days off are not in this file: sully checks them each
+# time the brief job starts.
+
+[Unit]
+Description=sully: prepare mail for search by meaning, at night
+
+[Service]
+Type=oneshot
+ExecStart=/opt/homebrew/bin/sully embed --scheduled
+Environment=PATH=/opt/homebrew/bin:/home/dana/.local/bin:/usr/local/bin:/usr/bin:/bin
+Nice=10
+IOSchedulingClass=idle
+StandardOutput=append:/home/dana/.local/state/sully/embed.log
+StandardError=append:/home/dana/.local/state/sully/embed.log
+`
+
+const wantEmbedTimer = `# Written by ` + "`sully schedule install`" + `. Change the schedule in sully's settings and run that again;
+# edits here are overwritten. Quiet hours and days off are not in this file: sully checks them each
+# time the brief job starts.
+
+[Unit]
+Description=sully: start preparing mail for search by meaning every day at 02:00
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+`
+
+// The nightly job's files, exactly: what `sully schedule install` puts on the computer for it.
+func TestEmbedUnitsExact(t *testing.T) {
+	m := fileMap(t, mac, all3())
+	if len(m) != 3 {
+		t.Fatalf("macOS writes %d files, want 3", len(m))
+	}
+	if got := m[EmbedLabel+".plist"]; got != wantEmbedPlist {
+		t.Errorf("embed plist:\n--- got\n%s\n--- want\n%s", got, wantEmbedPlist)
+	}
+	if m[WatchLabel+".plist"] != wantWatchPlist || m[BriefLabel+".plist"] != wantBriefPlist {
+		t.Error("the nightly job changed the other two plists")
+	}
+	l := fileMap(t, linux, all3())
+	if len(l) != 5 {
+		t.Fatalf("Linux writes %d files, want 5", len(l))
+	}
+	if got := l[EmbedService]; got != wantEmbedUnit {
+		t.Errorf("embed unit:\n--- got\n%s\n--- want\n%s", got, wantEmbedUnit)
+	}
+	if got := l[EmbedTimer]; got != wantEmbedTimer {
+		t.Errorf("embed timer:\n--- got\n%s\n--- want\n%s", got, wantEmbedTimer)
+	}
+	// Another time; and none given is 02:00.
+	p := all3()
+	p.EmbedAt = "23:45"
+	if got := fileMap(t, linux, p)[EmbedTimer]; !strings.Contains(got, "OnCalendar=*-*-* 23:45:00\n") {
+		t.Errorf("a nightly job at 23:45:\n%s", got)
+	}
+	p.EmbedAt = ""
+	if got := fileMap(t, mac, p)[EmbedLabel+".plist"]; got != wantEmbedPlist {
+		t.Errorf("no time given should mean 02:00:\n%s", got)
+	}
+	// The nightly job alone is a plan too.
+	only := Plan{Sully: "/opt/homebrew/bin/sully", Embed: true}
+	if m := fileMap(t, mac, only); len(m) != 1 || m[EmbedLabel+".plist"] == "" {
+		t.Errorf("the nightly job alone wrote %v", keys(m))
+	}
+	if _, err := (Plan{Sully: "/opt/homebrew/bin/sully", Embed: true, EmbedAt: "2am"}).files(mac); err == nil || !strings.Contains(err.Error(), "embed.at") {
+		t.Errorf("a bad embed.at: %v", err)
+	}
+}
+
+// The nightly job runs `sully embed --scheduled` and nothing else.
+func TestTheNightlyJobOnlyEmbeds(t *testing.T) {
+	j, err := all3().resolve(linux)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := j.embedArgs(); !reflect.DeepEqual(got, []string{"/opt/homebrew/bin/sully", "embed", "--scheduled"}) {
+		t.Errorf("the nightly job runs %v", got)
+	}
+}
+
+// Installing again without the nightly job (embed.enabled turned off, or --no-embed) takes it away;
+// installing again with it puts it back.
+func TestReinstallAddsAndRemovesTheNightlyJob(t *testing.T) {
+	for _, goos := range []string{"darwin", "linux"} {
+		t.Run(goos, func(t *testing.T) {
+			tg := tempTarget(t, goos)
+			(&recorder{}).install(t)
+			if err := both().install(context.Background(), tg); err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range tg.embedPaths() {
+				if exists(p) {
+					t.Errorf("%s written by a plan without the nightly job", p)
+				}
+			}
+			rec := &recorder{}
+			rec.install(t)
+			if err := all3().install(context.Background(), tg); err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range tg.embedPaths() {
+				if !exists(p) {
+					t.Errorf("%s missing after an install with the nightly job", p)
+				}
+			}
+			if !reflect.DeepEqual(rec.calls, all3().commands(tg)) {
+				t.Errorf("ran %v", rec.calls)
+			}
+			if err := both().install(context.Background(), tg); err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range tg.embedPaths() {
+				if exists(p) {
+					t.Errorf("%s should be gone after an install without the nightly job", p)
+				}
+			}
+			if !exists(tg.watchPath()) || !exists(tg.briefPaths()[0]) {
+				t.Error("the other jobs' files should still be there")
+			}
+		})
 	}
 }

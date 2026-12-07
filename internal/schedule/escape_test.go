@@ -20,6 +20,7 @@ func awkward() Plan {
 		Sully:  `/Users/dana/My Tools & Co/sully <beta>`,
 		Watch:  true,
 		Brief:  true,
+		Embed:  true,
 		Every:  4 * time.Hour,
 		LogDir: `/Users/dana/Logs & "notes"/50% done`,
 		Env: map[string]string{
@@ -146,7 +147,7 @@ func decodePlist(t *testing.T, doc string) map[string]any {
 
 func TestPlistsAreWellFormed(t *testing.T) {
 	everies := []time.Duration{0, 4 * time.Hour, 30 * time.Minute, 90 * time.Minute, 7 * time.Hour, 72 * time.Hour}
-	for _, p := range []Plan{both(), awkward()} {
+	for _, p := range []Plan{all3(), awkward()} {
 		for _, every := range everies {
 			p.Every = every
 			for name, doc := range fileMap(t, mac, p) {
@@ -263,7 +264,7 @@ func TestPlutilAcceptsThePlists(t *testing.T) {
 		t.Skip("plutil is not on this computer (it is part of macOS)")
 	}
 	dir := t.TempDir()
-	for _, p := range []Plan{both(), awkward()} {
+	for _, p := range []Plan{all3(), awkward()} {
 		for _, every := range []time.Duration{0, 30 * time.Minute, 90 * time.Minute, 7 * time.Hour} {
 			p.Every = every
 			for name, doc := range fileMap(t, mac, p) {

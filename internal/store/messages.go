@@ -41,6 +41,80 @@ func (d *DB) UpsertMessage(ctx context.Context, accountID int64, m bridge.Messag
 	return id, created, nil
 }
 
+// Upserted is what UpsertMessages reports for one message it recorded.
+type Upserted struct {
+	ID      int64
+	Created bool // new to the index
+}
+
+// UpsertMessages records a page of messages as UpsertMessage does, in one transaction instead of one
+// per message: a page of 500 goes to disk once rather than 500 times.
+//
+// clientLinks[i] is the client link of msgs[i]. The guarantees are those of calling UpsertMessage for
+// each message in turn and stopping at the first error:
+//
+//   - each message is recorded whole or not at all: one that fails leaves no row behind, not even an
+//     address only it named;
+//   - the messages before it stay recorded and come back in the result, in order;
+//   - the messages after it are not tried.
+//
+// The error is then that of the failing message, and len(result) is how many were recorded.
+//
+// How: the page is first tried as one transaction, all or nothing. If anything in it fails, that
+// transaction is undone and the page is recorded again one message per transaction, exactly as
+// UpsertMessage would, which is what gives the guarantees above. A cancelled ctx is noticed between
+// messages: the page is given up, and what was recorded of it is returned with ctx's error. That is
+// nothing, unless the page was already being recorded one message at a time.
+func (d *DB) UpsertMessages(ctx context.Context, accountID int64, msgs []bridge.Message, clientLinks []string, now time.Time) ([]Upserted, error) {
+	if len(clientLinks) != len(msgs) {
+		return nil, fmt.Errorf("UpsertMessages: %d messages but %d client links", len(msgs), len(clientLinks))
+	}
+	if len(msgs) == 0 {
+		return nil, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	out, err := d.upsertPage(ctx, accountID, msgs, clientLinks, now)
+	if err == nil || errors.Is(err, ErrReadOnly) {
+		return out, err
+	}
+	out = out[:0]
+	for i, m := range msgs {
+		if err := ctx.Err(); err != nil {
+			return out, err
+		}
+		id, created, err := d.UpsertMessage(ctx, accountID, m, clientLinks[i], now)
+		if err != nil {
+			return out, err
+		}
+		out = append(out, Upserted{ID: id, Created: created})
+	}
+	return out, nil
+}
+
+// upsertPage records every message of a page in one transaction, or none of them. It checks ctx
+// between messages (see inQuietTx).
+func (d *DB) upsertPage(ctx context.Context, accountID int64, msgs []bridge.Message, clientLinks []string, now time.Time) ([]Upserted, error) {
+	out := make([]Upserted, 0, len(msgs))
+	err := d.inQuietTx(ctx, func(quiet context.Context, conn preparer) error {
+		tx := newStmtCache(conn)
+		defer tx.Close()
+		for i, m := range msgs {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			id, created, err := upsertMessage(quiet, tx, accountID, m, clientLinks[i], now)
+			if err != nil {
+				return err
+			}
+			out = append(out, Upserted{ID: id, Created: created})
+		}
+		return ctx.Err()
+	})
+	return out, err
+}
+
 // MessageMoved records that the client moved a message: its folder and its new client ref.
 //
 // An empty newClientRef means the client did not say what the message is called in its new folder
@@ -58,7 +132,7 @@ type recipient struct {
 	role string
 }
 
-func upsertMessage(ctx context.Context, tx *sql.Tx, accountID int64, m bridge.Message, clientLink string, now time.Time) (int64, bool, error) {
+func upsertMessage(ctx context.Context, tx sqlRunner, accountID int64, m bridge.Message, clientLink string, now time.Time) (int64, bool, error) {
 	var provider, accountEmail string
 	err := tx.QueryRowContext(ctx, `SELECT provider, email FROM account WHERE id = ?`, accountID).Scan(&provider, &accountEmail)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -82,6 +156,15 @@ func upsertMessage(ctx context.Context, tx *sql.Tx, accountID int64, m bridge.Me
 	old, err := findMessage(ctx, tx, accountID, hdr, m.Ref)
 	if err != nil {
 		return 0, false, err
+	}
+	hash, err := listingHash(provider, accountEmail, clientLink, m)
+	if err != nil {
+		return 0, false, err
+	}
+	if old.unchanged(hash, folderID, m) {
+		// The same listing as last time, and the message is still where and as it was then: recording
+		// it again would change nothing. Most of a repeat sync is this.
+		return old.id, false, nil
 	}
 
 	book := addressBook{ctx: ctx, tx: tx, ids: map[string]int64{}}
@@ -124,12 +207,12 @@ func upsertMessage(ctx context.Context, tx *sql.Tx, accountID int64, m bridge.Me
 			INSERT INTO message (account_id, folder_id, client_ref, thread_id, message_id_hdr, provider_msg_id, in_reply_to,
 			  date_hdr, received_at, subject, from_address_id, size_bytes, seen, answered, flagged,
 			  list_id, list_unsubscribe, list_unsubscribe_post, precedence, auto_submitted,
-			  attachment_count, web_link, client_link, first_seen_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			  attachment_count, web_link, client_link, first_seen_at, listing_hash)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			accountID, folderID, m.Ref, threadID, hdr, m.ProviderMsgID, inReplyTo,
 			unix(m.Date), received, m.Subject, from, m.Size, schema.BoolInt(m.Seen), schema.BoolInt(m.Answered), schema.BoolInt(m.Flagged),
 			m.ListID, m.ListUnsubscribe, schema.BoolInt(m.ListUnsubscribePost), m.Precedence, m.AutoSubmitted,
-			len(m.Attachments), link, clientLink, unix(now))
+			len(m.Attachments), link, clientLink, unix(now), hash)
 		if err != nil {
 			return 0, false, fmt.Errorf("record message: %w", err)
 		}
@@ -166,12 +249,13 @@ func upsertMessage(ctx context.Context, tx *sql.Tx, accountID int64, m bridge.Me
 			  precedence       = CASE WHEN precedence = '' THEN ? ELSE precedence END,
 			  auto_submitted   = CASE WHEN auto_submitted = '' THEN ? ELSE auto_submitted END,
 			  web_link         = CASE WHEN ? <> '' THEN ? ELSE web_link END,
-			  client_link      = CASE WHEN ? <> '' THEN ? ELSE client_link END
+			  client_link      = CASE WHEN ? <> '' THEN ? ELSE client_link END,
+			  listing_hash     = ?
 			WHERE id = ?`,
 			folderID, clientRef, schema.BoolInt(m.Seen), schema.BoolInt(m.Answered), schema.BoolInt(m.Flagged),
 			m.Size, m.Size, m.Subject, from, m.ProviderMsgID, inReplyTo, unix(m.Date),
 			m.ListID, m.ListUnsubscribe, schema.BoolInt(m.ListUnsubscribePost), m.Precedence, m.AutoSubmitted,
-			link, link, clientLink, clientLink, id); err != nil {
+			link, link, clientLink, clientLink, hash, id); err != nil {
 			return 0, false, fmt.Errorf("update message: %w", err)
 		}
 		searchStale = (old.subject == "" && m.Subject != "") || (!old.hasFrom && fromID != 0) || (old.listID == "" && m.ListID != "")
@@ -207,17 +291,34 @@ type knownMessage struct {
 	subject   string
 	listID    string
 	hasFrom   bool
+	hash      string // listing_hash
+	seen      bool
+	answered  bool
+	flagged   bool
+}
+
+// unchanged reports whether recording m again would change nothing: the listing is the one last
+// recorded for this row (same fingerprint), and the row is still in the folder, under the ref and with
+// the flags that listing gave it. The second half catches a row that something other than a listing
+// changed since: sully's own move, MarkLeftFolder, or an older sully that does not keep fingerprints.
+func (k knownMessage) unchanged(hash string, folderID int64, m bridge.Message) bool {
+	return k.id != 0 && k.hash != "" && k.hash == hash &&
+		k.folderID == folderID && k.clientRef == m.Ref &&
+		k.seen == m.Seen && k.answered == m.Answered && k.flagged == m.Flagged
 }
 
 // findMessage looks a message up by its identity. Mail without a Message-ID is known by the client's
 // ref instead, so it is also looked up by the ref it has now (it changes when the mail moves).
-func findMessage(ctx context.Context, tx *sql.Tx, accountID int64, hdr, clientRef string) (knownMessage, error) {
-	const cols = `SELECT id, folder_id, client_ref, subject, list_id, from_address_id IS NOT NULL FROM message WHERE account_id = ? AND `
+func findMessage(ctx context.Context, tx sqlRunner, accountID int64, hdr, clientRef string) (knownMessage, error) {
+	const cols = `SELECT id, folder_id, client_ref, subject, list_id, from_address_id IS NOT NULL, listing_hash, seen, answered, flagged
+		FROM message WHERE account_id = ? AND `
 	var k knownMessage
-	err := tx.QueryRowContext(ctx, cols+`message_id_hdr = ?`, accountID, hdr).Scan(&k.id, &k.folderID, &k.clientRef, &k.subject, &k.listID, &k.hasFrom)
+	scan := func(row *sql.Row) error {
+		return row.Scan(&k.id, &k.folderID, &k.clientRef, &k.subject, &k.listID, &k.hasFrom, &k.hash, &k.seen, &k.answered, &k.flagged)
+	}
+	err := scan(tx.QueryRowContext(ctx, cols+`message_id_hdr = ?`, accountID, hdr))
 	if errors.Is(err, sql.ErrNoRows) && headerOf(hdr) == "" && clientRef != "" {
-		err = tx.QueryRowContext(ctx, cols+`client_ref = ? AND message_id_hdr LIKE 'noid:%' ORDER BY id LIMIT 1`,
-			accountID, clientRef).Scan(&k.id, &k.folderID, &k.clientRef, &k.subject, &k.listID, &k.hasFrom)
+		err = scan(tx.QueryRowContext(ctx, cols+`client_ref = ? AND message_id_hdr LIKE 'noid:%' ORDER BY id LIMIT 1`, accountID, clientRef))
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return knownMessage{}, nil
@@ -239,7 +340,7 @@ func referenceIDs(m bridge.Message) []string {
 // addressBook upserts addresses within one transaction, remembering ids so each is written once.
 type addressBook struct {
 	ctx context.Context
-	tx  *sql.Tx
+	tx  sqlRunner
 	ids map[string]int64
 }
 
@@ -299,7 +400,7 @@ func (b *addressBook) recipients(m bridge.Message) ([]recipient, error) {
 }
 
 // addRecipients links the message to its recipients and reports whether any link was new.
-func addRecipients(ctx context.Context, tx *sql.Tx, id int64, rcpts []recipient) (bool, error) {
+func addRecipients(ctx context.Context, tx sqlRunner, id int64, rcpts []recipient) (bool, error) {
 	added := false
 	for _, r := range rcpts {
 		res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO message_recipient (message_id, address_id, role) VALUES (?, ?, ?)`, id, r.id, r.role)
@@ -313,7 +414,7 @@ func addRecipients(ctx context.Context, tx *sql.Tx, id int64, rcpts []recipient)
 	return added, nil
 }
 
-func addReferences(ctx context.Context, tx *sql.Tx, id int64, inReplyTo string, references []string) error {
+func addReferences(ctx context.Context, tx sqlRunner, id int64, inReplyTo string, references []string) error {
 	const q = `INSERT OR IGNORE INTO message_reference (message_id, ref_message_id_hdr, kind) VALUES (?, ?, ?)`
 	if inReplyTo != "" {
 		if _, err := tx.ExecContext(ctx, q, id, inReplyTo, "in_reply_to"); err != nil {
@@ -333,7 +434,7 @@ func addReferences(ctx context.Context, tx *sql.Tx, id int64, inReplyTo string, 
 
 // setLabels makes the message's labels exactly the given set. Gmail accounts have labels; anything
 // else a client reports here (Outlook categories) is recorded as a category.
-func setLabels(ctx context.Context, tx *sql.Tx, accountID, id int64, provider string, labels []string, created bool) error {
+func setLabels(ctx context.Context, tx sqlRunner, accountID, id int64, provider string, labels []string, created bool) error {
 	kind := LabelOutlook
 	if provider == bridge.ProviderGmail {
 		kind = LabelGmail
@@ -362,7 +463,7 @@ func setLabels(ctx context.Context, tx *sql.Tx, accountID, id int64, provider st
 
 // setAttachments replaces the message's attachment rows when the client reports a different set, and
 // says whether it did. A second look that lists no attachments keeps the ones on record.
-func setAttachments(ctx context.Context, tx *sql.Tx, id int64, atts []bridge.Attachment, created bool) (bool, error) {
+func setAttachments(ctx context.Context, tx sqlRunner, id int64, atts []bridge.Attachment, created bool) (bool, error) {
 	if len(atts) == 0 {
 		return false, nil
 	}
@@ -390,7 +491,7 @@ func setAttachments(ctx context.Context, tx *sql.Tx, id int64, atts []bridge.Att
 	return true, nil
 }
 
-func attachmentsOf(ctx context.Context, tx *sql.Tx, id int64) ([]bridge.Attachment, error) {
+func attachmentsOf(ctx context.Context, tx sqlRunner, id int64) ([]bridge.Attachment, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT part, filename, mime_type, size_bytes, is_inline FROM attachment WHERE message_id = ? ORDER BY id`, id)
 	if err != nil {
 		return nil, err
@@ -409,7 +510,7 @@ func attachmentsOf(ctx context.Context, tx *sql.Tx, id int64) ([]bridge.Attachme
 
 // writeSearchRow (re)writes the message's row in message_fts from what the index holds: subject, sender,
 // recipients, attachment names and list id. Metadata only.
-func writeSearchRow(ctx context.Context, tx *sql.Tx, id int64, created bool) error {
+func writeSearchRow(ctx context.Context, tx sqlRunner, id int64, created bool) error {
 	if !created {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM message_fts WHERE rowid = ?`, id); err != nil {
 			return err
