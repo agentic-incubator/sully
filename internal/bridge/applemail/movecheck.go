@@ -1,0 +1,415 @@
+package applemail
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/agentic-incubator/sully/internal/bridge"
+)
+
+// ---- checking a move in Mail's index ----
+//
+// Mail answers "done" to a move it did not make, and does not say what number a moved message has
+// now. Tested on a real Mac (macOS 27):
+//
+//   - Outlook over Exchange gives a moved message a new number (a new row in the index).
+//   - Gmail only adds the destination label. The message stays in the folder it came from as well,
+//     whichever way the script asks (Mail.move from the Inbox or from All Mail, setting its mailbox).
+//
+// So a move is not trusted until the index shows it: the message in the destination and gone from
+// the source. The message is found again by its Message-ID (the index keeps the header), which also
+// gives its new number, and a filing log entry whose number has gone stale (Exchange renumbered it)
+// is found the same way before Mail is asked. The wait for Mail to write the index is bounded.
+//
+// UNVERIFIED: how long Mail takes to write a move into the index on a slow or large account; on the
+// older layout without the Message-ID header (macOS 15), that a renumbered message keeps its
+// global_message_id, which is what it is found by there.
+
+// Defaults for the check after a move: about ten seconds in all.
+const (
+	defaultMoveCheckTries = 40
+	defaultMoveCheckEvery = 250 * time.Millisecond
+)
+
+// folderWords names a folder for a person: "the Inbox", or its path in quotes.
+func folderWords(path string) string {
+	if roleOfPath(path) == bridge.RoleInbox {
+		return "the Inbox"
+	}
+	return strconv.Quote(path)
+}
+
+// mover is how one kind of account moves messages in Mail. Another way of moving plugs in here:
+// everything around it (finding the message, checking the index, the bounded wait) stays.
+type mover interface {
+	// move asks Mail to move messages, by number, from source to destination: one script run. It
+	// returns one error (or nil, for "Mail says done") per number, in order.
+	move(ctx context.Context, b *Bridge, account, source, destination string, ids []int64) ([]error, error)
+	// inBoth is the error for a message Mail shows in both folders after the move.
+	inBoth(source, destination string) error
+	// askWhenInBoth says whether to ask Mail to move a message that already shows in both folders.
+	askWhenInBoth() bool
+	// settleTries is how many checks a message may show in both folders before that is final.
+	settleTries(tries int) int
+}
+
+// plainMove is every account but Gmail: a moved message must leave the source.
+type plainMove struct{}
+
+func (plainMove) move(ctx context.Context, b *Bridge, account, source, destination string, ids []int64) ([]error, error) {
+	return b.moveBatch(ctx, account, source, destination, ids)
+}
+
+func (plainMove) inBoth(source, destination string) error {
+	return fmt.Errorf("%w: Mail put it in %s but it is still in %s too", bridge.ErrCopiedNotMoved, folderWords(destination), folderWords(source))
+}
+
+func (plainMove) askWhenInBoth() bool { return true }
+
+func (plainMove) settleTries(tries int) int { return tries }
+
+// moverFor picks the way to move mail for an account.
+func moverFor([]mailbox, string) mover { return plainMove{} }
+
+// who is how one message is found in the index: by its Message-ID, by the global message number
+// its row had, or (when neither is known) not at all.
+type who struct {
+	messageID string
+	global    int64
+}
+
+func (w who) known() bool { return w.messageID != "" || w.global != 0 }
+
+// spot is one row of the index that holds a message: the row, the folder it is stored in, and its
+// Gmail labels.
+type spot struct {
+	rowid    int64
+	physical int64
+	labels   []int64
+}
+
+// place is everywhere a message is in one account.
+type place []spot
+
+// in reports whether the message shows in a folder, and by which row.
+func (p place) in(box int64) (int64, bool) {
+	if box == 0 {
+		return 0, false
+	}
+	for _, s := range p {
+		if s.physical == box || slices.Contains(s.labels, box) {
+			return s.rowid, true
+		}
+	}
+	return 0, false
+}
+
+// finder looks messages up in one account of the index.
+type finder struct {
+	ix      *index
+	account string
+	boxes   []int64 // the account's folders
+}
+
+// folderRow returns the index number of a folder of the account, or 0 when Mail has not listed it.
+func (ix *index) folderRow(ctx context.Context, account, path string) (int64, []mailbox, error) {
+	boxes, err := ix.mailboxes(ctx)
+	if err != nil {
+		return 0, nil, err
+	}
+	for _, mb := range boxes {
+		if mb.account == account && mb.path == path {
+			return mb.rowid, boxes, nil
+		}
+	}
+	return 0, boxes, nil
+}
+
+func newFinder(ix *index, boxes []mailbox, account string) finder {
+	f := finder{ix: ix, account: account}
+	for _, mb := range boxes {
+		if mb.account == account {
+			f.boxes = append(f.boxes, mb.rowid)
+		}
+	}
+	return f
+}
+
+// whoOf works out how to find each message again: its Message-ID when the index keeps the header,
+// otherwise the global number of the row it has now.
+func (f finder) whoOf(ctx context.Context, refs []bridge.MessageRef, ids []int64) ([]who, error) {
+	out := make([]who, len(refs))
+	byHeader := f.ix.schema.hasMessageIDHeader()
+	var rows []int64
+	for i, r := range refs {
+		if id := bridge.CleanMessageID(r.MessageID); byHeader && id != "" {
+			out[i].messageID = id
+		} else if ids[i] > 0 {
+			rows = append(rows, ids[i])
+		}
+	}
+	if len(rows) == 0 || !f.ix.schema.has("messages", "global_message_id") {
+		return out, nil
+	}
+	//nolint:gosec // G202: intList writes whole numbers only
+	res, err := f.ix.db.QueryContext(ctx, "SELECT ROWID, global_message_id FROM messages WHERE deleted = 0 AND ROWID IN ("+intList(rows)+")")
+	if err != nil {
+		return nil, fmt.Errorf("could not read messages from Mail's index: %w", err)
+	}
+	defer func() { _ = res.Close() }()
+	globals := map[int64]int64{}
+	for res.Next() {
+		var row int64
+		var global sql.NullInt64
+		if err := res.Scan(&row, &global); err != nil {
+			return nil, err
+		}
+		globals[row] = global.Int64
+	}
+	if err := res.Err(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if out[i].messageID == "" {
+			out[i].global = globals[ids[i]]
+		}
+	}
+	return out, nil
+}
+
+// find returns where each message is now. A message that cannot be found has an empty place.
+func (f finder) find(ctx context.Context, whos []who) (map[who]place, error) {
+	var headers []any
+	var globals []int64
+	for _, w := range whos {
+		switch {
+		case w.messageID != "":
+			// Mail stores the header value with its angle brackets; allow for either.
+			headers = append(headers, w.messageID, "<"+w.messageID+">")
+		case w.global != 0:
+			globals = append(globals, w.global)
+		}
+	}
+	out := map[who]place{}
+	if len(headers) == 0 && len(globals) == 0 {
+		return out, nil
+	}
+	cols, join := "m.ROWID, m.mailbox, NULL, m.global_message_id", ""
+	var match []string
+	if len(headers) > 0 {
+		cols = "m.ROWID, m.mailbox, g.message_id_header, m.global_message_id"
+		join = " LEFT JOIN message_global_data g ON m.global_message_id = g.ROWID"
+		match = append(match, "g.message_id_header IN ("+strings.TrimSuffix(strings.Repeat("?,", len(headers)), ",")+")")
+	}
+	if len(globals) > 0 {
+		match = append(match, "m.global_message_id IN ("+intList(globals)+")")
+	}
+	//nolint:gosec // G202: fixed column names, whole numbers from intList, every text value a parameter
+	query := "SELECT " + cols + " FROM messages m" + join +
+		" WHERE m.deleted = 0 AND m.mailbox IN (" + intList(f.boxes) + ") AND (" + strings.Join(match, " OR ") + ") ORDER BY m.ROWID"
+	res, err := f.ix.db.QueryContext(ctx, query, headers...)
+	if err != nil {
+		return nil, fmt.Errorf("could not look messages up in Mail's index: %w", err)
+	}
+	type found struct {
+		who
+		spot
+	}
+	var rows []found
+	for res.Next() {
+		var (
+			r       found
+			header  sql.NullString
+			global  sql.NullInt64
+			mailbox int64
+		)
+		if err := res.Scan(&r.rowid, &mailbox, &header, &global); err != nil {
+			_ = res.Close()
+			return nil, err
+		}
+		r.physical = mailbox
+		if header.Valid {
+			r.messageID = bridge.CleanMessageID(header.String)
+		}
+		r.global = global.Int64
+		rows = append(rows, r)
+	}
+	if err := res.Close(); err != nil {
+		return nil, err
+	}
+	if len(rows) > 0 && f.ix.schema.hasLabels() {
+		ids := make([]int64, len(rows))
+		at := map[int64]int{}
+		for i, r := range rows {
+			ids[i] = r.rowid
+			at[r.rowid] = i
+		}
+		//nolint:gosec // G202: intList writes whole numbers only
+		lres, err := f.ix.db.QueryContext(ctx, "SELECT message_id, mailbox_id FROM labels WHERE message_id IN ("+intList(ids)+")")
+		if err != nil {
+			return nil, fmt.Errorf("could not read labels from Mail's index: %w", err)
+		}
+		for lres.Next() {
+			var msg, box int64
+			if err := lres.Scan(&msg, &box); err != nil {
+				_ = lres.Close()
+				return nil, err
+			}
+			if i, ok := at[msg]; ok {
+				rows[i].labels = append(rows[i].labels, box)
+			}
+		}
+		if err := lres.Close(); err != nil {
+			return nil, err
+		}
+	}
+	for _, r := range rows {
+		if r.messageID != "" {
+			k := who{messageID: r.messageID}
+			out[k] = append(out[k], r.spot)
+		}
+		if r.global != 0 {
+			k := who{global: r.global}
+			out[k] = append(out[k], r.spot)
+		}
+	}
+	return out, nil
+}
+
+// moved is what became of one message of a checked move.
+type moved struct {
+	newRef string
+	err    error
+}
+
+// moveChecked moves one batch of messages from source to destination and checks each move in the
+// index. The returned error means Mail was not asked or did not answer: it is the error for every
+// message of the batch.
+func (b *Bridge) moveChecked(ctx context.Context, account, source, destination string, refs []bridge.MessageRef, ids []int64) ([]moved, error) {
+	out := make([]moved, len(ids))
+	ix, err := b.index(ctx)
+	if err != nil {
+		return nil, err
+	}
+	src, boxes, err := ix.folderRow(ctx, account, source)
+	if err != nil {
+		return nil, err
+	}
+	dst, _, _ := ix.folderRow(ctx, account, destination)
+	how := moverFor(boxes, account)
+	look := newFinder(ix, boxes, account)
+	whos, err := look.whoOf(ctx, refs, ids)
+	if err != nil {
+		return nil, err
+	}
+	before, err := look.find(ctx, whos)
+	if err != nil {
+		return nil, err
+	}
+
+	// Before asking Mail: find each message where it is now. A message already in the destination and
+	// gone from the source needs nothing (Mail was slow to show an earlier move). A stale number from
+	// the filing log is replaced by the one the message has now.
+	var send []int64
+	var sent []int
+	for k := range ids {
+		p := before[whos[k]]
+		srcRow, inSrc := p.in(src)
+		dstRow, inDst := p.in(dst)
+		switch {
+		case inDst && !inSrc:
+			out[k].newRef = strconv.FormatInt(dstRow, 10)
+		case inDst && inSrc && !how.askWhenInBoth():
+			out[k].err = how.inBoth(source, destination)
+		case inSrc:
+			send, sent = append(send, srcRow), append(sent, k)
+		case whos[k].known() || ids[k] <= 0:
+			out[k].err = fmt.Errorf("%w: Mail no longer has this message in %s", bridge.ErrNotFound, folderWords(source))
+		default:
+			send, sent = append(send, ids[k]), append(sent, k) // nothing to look it up by: Mail answers
+		}
+	}
+	if len(send) == 0 {
+		return out, nil
+	}
+	answers, err := how.move(ctx, b, account, source, destination, send)
+	if err != nil {
+		return nil, err
+	}
+
+	// After: wait, a bounded number of checks, until the index shows each message in the
+	// destination and gone from the source.
+	var pending []int
+	for j, k := range sent {
+		switch {
+		case answers[j] != nil:
+			out[k].err = answers[j]
+		case !whos[k].known():
+			// UNVERIFIED: nothing to find this message by (an older index layout with no global number);
+			// Mail's word is all there is.
+		default:
+			pending = append(pending, k)
+		}
+	}
+	keep := context.WithoutCancel(ctx) // a move Mail made is always checked
+	type seen struct{ inSrc, inDst bool }
+	last := map[int]seen{}
+	for try := 1; len(pending) > 0; try++ {
+		if dst == 0 {
+			dst, _, _ = ix.folderRow(keep, account, destination)
+		}
+		after, err := look.find(keep, whosOf(whos, pending))
+		if err != nil {
+			for _, k := range pending {
+				out[k].err = fmt.Errorf("not checked: Mail said the move was done, but sully could not read Mail's index to see: %w", err)
+			}
+			return out, nil
+		}
+		var still []int
+		for _, k := range pending {
+			p := after[whos[k]]
+			_, inSrc := p.in(src)
+			dstRow, inDst := p.in(dst)
+			last[k] = seen{inSrc, inDst}
+			switch {
+			case inDst && !inSrc:
+				out[k].newRef = strconv.FormatInt(dstRow, 10)
+			case inDst && inSrc && try >= how.settleTries(b.moveCheckTries):
+				out[k].err = how.inBoth(source, destination)
+			default:
+				still = append(still, k)
+			}
+		}
+		pending = still
+		if len(pending) == 0 || try >= b.moveCheckTries || ctx.Err() != nil {
+			break
+		}
+		if err := b.sleep(ctx, b.moveCheckEvery); err != nil {
+			break
+		}
+	}
+	for _, k := range pending {
+		switch s := last[k]; {
+		case s.inSrc && s.inDst:
+			out[k].err = how.inBoth(source, destination)
+		case s.inSrc:
+			out[k].err = fmt.Errorf("not moved: Mail said the move was done, but the message is still in %s", folderWords(source))
+		default:
+			out[k].err = fmt.Errorf("not seen yet: Mail said the move was done, but the message does not show in %s yet; sully looks again next time", folderWords(destination))
+		}
+	}
+	return out, nil
+}
+
+func whosOf(whos []who, at []int) []who {
+	out := make([]who, len(at))
+	for i, k := range at {
+		out[i] = whos[k]
+	}
+	return out
+}

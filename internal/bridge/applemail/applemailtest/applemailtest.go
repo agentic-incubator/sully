@@ -275,20 +275,9 @@ func (m *MailDir) AddMessage(msg Message) int64 {
 
 // EmlxPath returns where Mail would keep the file of a message stored in a folder.
 func (m *MailDir) EmlxPath(account, mailbox string, rowid int64, partial bool) string {
-	dir := filepath.Join(m.VersionDir, account)
-	for _, p := range strings.Split(mailbox, "/") {
-		dir = filepath.Join(dir, p+".mbox")
-	}
-	// The store folder is a UUID that Mail records nowhere readable; this made-up one is fixed.
-	dir = filepath.Join(dir, "6E5D4C3B-2A19-4087-9F6E-5D4C3B2A1908", "Data")
-	for n := rowid / 1000; n > 0; n /= 10 {
-		dir = filepath.Join(dir, strconv.FormatInt(n%10, 10))
-	}
-	name := strconv.FormatInt(rowid, 10) + ".emlx"
-	if partial {
-		name = strconv.FormatInt(rowid, 10) + ".partial.emlx"
-	}
-	return filepath.Join(dir, "Messages", name)
+	// The store folder is a UUID that Mail records nowhere readable; the made-up one is fixed, and
+	// shared with the made-up Mail, which moves the files along with the messages.
+	return fakemail.EmlxPath(m.VersionDir, account, mailbox, rowid, partial)
 }
 
 // WriteEmlx writes raw (an RFC 822 message) as the .emlx file of a message: a byte count line, the
@@ -391,9 +380,14 @@ func (m *MailDir) withDB(path string, fn func(db *sql.DB)) {
 // FakeMail returns the made-up Mail that matches this folder: its three accounts, every folder in
 // the index, and every message added so far (each in the folder scripting would show it in: the
 // first label for a Gmail message, otherwise the folder it is stored in). Mail starts open.
+//
+// It is tied to this folder's index: a folder it creates and a move it makes are written into the
+// index at once, as Mail's own sync would. A move keeps the message's number and swaps a Gmail
+// label; RealHabits makes the accounts behave as they did on a real Mac instead.
 func (m *MailDir) FakeMail() *fakemail.State {
 	m.tb.Helper()
 	s := &fakemail.State{
+		Index:   m.IndexPath,
 		Running: true,
 		Version: "16.0",
 		Accounts: []fakemail.Account{
@@ -423,6 +417,18 @@ func (m *MailDir) FakeMail() *fakemail.State {
 	for _, msg := range m.messages {
 		s.Messages = append(s.Messages, fakemail.Message{ID: msg.rowid, Account: msg.account, Mailbox: msg.shown, Content: msg.body})
 	}
+	return s
+}
+
+// RealHabits makes the made-up Mail's accounts treat a move the way they did on a real Mac (macOS 27):
+// the Outlook account over Exchange gives a moved message a new number, and the Gmail account only
+// adds the destination label, so the message stays in the folder it came from as well.
+func RealHabits(s *fakemail.State) *fakemail.State {
+	if s.Habits == nil {
+		s.Habits = map[string]string{}
+	}
+	s.Habits[OutlookAccount] = fakemail.HabitRenumber
+	s.Habits[GmailAccount] = fakemail.HabitKeepsSource
 	return s
 }
 

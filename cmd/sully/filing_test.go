@@ -32,8 +32,9 @@ func (w *world) where(id int64) string {
 	return w.mailApp().Where(id)
 }
 
-// mailSyncs does what Mail does a moment after a move: it writes the new folders and the new places
-// of the messages into its own index, which is all that sully reads.
+// mailSyncs catches the world up with the made-up Mail after a run. The made-up Mail writes a folder
+// it creates and a move it makes into its own index straight away, as Mail's sync does, because sully
+// checks there that a move really happened; this only notes where each message now shows.
 func (w *world) mailSyncs() {
 	w.t.Helper()
 	state := w.mailApp()
@@ -41,18 +42,9 @@ func (w *world) mailSyncs() {
 		w.md.AddMailbox(box.Account, box.Path)
 	}
 	for _, m := range state.Messages {
-		was, known := w.shown[m.ID]
-		if !known || was == m.Mailbox {
-			continue
+		if _, known := w.shown[m.ID]; known {
+			w.shown[m.ID] = m.Mailbox
 		}
-		now := w.md.AddMailbox(m.Account, m.Mailbox)
-		if w.labeled[m.ID] {
-			w.md.Exec(`DELETE FROM labels WHERE message_id = ? AND mailbox_id = (SELECT ROWID FROM mailboxes WHERE url = ?)`, m.ID, w.md.MailboxURL(m.Account, was))
-			w.md.Exec(`INSERT INTO labels (message_id, mailbox_id) VALUES (?, (SELECT ROWID FROM mailboxes WHERE url = ?))`, m.ID, now)
-		} else {
-			w.md.Exec(`UPDATE messages SET mailbox = (SELECT ROWID FROM mailboxes WHERE url = ?) WHERE ROWID = ?`, now, m.ID)
-		}
-		w.shown[m.ID] = m.Mailbox
 	}
 }
 
