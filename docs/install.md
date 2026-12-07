@@ -54,7 +54,7 @@ yours, then run the rest:
 
 <!-- x-release-please-start-version -->
 ```sh
-v=0.1.0
+v=0.1.1
 f=sully_${v}_darwin_arm64.tar.gz
 cd "$(mktemp -d)"
 curl -fsSLO "https://github.com/agentic-incubator/sully/releases/download/v$v/$f"
