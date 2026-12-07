@@ -2,6 +2,7 @@ package syncer
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"os"
 	"runtime/pprof"
@@ -167,6 +168,37 @@ func BenchmarkRepeatSync(b *testing.B) {
 	var t spent
 	b.ResetTimer()
 	for range b.N {
+		if res := benchSync(b, "sync", c, db, &t); res.New != 0 || res.Left != 0 {
+			b.Fatalf("repeat sync: %+v, want nothing new and nothing gone", res)
+		}
+	}
+	b.ReportMetric(float64(n), "messages")
+	t.report(b)
+}
+
+// BenchmarkRepeatSyncAfterUpgrade is the first repeat sync after moving from a sully that kept no
+// listing fingerprints (0.1.0): every message in the Inbox and Sent is recorded in full once more.
+func BenchmarkRepeatSyncAfterUpgrade(b *testing.B) {
+	n := benchSize(b, 100000)
+	c := largeMailbox(n)
+	db := storetest.OpenTemp(b)
+	if _, err := Discover(ctx, c, db); err != nil {
+		b.Fatal(err)
+	}
+	benchSync(b, "setup", c, db, &spent{})
+	raw, err := sql.Open("sqlite", db.Path()) // a second handle, to forget the fingerprints
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(func() { _ = raw.Close() })
+	var t spent
+	b.ResetTimer()
+	for range b.N {
+		b.StopTimer()
+		if _, err := raw.Exec(`UPDATE message SET listing_hash = ''`); err != nil {
+			b.Fatal(err)
+		}
+		b.StartTimer()
 		if res := benchSync(b, "sync", c, db, &t); res.New != 0 || res.Left != 0 {
 			b.Fatalf("repeat sync: %+v, want nothing new and nothing gone", res)
 		}

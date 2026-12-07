@@ -69,6 +69,19 @@ func TestListingHashCoversEveryField(t *testing.T) {
 	}
 }
 
+// Moving the computer to another time zone does not make every listing look new.
+func TestListingHashIgnoresTheTimeZone(t *testing.T) {
+	m := mail("tz@example.org", "sam@northwind.example", "Time zones", 0)
+	elsewhere := m
+	zone := time.FixedZone("UTC-8", -8*60*60)
+	elsewhere.Date, elsewhere.Received = m.Date.In(zone), m.Received.In(zone)
+	a, _ := listingHash(bridge.ProviderGmail, me, "", m)
+	b, _ := listingHash(bridge.ProviderGmail, me, "", elsewhere)
+	if a != b {
+		t.Error("the same moment in another time zone changed the listing's fingerprint")
+	}
+}
+
 // changes is how many rows the writer has changed since it opened.
 func changes(t *testing.T, d *DB) int64 {
 	t.Helper()

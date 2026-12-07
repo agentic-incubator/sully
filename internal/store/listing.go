@@ -18,6 +18,8 @@ const listingVersion = 1
 // The same fingerprint means recording the message again would write the same thing. It is not a
 // secret and holds nothing readable: it is a SHA-256, cut to 128 bits.
 func listingHash(provider, accountEmail, clientLink string, m bridge.Message) (string, error) {
+	// The same moment is the same listing whatever time zone the computer is in.
+	m.Date, m.Received = m.Date.UTC(), m.Received.UTC()
 	data, err := json.Marshal(struct {
 		Version         int
 		Provider, Email string
