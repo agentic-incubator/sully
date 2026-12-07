@@ -94,3 +94,30 @@ func TestMessagesFrom(t *testing.T) {
 		t.Errorf("no domains = %v, %v", got, err)
 	}
 }
+
+func TestSubscriptionsWithLink(t *testing.T) {
+	mb := newMailbox(t)
+	e := mb.engine(Options{})
+	all, err := e.Subscriptions(ctx, SubFilters{Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	linked, err := e.Subscriptions(ctx, SubFilters{Limit: 50, WithLink: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	has := func(list []Subscription, email string) bool {
+		return slices.ContainsFunc(list, func(s Subscription) bool { return s.Email == email })
+	}
+	if !has(all, "billing@northwind-internet.example") || has(linked, "billing@northwind-internet.example") {
+		t.Errorf("the bill with no link: in all %v, in linked %v", has(all, "billing@northwind-internet.example"), has(linked, "billing@northwind-internet.example"))
+	}
+	for _, s := range linked {
+		if s.UnsubscribeLink == "" {
+			t.Errorf("%s has no link but is listed", s.Email)
+		}
+	}
+	if one, err := e.Subscriptions(ctx, SubFilters{Limit: 1, WithLink: true}); err != nil || len(one) != 1 || one[0].UnsubscribeLink == "" {
+		t.Errorf("limit 1 with a link = %v, %v", one, err)
+	}
+}

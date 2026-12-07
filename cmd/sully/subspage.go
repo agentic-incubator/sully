@@ -20,8 +20,8 @@ type sendersPageView struct {
 	Senders []query.ListSender `json:"senders"`
 }
 
-// runSendersPage writes every sender of list or automated mail, A to Z, with the unsubscribe link each
-// one gave, to a Markdown file and a page in brief.output_dir. It reads sully's index only.
+// runSendersPage writes every sender of list or automated mail that gave a way to unsubscribe, A to Z,
+// with that link, to a Markdown file and a page in brief.output_dir. It reads sully's index only.
 func runSendersPage(ctx context.Context, a *app, l *lookup, since string, asJSON bool) error {
 	now := a.now()
 	start := time.Unix(0, 0).UTC()
@@ -37,6 +37,13 @@ func runSendersPage(ctx context.Context, a *app, l *lookup, since string, asJSON
 	if err != nil {
 		return err
 	}
+	withLink := senders[:0]
+	for _, s := range senders {
+		if pageLink(s.UnsubscribeLink) != "" {
+			withLink = append(withLink, s)
+		}
+	}
+	senders = withLink
 	md := sendersPage(senders, from, now, a.zone)
 	name := "senders-" + now.In(a.zone).Format("2006-01-02")
 	page := deliver.Brief{Title: render.Title(md), Markdown: md, Date: now, File: name}
@@ -67,7 +74,7 @@ func sendersPage(senders []query.ListSender, since *time.Time, now time.Time, zo
 	if since != nil {
 		span = "mail since " + since.In(zone).Format("Mon 2 Jan 2006")
 	}
-	b.WriteString("Newsletters, shops and services that wrote to you, from " + span + ". " +
+	b.WriteString("Newsletters, shops and services that wrote to you and gave a way to unsubscribe, from " + span + ". " +
 		"Each line gives the way out the sender's newest mail offered. sully shows these links and never opens them.\n")
 	if len(senders) == 0 {
 		b.WriteString("\nNo sender of list mail yet.\n")
@@ -88,13 +95,9 @@ func sendersPage(senders []query.ListSender, since *time.Time, now time.Time, zo
 			b.WriteString(" (" + pageText(s.Email) + ")")
 		}
 		b.WriteString(": " + count(s.Count, "mail") + ", last " + s.LastSeen.In(zone).Format("Mon 2 Jan 2006") + " · ")
-		if link := pageLink(s.UnsubscribeLink); link != "" {
-			b.WriteString("[unsubscribe](" + link + ")")
-			if s.UnsubscribeOneClick {
-				b.WriteString(" (one click)")
-			}
-		} else {
-			b.WriteString("no unsubscribe link given")
+		b.WriteString("[unsubscribe](" + pageLink(s.UnsubscribeLink) + ")")
+		if s.UnsubscribeOneClick {
+			b.WriteString(" (one click)")
 		}
 		b.WriteString("\n")
 	}

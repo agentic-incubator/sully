@@ -16,8 +16,9 @@ var subsCommand = command{
 		{"subs [--renewals] [--limit N] [--json]", "newsletters, shops and services that keep writing to you"},
 		{"subs --page [--since DATE] [--json]", "every list sender, A to Z, with unsubscribe links"},
 	},
-	notes: "For each sender that keeps writing, sully shows how often they write, when they last did, how much\n" +
-		"of their mail you never opened, and the unsubscribe link the sender gave. sully only shows that link.\n" +
+	notes: "For each sender that keeps writing and gave a way to unsubscribe, sully shows how often they write,\n" +
+		"when they last did, how much of their mail you never opened, and that unsubscribe link. Senders that\n" +
+		"gave no link are left out. sully only shows the link.\n" +
 		"It never opens it and never unsubscribes for you: that stays your choice.\n\n" +
 		"With more than one account, the senders are grouped by the account they write to most, and a sender\n" +
 		"who writes to more than one says so. In --json, \"accounts\" lists them, the busiest first.\n\n" +
@@ -86,7 +87,7 @@ func runSubs(ctx context.Context, a *app, args []string) error {
 	if *page {
 		return runSendersPage(ctx, a, l, *since, *asJSON)
 	}
-	subs, err := l.q.Subscriptions(ctx, query.SubFilters{Limit: *limit})
+	subs, err := l.q.Subscriptions(ctx, query.SubFilters{Limit: *limit, WithLink: true})
 	if err != nil {
 		return err
 	}
@@ -148,8 +149,6 @@ func printSub(a *app, s subView) {
 		s.LastSeen.In(a.zone).Format("2006-01-02"), int(math.Round(s.NeverOpened*100)))
 	if link := plain(s.UnsubscribeLink); link != "" {
 		a.out("    unsubscribe: %s\n", link)
-	} else {
-		a.out("    unsubscribe: the sender gave no link\n")
 	}
 }
 

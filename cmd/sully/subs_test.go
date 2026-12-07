@@ -28,7 +28,7 @@ func TestSubsByAccount(t *testing.T) {
 		time.Date(2026, 9, 10, 9, 0, 0, 0, time.UTC), time.Date(2026, 10, 10, 9, 0, 0, 0, time.UTC), time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC),
 	} {
 		w.deliver(mail{account: applemailtest.OutlookAccount, subject: fmt.Sprint("your receipt ", i), from: "billing@contoso.example",
-			fromName: "Contoso Billing", received: day})
+			fromName: "Contoso Billing", received: day, headers: map[string]string{"List-Unsubscribe": "<mailto:stop@contoso.example>"}})
 	}
 	w.ok("sync")
 
@@ -101,6 +101,8 @@ func TestSubsPage(t *testing.T) {
 	w.deliver(mail{subject: "news", from: "news@acorn.example", fromName: "Acorn [News]", received: lastNovember.Add(-48 * time.Hour),
 		headers: map[string]string{"List-Unsubscribe": "<mailto:leave@acorn.example>", "List-Id": "<news.acorn.example>"}})
 	w.deliver(mail{subject: "hello", from: "riley@fabrikam.example", fromName: "Riley Chen", received: lastNovember})
+	w.deliver(mail{subject: "notice", from: "notices@quarry.example", fromName: "Quarry Notices", received: lastNovember,
+		headers: map[string]string{"List-Id": "<notices.quarry.example>"}}) // list mail with no way out: left out
 	w.ok("sync")
 
 	res := w.showing(exitOK, "subs", "--page")
@@ -119,7 +121,7 @@ func TestSubsPage(t *testing.T) {
 	text := string(md)
 	acorn := strings.Index(text, "## A\n\n- **Acorn (News)** (news@acorn.example): 1 mail, last ")
 	zephyr := strings.Index(text, "## Z\n\n- **Zephyr Deals** (deals@zephyr.example): 1 mail, last ")
-	if acorn < 0 || zephyr < acorn || strings.Contains(text, "Riley") {
+	if acorn < 0 || zephyr < acorn || strings.Contains(text, "Riley") || strings.Contains(text, "Quarry") {
 		t.Errorf("the page is not A to Z, or lists a person:\n%s", text)
 	}
 	for _, want := range []string{"[unsubscribe](mailto:leave@acorn.example)\n", "[unsubscribe](https://zephyr.example/out?u=%28made-up%29) (one click)\n"} {
