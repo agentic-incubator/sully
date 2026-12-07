@@ -212,7 +212,7 @@ func (w *world) sullyWith(ctx context.Context, typed string, args ...string) res
 func (w *world) asked() (changes, texts int) {
 	w.t.Helper()
 	apple := w.requests()
-	changes, texts = apple[scripts.EnsureMailbox]+apple[scripts.Move], apple[scripts.Body]
+	changes, texts = apple[scripts.EnsureMailbox]+apple[scripts.NewMailbox]+apple[scripts.Move], apple[scripts.Body]
 	if w.tb != nil {
 		changes += w.tb.Count(wire.OpEnsureFolder) + w.tb.Count(wire.OpMove)
 		texts += w.tb.Count(wire.OpBody)
@@ -343,10 +343,10 @@ func (w *world) onlyEnsureAndMove() {
 	for script, n := range w.requests() {
 		switch script {
 		case scripts.Ping, scripts.Accounts, scripts.Body: // these only ask
-		case scripts.EnsureMailbox, scripts.Move: // the only two changes sully may ask for
+		case scripts.EnsureMailbox, scripts.NewMailbox, scripts.Move: // the only two changes sully may ask for: a folder (by script, or through the menu on Exchange) and a move
 		default:
-			w.t.Errorf("sully ran the script %q %d time(s); it may only run %s, %s, %s, %s and %s",
-				script, n, scripts.Ping, scripts.Accounts, scripts.Body, scripts.EnsureMailbox, scripts.Move)
+			w.t.Errorf("sully ran the script %q %d time(s); it may only run %s, %s, %s, %s, %s and %s",
+				script, n, scripts.Ping, scripts.Accounts, scripts.Body, scripts.EnsureMailbox, scripts.NewMailbox, scripts.Move)
 		}
 	}
 }

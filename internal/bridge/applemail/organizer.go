@@ -15,12 +15,24 @@ import (
 // exists in an account, creating each missing level, and returns it. Asking again is harmless.
 //
 // Mail must be open; if it is closed it is opened in the background first.
+//
+// On an Exchange account (Outlook.com, Hotmail, Microsoft 365) a folder made by Mail's scripting stays
+// on the Mac, so there each missing level is made through Mail's New Mailbox menu command instead
+// (see mailboxmenu.go). That needs the Accessibility permission, and only when a level is missing.
 func (b *Bridge) EnsureFolder(ctx context.Context, accountRef, path string) (bridge.Folder, error) {
 	if accountRef == "" {
 		return bridge.Folder{}, fmt.Errorf("which account? Pass the account to create the folder in")
 	}
 	if err := checkFolderPath(path); err != nil {
 		return bridge.Folder{}, err
+	}
+	if exchange, ix, err := b.isExchange(ctx, accountRef); err != nil {
+		return bridge.Folder{}, err
+	} else if exchange {
+		if err := b.ensureByMenu(ctx, ix, accountRef, path); err != nil {
+			return bridge.Folder{}, err
+		}
+		return bridge.Folder{AccountRef: accountRef, Ref: b.folderRef(ctx, accountRef, path), Path: path, Role: roleOfPath(path)}, nil
 	}
 	arg := struct {
 		AccountID string `json:"accountId"`
@@ -41,6 +53,21 @@ func (b *Bridge) EnsureFolder(ctx context.Context, accountRef, path string) (bri
 		Path:       folderPath,
 		Role:       roleOfPath(folderPath),
 	}, nil
+}
+
+// isExchange reports whether Mail's index lists the account as an Exchange one. It needs the index:
+// without it sully can't tell, and making a folder the scripted way on Exchange would leave it on the
+// Mac only.
+func (b *Bridge) isExchange(ctx context.Context, account string) (bool, *index, error) {
+	ix, err := b.index(ctx)
+	if err != nil {
+		return false, nil, err
+	}
+	boxes, err := ix.mailboxes(ctx)
+	if err != nil {
+		return false, nil, err
+	}
+	return accountScheme(boxes, account) == "ews", ix, nil
 }
 
 func checkFolderPath(path string) error {

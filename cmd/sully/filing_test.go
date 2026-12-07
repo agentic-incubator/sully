@@ -198,7 +198,7 @@ func TestBackfillAsksFirst(t *testing.T) {
 	nothingAsked := func(when string) {
 		t.Helper()
 		w.places(when, untouched)
-		if r := w.requests(); r[scripts.Move] != 0 || r[scripts.EnsureMailbox] != 0 {
+		if r := w.requests(); r[scripts.Move] != 0 || r[scripts.EnsureMailbox] != 0 || r[scripts.NewMailbox] != 0 {
 			t.Errorf("%s: the mail app was asked for %v", when, r)
 		}
 	}
@@ -257,8 +257,10 @@ func TestBackfillAsksFirst(t *testing.T) {
 		}
 	}
 	// Five messages into 2026/11 two at a time is three requests; the two other folders take one each.
-	if r := w.requests(); r[scripts.Move] != 5 || r[scripts.EnsureMailbox] != 3 {
-		t.Errorf("the backfill asked the mail app for %v, want 5 moves and 3 folders", r)
+	// Three folders: two on Gmail (one script run each) and one on Outlook, made level by level
+	// through Mail's New Mailbox menu (2026, then 10 inside it).
+	if r := w.requests(); r[scripts.Move] != 5 || r[scripts.EnsureMailbox] != 2 || r[scripts.NewMailbox] != 2 {
+		t.Errorf("the backfill asked the mail app for %v, want 5 moves, 2 scripted folders and 2 menu levels", r)
 	}
 	state := w.mailApp()
 	for _, box := range [][2]string{{gmail, "2026/10"}, {gmail, "2026/11"}, {outlook, "2026/10"}} {

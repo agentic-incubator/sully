@@ -151,7 +151,7 @@ func TestBrief(t *testing.T) {
 			t.Errorf("sully %v: exit %d, want a usage error\n%s", args, res.code, res.stderr)
 		}
 	}
-	if n := w.requests()[scripts.Move] + w.requests()[scripts.EnsureMailbox]; n != 0 {
+	if n := w.requests()[scripts.Move] + w.requests()[scripts.EnsureMailbox] + w.requests()[scripts.NewMailbox]; n != 0 {
 		t.Errorf("writing briefs asked the mail app for %d changes", n)
 	}
 }

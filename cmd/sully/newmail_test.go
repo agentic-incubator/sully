@@ -29,7 +29,7 @@ func TestTheBacklogStaysAndNewMailIsFiled(t *testing.T) {
 	}
 	backlog := map[int64]string{oldG: "INBOX", oldO: "Inbox", oldSent: "Sent Items"}
 	w.places("after the first check", backlog)
-	if r := w.requests(); r[scripts.Move] != 0 || r[scripts.EnsureMailbox] != 0 {
+	if r := w.requests(); r[scripts.Move] != 0 || r[scripts.EnsureMailbox] != 0 || r[scripts.NewMailbox] != 0 {
 		t.Errorf("the first check asked the mail app for %v", r)
 	}
 

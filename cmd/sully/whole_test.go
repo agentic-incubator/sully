@@ -225,7 +225,7 @@ func TestCLIChangesOnlyEnsureAndMove(t *testing.T) {
 	object(exitOK, "sync", "--json")
 	object(exitOK, "sync", "--full", "--json")
 	jsonRuns += readingCommands(t, w, m)
-	movesBeforeFiling := w.requests()[scripts.Move] + w.requests()[scripts.EnsureMailbox]
+	movesBeforeFiling := w.requests()[scripts.Move] + w.requests()[scripts.EnsureMailbox] + w.requests()[scripts.NewMailbox]
 	if movesBeforeFiling != 0 {
 		t.Errorf("before any filing command ran, sully asked the mail app for %d changes", movesBeforeFiling)
 	}
@@ -261,7 +261,9 @@ func TestCLIChangesOnlyEnsureAndMove(t *testing.T) {
 
 	// The same reading commands again, now that mail was filed and moved back; and once more with an
 	// agent allowed to read message text. None of them asks the mail app for a change.
-	changes := func() int { return w.requests()[scripts.Move] + w.requests()[scripts.EnsureMailbox] }
+	changes := func() int {
+		return w.requests()[scripts.Move] + w.requests()[scripts.EnsureMailbox] + w.requests()[scripts.NewMailbox]
+	}
 	changesBefore := changes()
 	jsonRuns += readingCommands(t, w, m)
 	step("config", "set", "engine.local_only", "false")
@@ -317,12 +319,12 @@ func TestCLIChangesOnlyEnsureAndMove(t *testing.T) {
 		asked[call.Script]++
 		switch call.Script {
 		case scripts.Ping, scripts.Accounts, scripts.Body: // these only ask
-		case scripts.EnsureMailbox, scripts.Move: // the only two changes sully may ask for
+		case scripts.EnsureMailbox, scripts.NewMailbox, scripts.Move: // the only two changes sully may ask for: a folder (by script, or through the menu on Exchange) and a move
 		default:
 			t.Errorf("sully ran the script %q with %s", call.Script, call.Arg)
 		}
 	}
-	if asked[scripts.EnsureMailbox] == 0 || asked[scripts.Move] == 0 {
+	if asked[scripts.EnsureMailbox] == 0 || asked[scripts.NewMailbox] == 0 || asked[scripts.Move] == 0 {
 		t.Fatalf("the day asked for no folder or no move, so this test proves nothing: %v", asked)
 	}
 	// No text of a message is in sully's index, after a day of preparing mail for search by meaning,
