@@ -17,7 +17,8 @@ import (
 //     computer was away for more than four weeks) it covers the last 7 days only.
 //   - Monthly: on the 1st at its time. It covers the calendar month just ended, from its 1st to its last
 //     day, however many days it had. A month missed while the computer was off gets its own brief
-//     later, oldest first, up to a year back.
+//     later, oldest first, up to a year back. A month with no mail gets a short page that says so
+//     (EmptyMonth), so it is done and not checked again.
 //   - Yearly: on 1 January at its time, the review of the year just ended.
 //
 // Monthly and yearly can also be asked, in the settings, for one past month or year (rhythms.monthly.month,

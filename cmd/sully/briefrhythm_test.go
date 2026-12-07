@@ -212,3 +212,42 @@ func TestDoctorWithoutRhythms(t *testing.T) {
 		}
 	}
 }
+
+// A calendar month with no mail gets a short page, written without the model, and is noted as done: it
+// is not checked again at every start, and doctor does not keep calling it due.
+func TestEmptyMonthGetsItsPage(t *testing.T) {
+	w, m, out := briefing(t, "every = \"24h\"\nat = \"06:00\"\n")
+	w.settings(briefSettings(out, "every = \"24h\"\nat = \"06:00\"\n") + "\n[engine]\npreset = \"ollama\"\nbase_url = \"" + m.url +
+		"\"\nmodel = \"tiny-model\"\n\n[rhythms.monthly]\nenabled = true\nmonth = \"2025-02\"\n")
+	w.fromRiley("this week", start.Add(-time.Hour)) // mail in December only
+	w.ok("sync")
+	w.now = start
+
+	v := w.object(exitOK, "brief", "--scheduled", "--json")
+	also, _ := v["also"].([]any)
+	if len(also) != 2 {
+		t.Fatalf("also = %v, want February 2025 and November 2026", v["also"])
+	}
+	for i, label := range []string{"2025-02", "2026-11"} {
+		b := also[i].(map[string]any)
+		if b["label"] != label || b["written"] != true || b["recorded"] != true {
+			t.Errorf("%s: %v", label, b)
+		}
+	}
+	files := filesIn(t, out)
+	if text := files["2026-11-monthly.md"]; !strings.Contains(text, "No mail came in or went out in November 2026") {
+		t.Errorf("2026-11-monthly.md = %q (files %v)", text, keys(files))
+	}
+	if _, ok := files["2025-02-monthly.md"]; !ok {
+		t.Errorf("the month asked for once was not written: %v", keys(files))
+	}
+	// The main brief had mail, so the model was asked once, for it alone.
+	if _, chats := m.sent(); len(chats) != 1 {
+		t.Errorf("the model got %d requests; the empty months need none", len(chats))
+	}
+
+	w.now = start.Add(time.Hour)
+	if res := w.ok("brief", "--scheduled"); !strings.HasPrefix(res.stdout, "No brief this time: ") {
+		t.Errorf("an hour later something was due again:\n%s", res.stdout)
+	}
+}

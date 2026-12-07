@@ -223,18 +223,27 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 	}
 	res.Messages, res.Read = bundle.Messages()
 	res.Total, res.Cut = bundle.Data.Total, bundle.Cut()
-	if o.Scheduled && !o.Preview && bundle.Empty() {
+	var md string
+	switch {
+	case o.Rhythm == config.RhythmMonthly && !o.Preview && bundle.Empty():
+		// A calendar month with no mail still gets its page, written without the model, so that it is
+		// noted as done: the month is not checked again at every start, and a month asked for once
+		// (rhythms.monthly.month) clears.
+		md = EmptyMonth(res.Window.Start.In(now.Location()))
+		res.Reason = "no mail came in or went out that month, so the page says so; the model was not asked"
+	case o.Scheduled && !o.Preview && bundle.Empty():
 		res.Skipped = true
 		res.Reason = fmt.Sprintf("no mail came in or went out since %s, so there is nothing to write", res.Window.Start.In(now.Location()).Format("Mon 2 Jan 15:04"))
 		return res, nil
+	default:
+		var stats Stats
+		md, stats, err = writer.WriteStats(ctx, bundle)
+		res.Stats = stats
+		if err != nil {
+			return res, err
+		}
+		md, res.Guard = guard.Apply(md, bundle.Facts())
 	}
-
-	md, stats, err := writer.WriteStats(ctx, bundle)
-	res.Stats = stats
-	if err != nil {
-		return res, err
-	}
-	md, res.Guard = guard.Apply(md, bundle.Facts())
 	if o.Preview {
 		md = withNotice(md, previewNotice)
 	}
@@ -291,6 +300,12 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 	}
 	res.RecordID = id
 	return res, nil
+}
+
+// EmptyMonth is the monthly brief of a calendar month in which no mail came in or went out.
+func EmptyMonth(start time.Time) string {
+	month := start.Format("January 2006")
+	return "# Mail brief, " + month + "\n\nNo mail came in or went out in " + month + ", so there is nothing to tell.\n"
 }
 
 // RhythmFile is the file name of a rhythm's brief, without its extension: "2026-12-14-weekly",

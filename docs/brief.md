@@ -126,7 +126,8 @@ How each one decides what it covers:
 Each comes on its own day and time even outside `brief.days` and inside `brief.quiet`, the same way a
 daily brief at a set time is never held back by quiet hours.
 
-Files are named by what they cover: `2026-12-05-weekly.md`, `2026-11-monthly.md`,
+A month with no mail at all still gets a short page that says so, written without the model, so it is
+done and not checked again. Files are named by what they cover: `2026-12-05-weekly.md`, `2026-11-monthly.md`,
 `review-2025.md`.
 
 To write one now, by hand:
