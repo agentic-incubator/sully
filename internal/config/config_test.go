@@ -588,6 +588,46 @@ func TestSetRejectsAndChangesNothing(t *testing.T) {
 	}
 }
 
+// brief.waiting-on.after takes "until answered" as well as a length of time; no other option does.
+func TestWaitingOnAfterTakesUntilAnswered(t *testing.T) {
+	for _, typed := range []string{"until answered", "Until Answered", "  until   ANSWERED "} {
+		c := Default()
+		if err := c.Set("brief.waiting-on.after", typed); err != nil {
+			t.Errorf("Set(brief.waiting-on.after, %q): %v", typed, err)
+			continue
+		}
+		if got, _ := c.Get("brief.waiting-on.after"); got != UntilAnswered {
+			t.Errorf("after %q, Get = %q, want %q", typed, got, UntilAnswered)
+		}
+		text, err := Marshal(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Parse(text); err != nil {
+			t.Errorf("a saved %q does not load again: %v", typed, err)
+		}
+	}
+	// Written by hand in the file, in any case, it loads too.
+	if _, err := Parse([]byte("[brief.waiting-on]\nafter = \"Until  Answered\"\n")); err != nil {
+		t.Errorf("a hand-written until answered: %v", err)
+	}
+	for _, b := range []struct{ key, value string }{
+		{"brief.waiting-on.after", "forever"},
+		{"brief.waiting-on.after", "until"},
+		{"brief.deadlines.horizon", "until answered"},
+		{"brief.subscriptions.renewals_within", "until answered"},
+		{"file.delay", "until answered"},
+	} {
+		c := Default()
+		if err := c.Set(b.key, b.value); err == nil {
+			t.Errorf("Set(%q, %q) should fail", b.key, b.value)
+		}
+	}
+	if _, err := Parse([]byte("[brief.deadlines]\nhorizon = \"until answered\"\n")); err == nil {
+		t.Error("brief.deadlines.horizon must not take until answered")
+	}
+}
+
 func TestRules(t *testing.T) {
 	c := Default()
 	if err := c.AddRule(Rule{Action: ActionKeep}); err == nil {
