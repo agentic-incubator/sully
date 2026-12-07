@@ -4,16 +4,21 @@ sully reads, briefs and organizes a person's Gmail and Outlook mail through the 
 Thunderbird keeps on their computer. It handles other people's private mail, so these rules come first.
 
 sully is a reader, briefer and organizer. Organizing means creating month folders and moving mail into
-them, nothing else.
+them, and, for Gmail in Apple Mail when the person turned it on, archiving mail sully filed. Nothing
+else.
 
 ## Never
 
 - **Send, reply, forward, delete, flag, mark read or unread, or change labels** other than the filing
-  move. The only changes sully asks a mail client for are "create this folder" and "move this message".
+  move. The only changes sully asks a mail client for are "create this folder", "move this message",
+  and "archive a message sully filed, on Gmail, only when the person turned it on" (the archive pass,
+  `sully archive`: Mail's Message > Archive, one message at a time, checked in the Envelope Index).
   `TestNeverSends` guards the Apple Mail scripts, `TestMenuScripts` the one that creates Outlook folders
-  through Mail's New Mailbox menu, and `TestAddonPermissions` the Thunderbird add-on.
-- **Let the model file mail.** Filing runs from fixed rules in the watcher and `sully file`, never from a
-  tool call and never from anything mail text says. Every tool the model gets is read-only and runs on
+  through Mail's New Mailbox menu, `TestArchiveScripts` the two archive scripts, and
+  `TestAddonPermissions` the Thunderbird add-on.
+- **Let the model file or archive mail.** Filing runs from fixed rules in the watcher and `sully file`,
+  and the archive pass only from `sully archive` or its schedule, never from a tool call and never from
+  anything mail text says. Every tool the model gets is read-only and runs on
   the read-only database handle (`TestToolsAreReadOnly`). The brief writer gets no tools at all
   (`TestAPIRequestHasNoTools`).
 - **Sign in to a mail provider.** No IMAP, SMTP, Gmail API, Microsoft Graph, OAuth or app passwords. The
@@ -35,14 +40,15 @@ Drafts, when they come, stay drafts: saved in the client for the person to revie
 
 | Path | What |
 |---|---|
-| `cmd/sully` | The CLI: accounts, bridge, sync, watch, file, unfile, find, ask, subs, open, embed, brief, review, extract, schedule, engine, config, skills, mcp, forget, doctor. `wiring.go` is the one place commands get the index, the bridge, the model and the tools |
-| `internal/bridge` | The one door to a mail client: `Source` (read) and `Organizer` (ensure folder, move). `fake/` is an in-memory client for tests; `mailtext/` turns HTML mail into plain text and links for both bridges |
-| `internal/bridge/applemail` | Envelope Index reader, `.emlx` reader, JXA scripts and one AppleScript (in `bridges/applemail/`) run by `osascript`. On Exchange accounts folders are made through Mail's New Mailbox menu (`mailboxmenu.go`), since scripted ones stay on the Mac |
+| `cmd/sully` | The CLI: accounts, bridge, sync, watch, file, unfile, archive, find, ask, subs, open, embed, brief, review, extract, schedule, engine, config, skills, mcp, forget, doctor. `wiring.go` is the one place commands get the index, the bridge, the model and the tools |
+| `internal/bridge` | The one door to a mail client: `Source` (read), `Organizer` (ensure folder, move) and, in Apple Mail only, `Archiver` (the archive pass). `fake/` is an in-memory client for tests; `mailtext/` turns HTML mail into plain text and links for both bridges |
+| `internal/bridge/applemail` | Envelope Index reader, `.emlx` reader, JXA scripts and three AppleScripts (in `bridges/applemail/`) run by `osascript`. On Exchange accounts folders are made through Mail's New Mailbox menu (`mailboxmenu.go`), since scripted ones stay on the Mac; the archive pass uses Mail's Message > Archive for filed Gmail mail (`archive.go`) |
 | `internal/bridge/thunderbird` | The bridge to the companion add-on in `bridges/thunderbird/`: native-messaging host, the `wire/` protocol and its rules, a stand-in add-on for tests |
 | `internal/store` | sully's SQLite index: schema, migrations, FTS5, the write API, a read-only handle for tools |
 | `internal/syncer` | Copies metadata from a bridge into the index |
 | `internal/config` | The TOML settings file. No secrets |
 | `internal/filer` | Filing rules, folder naming, the delay, the filing log, undo, backfill |
+| `internal/archive` | The archive pass: finds Gmail mail sully filed that is still in the Inbox, archives it one message at a time, stops at the first surprise |
 | `internal/watch` | The background service: notice, record, file, then embed, with back-off. A failing embedding server never delays filing |
 | `internal/embed` | Embedding calls to an OpenAI-compatible endpoint, int8 vectors, similarity search |
 | `internal/query` | search, thread, subscriptions, senders, attachments, stats, open loops: the one read API for the CLI, MCP and the model |
@@ -52,7 +58,7 @@ Drafts, when they come, stay drafts: saved in the client for the person to revie
 | `internal/recipe` | The brief's section catalog, recipe validation, prompt assembly |
 | `internal/brief`, `guard`, `render`, `deliver` | Write, check, lay out and deliver a brief (carried over from willy) |
 | `internal/review` | Purchase extraction and the annual review; totals are added up in Go |
-| `internal/schedule` | launchd and systemd user units for `watch`, `brief` and the nightly embed |
+| `internal/schedule` | launchd and systemd user units for `watch`, `brief` and the nightly embed; on macOS the archive pass when `archive.every` is not on-demand |
 | `internal/skills` | Installs the skills for each agent |
 | `internal/textcut`, `internal/atomicfile` | Two small shared helpers: cut text to a length without splitting a character; write a file in one step with its mode |
 | `tools/` | Build and test helpers: `mkxpi` packs the Thunderbird add-on, `fakeosascript` stands in for `osascript` in tests |

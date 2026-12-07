@@ -28,11 +28,14 @@ How sully talks to each mail program is in [bridges.md](bridges.md).
 | `sully watch` | the background service: record new mail, file what is due |
 | `sully file` | file mail into Year/Month folders now |
 | `sully unfile --since D \| --folder F \| --all` | move filed mail back to where it came from |
+| `sully archive` | take mail sully filed out of a Gmail Inbox (Apple Mail; off unless you run it or schedule it) |
 | `sully config rule list` | list the filing rules |
 | `sully config rule add <conditions> --keep \| --delay D` | add a filing rule (see `sully help config`) |
 | `sully config rule remove N` | remove filing rule number N |
 
-How filing works, step by step, is in [filing.md](filing.md).
+How filing works, step by step, is in [filing.md](filing.md). Why Gmail in Apple Mail needs the
+archive pass, and how to schedule it with `archive.every`, `archive.at` and `archive.day`, is in
+[filing.md](filing.md#gmail-in-apple-mail-the-archive-pass).
 
 ## Finding and asking
 

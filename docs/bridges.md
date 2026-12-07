@@ -9,7 +9,8 @@ that does this is called a **bridge**.
   page is about that one.
 
 Both bridges can ask the mail program for the same two changes and no others: "create this folder"
-and "move this message".
+and "move this message". The Apple Mail bridge has one more, used only for Gmail and only when you
+turn it on: "archive a message sully filed" (the [archive pass](filing.md#gmail-in-apple-mail-the-archive-pass)).
 
 > **Today (December 2026).** Both bridges are built, and every command works through either one.
 > The Apple Mail bridge has now been run with the real Apple Mail on macOS 27: reading works, and
@@ -54,17 +55,27 @@ that file in read-only mode, so it cannot change it even by mistake. This is how
 sender, date, subject and folder of each message. When sully needs the words of one message, it reads
 the file Mail saved for it. The words are held in memory only and are never written to disk.
 
-**Changing.** sully can ask Mail for two things, and only these two: create a folder, and move a
-message into a folder. It asks through six small scripts that live in `bridges/applemail/`. macOS
+**Changing.** sully can ask Mail for two things: create a folder, and move a message into a folder.
+If you turn on the archive pass, it can also archive a Gmail message it filed. It asks through eight
+small scripts that live in `bridges/applemail/`. macOS
 runs them with its built-in `osascript` program. Mail then syncs the change to Gmail or Outlook.
 
-One of the six is different. On Outlook (Exchange) accounts, a folder made by Mail's scripting stays
+One of them is different. On Outlook (Exchange) accounts, a folder made by Mail's scripting stays
 on your Mac and never reaches Outlook. So there sully creates a missing month folder the way you
 would: it picks the parent folder in Mail's sidebar, chooses **Mailbox > New Mailbox**, checks that
 the window says the folder will go in the right place, types the one name, and clicks OK. Then it
 checks in Mail's index that exactly that folder appeared and nothing else. If anything does not
 match, it cancels the window, creates nothing, and stops filing. This needs one more permission
 (below), and only when a new month folder is needed.
+
+**Archiving, for Gmail only.** Mail's scripting can only add a label to a Gmail message, so a Gmail
+message sully files stays in the Inbox too. The archive pass (`sully archive`, off unless you turn it
+on) takes such a message out of the Inbox the way you would: it opens the message in its own window
+and chooses **Message > Archive** from Mail's menu, through System Events. It does that for one
+message at a time, only for mail sully filed, and checks in Mail's index afterwards that only that
+message left the Inbox and that it kept its month label. Two more small scripts do this; a test
+(`TestArchiveScripts`) checks they can click that one menu item and nothing else. It needs the same
+permissions as the New Mailbox script (below).
 
 **What it can never do.** No script can send, reply, forward, delete, flag, or mark a message as
 read. A test called `TestNeverSends` reads every script on every build and fails if one of those
@@ -74,7 +85,7 @@ Cancel buttons, and click OK only once.
 
 ## The permissions
 
-macOS protects your mail. sully needs you to say yes twice, and a third time if you file Outlook mail. Both usually go to **the app that runs
+macOS protects your mail. sully needs you to say yes twice, and once more if you file Outlook mail or turn on the archive pass. Both usually go to **the app that runs
 sully**, not to sully by name: Terminal when you type sully commands there, or the agent app (for
 example a desktop AI app) when an agent runs sully for you. Each app that runs sully needs its own
 yes. For the background jobs, Full Disk Access can go to the `sully` program alone: see
@@ -143,6 +154,26 @@ every few minutes.
 Not tried yet: the background watcher (launchd) creating an Outlook folder. There the Accessibility
 switch is probably needed for the `sully` program itself, as with Full Disk Access below.
 
+### 4. The archive pass: System Events and Accessibility
+
+`sully archive` needs these too, for Gmail in Apple Mail. Choosing a menu item in Mail goes through
+System Events, so macOS asks twice. If you already allowed them for Outlook folders, nothing more is
+needed:
+
+- **Automation for System Events.** The first time, macOS asks whether the app that runs sully may
+  control System Events. Choose **OK**. If you said no: **System Settings**, **Privacy & Security**,
+  **Automation**, find that app, and switch on **System Events** under it.
+- **Accessibility.** In **System Settings**, **Privacy & Security**, **Accessibility**, switch on the
+  app that runs sully (use **+** to add it if it is not listed). Shortcut:
+
+  ```
+  open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
+  ```
+
+For the scheduled archive pass, launchd starts `sully` itself, so these most likely go to the `sully`
+program, as Full Disk Access does below. That has not been tried on a real Mac yet. `sully doctor`
+checks both and says which is missing.
+
 ### When sully runs in the background
 
 `sully schedule install` sets up two background jobs for your Mac's own job runner, launchd: the
@@ -187,6 +218,11 @@ Run `sully doctor`. It changes nothing and never opens Mail. Seven of its checks
 | osascript | The program macOS uses to run scripts was not found. |
 | Permission to control Mail | The Automation permission is missing. |
 | Mail is open | Mail is closed. sully opens it in the background when it needs to file mail. |
+
+With a Gmail account in Apple Mail, or the archive pass scheduled, `sully doctor` also runs
+**Archive pass (Gmail in Apple Mail)**. It asks System Events whether Mail's Message menu has an
+Archive item, which clicks nothing and never opens Mail. A missing permission is a note while the pass
+only runs when you ask, and a problem once it is scheduled.
 
 Each failed check comes with the steps to fix it.
 
@@ -466,6 +502,12 @@ answered the first two in part:
 9. Folder names on a Mac set to a language other than English.
 10. Whether Mail leaves SQLite's two helper files in place when it quits. If it does, reading never
     creates anything in Mail's folder.
+11. **The archive pass, all of it.** Its two scripts compile, but have never been run with the real
+    Mail. Still to confirm: that `osascript` runs them as AppleScript; that Mail finds a message by
+    account and Message-ID; that the window Mail opens is titled with the subject; that
+    **Message > Archive** on that window takes only the Inbox label off a Gmail message; the error
+    numbers macOS gives when Automation for System Events or Accessibility is missing; and which app
+    macOS asks about when launchd starts the scheduled pass.
 
 ### Real Thunderbird
 
