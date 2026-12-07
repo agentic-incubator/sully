@@ -24,7 +24,10 @@ var doctorCommand = command{
 	notes: "It checks the settings file, each mail app sully works with (Apple Mail, Thunderbird, or both) and\n" +
 		"what it needs there, sully's index, which accounts are in use, since when sully files new mail, mail\n" +
 		"that is held where it is, the background service, the engine that answers questions, the model for\n" +
-		"search by meaning, what an agent may read through `sully mcp`, and the brief's settings.\n\n" +
+		"search by meaning, what an agent may read through `sully mcp`, and the brief's settings. With a Gmail\n" +
+		"account in Apple Mail, or the archive pass scheduled, it checks that macOS lets sully use Mail's\n" +
+		"Archive command: it asks System Events whether Mail's Message menu has an Archive item, and clicks\n" +
+		"nothing. The first time, macOS may ask you to allow that.\n\n" +
 		"Every line is ok, a note or a PROBLEM, and every problem says what to do. A note is something worth\n" +
 		"knowing that stops nothing, like \"no engine is chosen yet\". doctor changes nothing, never opens your\n" +
 		"mail app, reads no mail, and exits with 1 when there is a problem.\n\n" +
@@ -44,6 +47,7 @@ func runDoctor(ctx context.Context, a *app, args []string) error {
 	checks = append(checks, settings)
 	checks = append(checks, checkMailApp(ctx, cfg)...)
 	checks = append(checks, checkIndex(ctx, a, cfg)...)
+	checks = append(checks, checkArchive(ctx, a, cfg)...)
 	checks = append(checks, checkBackground(ctx, a, cfg)...)
 	checks = append(checks, checkModels(ctx, cfg)...)
 	checks = append(checks, checkBriefSettings(cfg))

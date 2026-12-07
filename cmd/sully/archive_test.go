@@ -197,3 +197,34 @@ func TestScheduleInstallCarriesTheArchiveSettings(t *testing.T) {
 		t.Errorf("on-demand still schedules the archive pass: %+v", installed[1].Archive)
 	}
 }
+
+// sully doctor checks the permissions the archive pass needs once a Gmail account in Apple Mail is in
+// use. A missing one is a note while the pass only runs by hand, and a problem once it is scheduled.
+func TestDoctorChecksTheArchivePermissions(t *testing.T) {
+	w := newWorld(t)
+	const name = "Archive pass (Gmail in Apple Mail)"
+	w.ok("sync")
+	if c := w.doctorCheck(name); c["ok"] != true || c["warning"] != false || !strings.Contains(c["detail"].(string), "only when you run `sully archive`") {
+		t.Errorf("all allowed: %v", c)
+	}
+	state := w.mailApp()
+	state.ArchiveCheckFail = "NEEDS_ACCESSIBILITY"
+	w.save(state)
+	c := w.doctorCheck(name)
+	if c["ok"] != true || c["warning"] != true || !strings.Contains(c["detail"].(string), "Accessibility") {
+		t.Errorf("by hand, Accessibility missing: %v", c)
+	}
+	w.ok("config", "set", "archive.every", "nightly")
+	if c := w.doctorCheck(name); c["ok"] != false || !strings.Contains(c["fix"].(string), "Grant") {
+		t.Errorf("scheduled, Accessibility missing: %v", c)
+	}
+	state = w.mailApp()
+	state.ArchiveCheckFail, state.Running = "", false
+	w.save(state)
+	if c := w.doctorCheck(name); c["ok"] != true || c["warning"] != true || !strings.Contains(c["detail"].(string), "Mail is closed") {
+		t.Errorf("Mail closed: %v", c)
+	}
+	if n := w.requests()[scripts.Archive]; n != 0 {
+		t.Errorf("doctor asked Mail to archive %d times", n)
+	}
+}

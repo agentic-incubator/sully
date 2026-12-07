@@ -178,7 +178,7 @@ func (w *world) sullyWith(ctx context.Context, typed string, args ...string) res
 	w.t.Helper()
 	before := w.mailFolder()
 	changesBefore, textsBefore := w.asked()
-	archivesBefore := w.requests()[scripts.Archive]
+	archivesBefore, looksBefore := w.requests()[scripts.Archive], w.requests()[scripts.ArchiveCheck]
 	if len(args) > 0 {
 		w.ran = append(w.ran, args[0])
 	}
@@ -187,6 +187,9 @@ func (w *world) sullyWith(ctx context.Context, typed string, args ...string) res
 	res := result{code: code, stdout: stdout.String(), stderr: stderr.String()}
 	changes, texts := w.asked()
 	archives := w.requests()[scripts.Archive] - archivesBefore
+	if looks := w.requests()[scripts.ArchiveCheck] - looksBefore; looks > 0 && (len(args) == 0 || args[0] != "doctor") {
+		w.t.Errorf("sully %s asked System Events about Mail's Archive menu %d time(s); only `sully doctor` may", strings.Join(args, " "), looks)
+	}
 	if after := w.mailFolder(); after != before {
 		// The made-up Mail writes its own index and moves message files when sully asks it for a change,
 		// as the real Mail does. Only then, and only in files it wrote, is a change not counted against

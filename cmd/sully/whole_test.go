@@ -321,7 +321,7 @@ func TestCLIChangesOnlyEnsureAndMove(t *testing.T) {
 	for _, call := range state.Calls {
 		asked[call.Script]++
 		switch call.Script {
-		case scripts.Ping, scripts.Accounts, scripts.Body: // these only ask
+		case scripts.Ping, scripts.Accounts, scripts.Body, scripts.ArchiveCheck: // these only ask
 		case scripts.EnsureMailbox, scripts.NewMailbox, scripts.Move: // the only two changes sully may ask for: a folder (by script, or through the menu on Exchange) and a move
 		default:
 			t.Errorf("sully ran the script %q with %s", call.Script, call.Arg)
