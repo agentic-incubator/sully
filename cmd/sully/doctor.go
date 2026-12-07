@@ -407,7 +407,7 @@ func checkBackground(ctx context.Context, a *app, cfg config.Config) []checkView
 	}
 	checks := []checkView{service, watcher, checkBriefJob(jobs, err)}
 	if cfg.Rhythms.Any() {
-		checks = append(checks, checkRhythms(ctx, a, cfg, jobs))
+		checks = append(checks, checkRhythms(ctx, a, cfg, jobs, err))
 	}
 	return append(checks, checkEmbedJob(ctx, a, cfg, jobs, err))
 }
@@ -415,7 +415,7 @@ func checkBackground(ctx context.Context, a *app, cfg config.Config) []checkView
 // checkRhythms reports on the weekly and monthly briefs and the yearly review that are on: when each is
 // next due, and any that is due now and not written. It reads the settings and the index, and writes
 // nothing. A brief due now is a note, not a problem: the brief job may simply not have started yet.
-func checkRhythms(ctx context.Context, a *app, cfg config.Config, jobs []schedule.JobStatus) checkView {
+func checkRhythms(ctx context.Context, a *app, cfg config.Config, jobs []schedule.JobStatus, statusErr error) checkView {
 	c := checkView{Name: "Weekly, monthly and yearly briefs", OK: true}
 	db, err := a.readIndex()
 	if err != nil {
@@ -459,6 +459,10 @@ func checkRhythms(ctx context.Context, a *app, cfg config.Config, jobs []schedul
 		c.OK = false
 		c.Detail = strings.TrimSpace("The settings need a fix: " + strings.Join(problems, "; ") + ". " + c.Detail)
 		c.Fix = "Run `sully config edit` and correct the [rhythms] settings."
+	case statusErr != nil:
+		c.Warning = true
+		c.Detail = strings.TrimSpace("sully could not ask the computer whether the brief job is set up. " + c.Detail)
+		c.Fix = "Run `sully schedule show` to see more."
 	case !job:
 		c.Warning = true
 		c.Detail = strings.TrimSpace("On in the settings, but the brief job is not set up, so none is written by itself. " + c.Detail)

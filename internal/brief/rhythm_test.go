@@ -41,6 +41,15 @@ func TestWeeklyDue(t *testing.T) {
 		// The clocks went back on Sunday 1 Nov 2026: a week of 169 hours changes nothing.
 		{"across the end of daylight saving time", "2026-11-02 06:00:00", "2026-10-26 06:00:00", on, true, "2026-10-26 06:00:00", ""},
 	}
+	// Like a daily brief at a set time, a rhythm is held back neither by quiet hours nor by brief.days:
+	// its own day and time say when.
+	t.Run("on a Saturday inside quiet hours, with briefs on weekdays only", func(t *testing.T) {
+		quiet := schedule(24*time.Hour, "09:00", "mon-fri", "22:00-08:00")
+		r := config.Rhythms{Weekly: config.Weekly{Enabled: true, Day: "sat", At: "07:00"}}
+		if _, due, why := WeeklyDue(at(t, "2026-12-12 07:00:00"), at(t, "2026-12-05 07:00:00"), r, quiet); !due {
+			t.Errorf("not due: %s", why)
+		}
+	})
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			run, due, why := WeeklyDue(at(t, c.now), at(t, c.last), c.r, main)

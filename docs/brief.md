@@ -114,7 +114,7 @@ Then run `sully schedule install` so the brief job also starts on those days and
 How each one decides what it covers:
 
 - **Weekly** covers the mail since the last weekly brief ended. If the computer was off for a week, the
-  next weekly brief covers both weeks. After four weeks or more without one, it covers the last 7 days
+  next weekly brief covers both weeks. After more than four weeks without one, it covers the last 7 days
   only. It can't be on while `brief.every` is `7d`: the main brief is weekly already.
 - **Monthly** always covers a whole calendar month, from the 1st at midnight to the last day, however
   many days the month has (28, 29, 30 or 31). There is no day to pick: it is written on the 1st. A month
@@ -123,8 +123,10 @@ How each one decides what it covers:
   `sully review --year`). If your model may not read mail text, it still writes the review from the
   receipts read before, and says so.
 
-A month or year with no mail at all is not written and stays due, so mail synced later still gets its
-brief. Files are named by what they cover: `2026-12-05-weekly.md`, `2026-11-monthly.md`,
+Each comes on its own day and time even outside `brief.days` and inside `brief.quiet`, the same way a
+daily brief at a set time is never held back by quiet hours.
+
+Files are named by what they cover: `2026-12-05-weekly.md`, `2026-11-monthly.md`,
 `review-2025.md`.
 
 To write one now, by hand:

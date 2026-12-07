@@ -23,6 +23,9 @@ import (
 // Monthly and yearly can also be asked, in the settings, for one past month or year (rhythms.monthly.month,
 // rhythms.yearly.year). That brief is written by the next scheduled run, once.
 //
+// Like a daily brief at a set time, a rhythm is held back neither by brief.quiet nor by brief.days: its
+// own day and time say when it comes.
+//
 // A brief written by hand never counts as a rhythm's scheduled one, so it moves none of them.
 
 // RhythmRun is one brief of an extra rhythm that is due.

@@ -268,3 +268,39 @@ func TestOpenAddsRhythmToAnOlderIndex(t *testing.T) {
 		t.Errorf("the older brief after the column was added: %+v, %v; want a main brief", got, err)
 	}
 }
+
+// A command that only reads (doctor, schedule show, brief --next) opens the index read-only, so the
+// rhythm column is not added for it. An index written by an older sully must still read.
+func TestReadOnlyOlderIndexWithoutRhythm(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sully.db")
+	d, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.rw.Exec(`ALTER TABLE brief DROP COLUMN rhythm`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.rw.Exec(`INSERT INTO brief (window_start, window_end, created_at, scheduled) VALUES (1, 2, 3, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r, err := OpenReadOnly(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.Close() })
+	if got, err := r.LastScheduledBrief(ctx); err != nil || got.WindowEnd.Unix() != 2 {
+		t.Errorf("LastScheduledBrief: %+v, %v", got, err)
+	}
+	if got, err := r.LastBrief(ctx); err != nil || got.WindowEnd.Unix() != 2 {
+		t.Errorf("LastBrief: %+v, %v", got, err)
+	}
+	if _, err := r.LastRhythmBrief(ctx, "weekly"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("LastRhythmBrief(weekly) = %v, want not found", err)
+	}
+	if ok, err := r.HasRhythmBrief(ctx, "monthly", time.Unix(1, 0)); err != nil || ok {
+		t.Errorf("HasRhythmBrief = %v, %v; want false", ok, err)
+	}
+}
