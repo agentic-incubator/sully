@@ -346,8 +346,9 @@ func TestMoveReportsEachMessage(t *testing.T) {
 		if r.Ref != refs[i] {
 			t.Errorf("result %d is out of order", i)
 		}
-		if r.NewRef != "" {
-			t.Errorf("result %d: NewRef %q, but Mail does not report a new number", i, r.NewRef)
+		// A Gmail message keeps its number (its row in All Mail); one that did not move has none.
+		if want := map[bool]string{true: r.Ref.Ref, false: ""}[r.Err == nil]; r.NewRef != want {
+			t.Errorf("result %d: NewRef %q, want %q", i, r.NewRef, want)
 		}
 	}
 	for _, i := range []int{0, 3, 5} {

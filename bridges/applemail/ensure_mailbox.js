@@ -5,11 +5,16 @@
 // Input:  one JSON argument {accountId, path, timeout}. timeout is in seconds.
 // Output: {ok, data: {accountId, path, created: [paths made now]}, error: {code, message}}
 //
-// UNVERIFIED: untested against Mail. Pattern from beeltec/mailmcp scripts/mail.js (MIT): create one
-// level at a time, each time with the full "a/b" path as the name, then wait until Mail can see it,
-// because the mail server creates the folder a moment later. Whether a "/" in the name nests the
-// folder on every kind of account (Gmail, Exchange, iCloud) is not confirmed; the check after each
-// step is what catches it if it does not.
+// Each missing level is created once, under the level above it: "2026" in the account, then "12"
+// inside "2026". The name pushed is one level, never a path with "/" in it. An earlier version pushed
+// the whole "2026/12" path at every level, and on an Exchange account Mail made both "2026/12" and a
+// stray "2026/2026/12". After each step the script waits until Mail can see the new level by its
+// full path, because the mail server creates the folder a moment later.
+//
+// UNVERIFIED: that pushing onto a folder's own mailboxes makes a child folder on every kind of
+// account (Gmail, Exchange, iCloud). If Mail refuses that for a lower level, the script falls back
+// once to the old way for that level (the full path, pushed onto the account), and the check after it
+// still has to pass. Pattern from beeltec/mailmcp scripts/mail.js (MIT).
 
 function done(data) {
   return JSON.stringify({ ok: true, data: data, error: null });
@@ -62,12 +67,29 @@ function run(argv) {
       return fail('ACCOUNT_MISSING', 'Mail has no account with that id.');
     }
     var created = [];
-    for (var i = 1; i <= parts.length; i++) {
-      var path = parts.slice(0, i).join('/');
-      if (acct.mailboxes.byName(path).exists()) {
+    var parent = acct;
+    for (var i = 0; i < parts.length; i++) {
+      var path = parts.slice(0, i + 1).join('/');
+      var box = acct.mailboxes.byName(path);
+      if (box.exists()) {
+        parent = box;
         continue;
       }
-      acct.mailboxes.push(Mail.Mailbox({ name: path }));
+      try {
+        parent.mailboxes.push(Mail.Mailbox({ name: parts[i] }));
+      } catch (refused) {
+        // Fall back only when Mail refused the nested folder outright. After a timeout, a lost
+        // connection or a refused permission, Mail may still be making it, and pushing the full
+        // path as well would make the stray folder again. Nor when the folder is there by now.
+        var why = codeOf(refused);
+        var lost = why === '-1712' || why === '-1743' || why === '-1744' || why === '-600';
+        if (i === 0 || lost) {
+          return fail(why, textOf(refused));
+        }
+        if (!acct.mailboxes.byName(path).exists()) {
+          acct.mailboxes.push(Mail.Mailbox({ name: path }));
+        }
+      }
       var seen = false;
       while (!seen) {
         if (Date.now() - started > budget) {
@@ -77,6 +99,7 @@ function run(argv) {
         seen = acct.mailboxes.byName(path).exists();
       }
       created = created.concat([path]);
+      parent = acct.mailboxes.byName(path);
     }
     return done({ accountId: String(acct.id()), path: String(req.path), created: created });
   } catch (e) {

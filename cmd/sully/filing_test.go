@@ -32,8 +32,9 @@ func (w *world) where(id int64) string {
 	return w.mailApp().Where(id)
 }
 
-// mailSyncs does what Mail does a moment after a move: it writes the new folders and the new places
-// of the messages into its own index, which is all that sully reads.
+// mailSyncs catches the world up with the made-up Mail after a run. The made-up Mail writes a folder
+// it creates and a move it makes into its own index straight away, as Mail's sync does, because sully
+// checks there that a move really happened; this only notes where each message now shows.
 func (w *world) mailSyncs() {
 	w.t.Helper()
 	state := w.mailApp()
@@ -41,18 +42,9 @@ func (w *world) mailSyncs() {
 		w.md.AddMailbox(box.Account, box.Path)
 	}
 	for _, m := range state.Messages {
-		was, known := w.shown[m.ID]
-		if !known || was == m.Mailbox {
-			continue
+		if _, known := w.shown[m.ID]; known {
+			w.shown[m.ID] = m.Mailbox
 		}
-		now := w.md.AddMailbox(m.Account, m.Mailbox)
-		if w.labeled[m.ID] {
-			w.md.Exec(`DELETE FROM labels WHERE message_id = ? AND mailbox_id = (SELECT ROWID FROM mailboxes WHERE url = ?)`, m.ID, w.md.MailboxURL(m.Account, was))
-			w.md.Exec(`INSERT INTO labels (message_id, mailbox_id) VALUES (?, (SELECT ROWID FROM mailboxes WHERE url = ?))`, m.ID, now)
-		} else {
-			w.md.Exec(`UPDATE messages SET mailbox = (SELECT ROWID FROM mailboxes WHERE url = ?) WHERE ROWID = ?`, now, m.ID)
-		}
-		w.shown[m.ID] = m.Mailbox
 	}
 }
 
@@ -383,6 +375,67 @@ func TestAStoppedBackfillIsPaused(t *testing.T) {
 	early := w.sullyWith(stop2, "", "file", "--backfill", "--refile", "--yes")
 	if early.code != exitFailure || filedSoFar() != 0 {
 		t.Errorf("a backfill stopped before it began: exit %d, %d filed, stderr %q", early.code, filedSoFar(), early.stderr)
+	}
+}
+
+// whereNow returns the folder the made-up Mail shows an account's message in, found by a word in its
+// text. An Exchange move renumbers a message, so tests on a real Mac's habits cannot go by number.
+func (w *world) whereNow(account, word string) string {
+	w.t.Helper()
+	for _, m := range w.mailApp().Messages {
+		if m.Account == account && strings.Contains(m.Content, word) {
+			return m.Mailbox
+		}
+	}
+	return ""
+}
+
+// TestFilingWithARealMacsHabits files and unfiles mail on a made-up Mail that treats moves as the
+// real one did on a Mac: Exchange renumbers a moved message, and Gmail only adds a label. Outlook
+// mail must move and move back; Gmail mail must be reported as labelled but still in the Inbox, never
+// as moved, and not asked for again.
+func TestFilingWithARealMacsHabits(t *testing.T) {
+	w := newWorld(t)
+	w.save(applemailtest.RealHabits(w.mailApp()))
+	w.deliver(mail{subject: "gmail old", body: "word-gmail", received: lastNovember})
+	w.deliver(mail{account: outlook, subject: "outlook old", body: "word-outlook", received: lastOctober})
+	w.ok("sync")
+
+	res := w.sully("file", "--backfill", "--yes", "--json")
+	if res.code != exitFailure {
+		t.Fatalf("file --backfill: exit %d, want %d (one message could not be moved)\n%s\n%s", res.code, exitFailure, res.stdout, res.stderr)
+	}
+	report := path(t, w.parse("file", res.stdout), "report")
+	if path(t, report, "moved") != float64(1) || path(t, report, "failed") != float64(1) {
+		t.Errorf("report = %v, want 1 moved (Outlook) and 1 failed (Gmail)", report)
+	}
+	failures := fmt.Sprint(path(t, report, "failures"))
+	if !strings.Contains(failures, `labelled \"2026/11\" but still in the Inbox`) && !strings.Contains(failures, `labelled "2026/11" but still in the Inbox`) {
+		t.Errorf("the Gmail failure should say it was labelled but is still in the Inbox: %s", failures)
+	}
+	if got := w.whereNow(gmail, "word-gmail"); got != "INBOX" {
+		t.Errorf("the Gmail message shows in %q, want INBOX", got)
+	}
+	if got := w.whereNow(outlook, "word-outlook"); got != "2026/10" {
+		t.Errorf("the Outlook message shows in %q, want 2026/10", got)
+	}
+	w.mailSyncs()
+
+	// Filing again does not ask Mail about the Gmail message again: it is held back for good.
+	moves := w.requests()[scripts.Move]
+	w.sully("file", "--backfill", "--yes")
+	if n := w.requests()[scripts.Move]; n != moves {
+		t.Errorf("Mail was asked %d more time(s) to move the Gmail message that only gets labelled", n-moves)
+	}
+
+	// Undo: the Outlook message has a new number since it moved; it must still be found and moved back.
+	w.ok("sync")
+	back := w.object(exitOK, "unfile", "--all", "--yes", "--json")
+	if path(t, back, "report", "moved") != float64(1) || path(t, back, "report", "failed") != float64(0) {
+		t.Errorf("unfile --all = %v, want the Outlook message moved back", back)
+	}
+	if got := w.whereNow(outlook, "word-outlook"); got != "Inbox" {
+		t.Errorf("after unfile the Outlook message shows in %q, want Inbox", got)
 	}
 }
 

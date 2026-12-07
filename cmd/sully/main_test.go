@@ -184,10 +184,19 @@ func (w *world) sullyWith(ctx context.Context, typed string, args ...string) res
 	var stdout, stderr bytes.Buffer
 	code := run(ctx, append([]string{"--config", w.config, "--db", w.db}, args...), strings.NewReader(typed), &stdout, &stderr)
 	res := result{code: code, stdout: stdout.String(), stderr: stderr.String()}
-	if after := w.mailFolder(); after != before {
-		w.t.Errorf("sully %s changed the Mail folder itself.\nbefore:\n%s\nafter:\n%s", strings.Join(args, " "), before, after)
-	}
 	changes, texts := w.asked()
+	if after := w.mailFolder(); after != before {
+		// The made-up Mail writes its own index and moves message files when sully asks it for a change,
+		// as the real Mail does. Only then, and only in files it wrote, is a change not counted against
+		// sully.
+		if changes > changesBefore {
+			own := w.mailApp().Wrote
+			before, after = withoutFiles(before, own), withoutFiles(after, own)
+		}
+		if after != before {
+			w.t.Errorf("sully %s changed the Mail folder itself.\nbefore:\n%s\nafter:\n%s", strings.Join(args, " "), before, after)
+		}
+	}
 	if n := changes - changesBefore; n > 0 && (len(args) == 0 || !filesMail[args[0]]) {
 		w.t.Errorf("sully %s asked a mail app for %d change(s) (a folder or a move); only %v may", strings.Join(args, " "), n, filesMail)
 	}
@@ -277,6 +286,27 @@ func (w *world) mailFolder() string {
 		w.t.Fatal(err)
 	}
 	return sb.String()
+}
+
+// withoutFiles leaves the lines of the named files out of a mailFolder listing.
+func withoutFiles(listing string, paths []string) string {
+	skip := map[string]bool{}
+	for _, p := range paths {
+		skip[p] = true
+	}
+	var kept []string
+	for _, line := range strings.Split(listing, "\n") {
+		path := line
+		if i := strings.LastIndex(line, " "); i > 0 {
+			if j := strings.LastIndex(line[:i], " "); j > 0 {
+				path = line[:j]
+			}
+		}
+		if !skip[path] {
+			kept = append(kept, line)
+		}
+	}
+	return strings.Join(kept, "\n")
 }
 
 // ok runs sully and fails the test unless it exits with 0.
