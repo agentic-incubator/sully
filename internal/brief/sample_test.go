@@ -157,7 +157,7 @@ func TestSampleFeedsEverySection(t *testing.T) {
 		}
 	}
 	for _, name := range []string{recipe.Money, recipe.Attachments, recipe.Newsletters, recipe.Code, recipe.Unsubscribe} {
-		if sec := b.own[name]; sec == nil || len(sec.items) == 0 {
+		if sec := b.own[name]; sec == nil || len(sec.rows) == 0 {
 			t.Errorf("the sample has nothing for the section %q, which sully writes", name)
 		}
 	}

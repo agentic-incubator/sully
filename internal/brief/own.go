@@ -32,7 +32,7 @@ type ListIndex interface {
 // ownSection is a section sully wrote: an optional line on top, the items, and closing lines.
 type ownSection struct {
 	lead  string
-	items []item
+	rows  []row
 	tail  []string
 	count int // the number in the heading
 }
@@ -58,7 +58,7 @@ func (c *collector) number(sum query.MessageSummary) *message {
 }
 
 func (c *collector) put2(name string, sec *ownSection) {
-	if sec == nil || (len(sec.items) == 0 && sec.lead == "" && len(sec.tail) == 0) {
+	if sec == nil || (len(sec.rows) == 0 && sec.lead == "" && len(sec.tail) == 0) {
 		return
 	}
 	if c.b.own == nil {
@@ -142,7 +142,7 @@ func (c *collector) moneyOwn() error {
 		}
 		m := c.number(sum)
 		listed = append(listed, p)
-		sec.items = append(sec.items, item{text: c.purchaseLine(p, m)})
+		sec.rows = append(sec.rows, c.purchaseRow(p, m))
 	}
 	for _, sum := range c.b.Data.Receipts.Messages {
 		if priced[sum.ID] {
@@ -153,14 +153,13 @@ func (c *collector) moneyOwn() error {
 		if m.withheld {
 			subject = ""
 		}
-		line := "**" + sender(sum.From) + "**"
+		what := "no amount read"
 		if subject != "" {
-			line += ": " + subject
+			what = subject + " (no amount read)"
 		}
-		line += " · no amount read · " + c.day(sum.Date) + " · " + open("open", m)
-		sec.items = append(sec.items, item{text: line})
+		sec.rows = append(sec.rows, row{colWhen: c.day(sum.Date), colWho: cell(sender(sum.From)), colWhat: cell(what), colLink: open("open", m)})
 	}
-	sec.count = len(sec.items)
+	sec.count = len(sec.rows)
 	if s.Bool("totals") {
 		if t := totals(listed); t != "" {
 			sec.tail = append(sec.tail, "*Totals of the amounts above: "+strings.TrimSuffix(t, ".")+".*")
@@ -173,27 +172,27 @@ func (c *collector) moneyOwn() error {
 	return nil
 }
 
-func (c *collector) purchaseLine(p store.Purchase, m *message) string {
+func (c *collector) purchaseRow(p store.Purchase, m *message) row {
 	who := words(p.Merchant, 60)
 	if who == "" {
 		who = sender(m.sum.From)
 	}
-	parts := []string{"**" + who + "**: " + amount(p.AmountMinor, p.Currency)}
+	var what []string
 	if k := strings.ToLower(oneLine(p.Kind, 20)); k != "" && k != "purchase" {
-		parts = append(parts, k)
+		what = append(what, k)
 	}
 	if d := words(p.Description, 80); d != "" {
-		parts = append(parts, d)
+		what = append(what, d)
+	}
+	if o := words(p.OrderNumber, 40); o != "" {
+		what = append(what, "order "+o)
 	}
 	when := p.OccurredAt
 	if when.IsZero() {
 		when = m.sum.Date
 	}
-	parts = append(parts, c.day(when))
-	if o := words(p.OrderNumber, 40); o != "" {
-		parts = append(parts, "order "+o)
-	}
-	return strings.Join(parts, " · ") + " · " + open("receipt", m)
+	return row{colWhen: c.day(when), colWho: cell(who), colWhat: cell(strings.Join(what, " · ")),
+		colAmount: amount(p.AmountMinor, p.Currency), colLink: open("receipt", m)}
 }
 
 func places(currency string) int {
@@ -264,12 +263,12 @@ func (c *collector) attachmentsOwn() error {
 				if a.Size > 0 { // a mail app that has not downloaded a file knows no size: say none
 					about += ", " + size(a.Size)
 				}
-				line := fmt.Sprintf("**%s** (%s) from %s · %s · %s", file, about, sender(sum.From), c.day(sum.Date), open("open", m))
-				sec.items = append(sec.items, item{text: line})
+				sec.rows = append(sec.rows, row{colWhen: c.day(sum.Date), colWho: cell(sender(sum.From)),
+					colWhat: cell(file + " (" + about + ")"), colLink: open("open", m)})
 			}
 		}
 	}
-	sec.count = len(sec.items)
+	sec.count = len(sec.rows)
 	c.put2(s.Name, sec)
 	return nil
 }
@@ -336,10 +335,10 @@ func (c *collector) calendarOwn() error {
 		if m == nil {
 			continue
 		}
-		line := fmt.Sprintf("**%s** · %s from %s · %s · %s", title, kind, sender(sum.From), c.day(sum.Date), open("open", m))
-		sec.items = append(sec.items, item{text: line})
+		sec.rows = append(sec.rows, row{colWhen: c.day(sum.Date), colWho: cell(sender(sum.From)),
+			colWhat: cell(title + " (" + kind + ")"), colLink: open("open", m)})
 	}
-	sec.count = len(sec.items)
+	sec.count = len(sec.rows)
 	c.put2(s.Name, sec)
 	return nil
 }
@@ -502,8 +501,8 @@ func (c *collector) codeOwn() error {
 			}
 		}
 		m := c.number(r.newest)
-		line := "**" + words(r.name, 80) + "**: " + strings.Join(parts, ", ") + " · " + open("newest", m)
-		sec.items = append(sec.items, item{text: line})
+		sec.rows = append(sec.rows, row{colWhen: c.day(r.newest.Date), colWho: cell(words(r.name, 80)),
+			colWhat: cell(strings.Join(parts, ", ")), colCount: fmt.Sprint(r.total), colLink: open("newest", m)})
 	}
 	c.put2(s.Name, sec)
 	return nil
@@ -578,15 +577,12 @@ func (c *collector) newslettersOwn() error {
 	}
 	for _, f := range order {
 		m := c.number(f.newest)
-		line := "**" + sender(f.addr) + "**"
-		if f.n > 1 {
-			line += fmt.Sprintf(" (%d)", f.n)
-		}
+		r := row{colWhen: c.day(f.newest.Date), colWho: cell(sender(f.addr)), colCount: fmt.Sprint(f.n), colLink: open("newest", m)}
 		if subject := words(f.newest.Subject, 100); subject != "" && !m.withheld {
 			c.linksIn(f.newest.Subject)
-			line += ": " + subject
+			r[colWhat] = cell(subject)
 		}
-		sec.items = append(sec.items, item{text: line + " · " + open("open", m)})
+		sec.rows = append(sec.rows, r)
 	}
 	c.put2(s.Name, sec)
 	return nil
@@ -619,27 +615,32 @@ func (c *collector) unsubscribeOwn() error {
 		if name == "someone" {
 			continue
 		}
-		line := "**" + name + "**"
+		who := "**" + cell(name) + "**"
 		if e := words(ls.Email, 100); e != "" && !strings.EqualFold(e, name) {
-			line += " (" + e + ")"
+			who += " (" + cell(e) + ")"
 		}
-		line += ", " + countOf(ls.Count, "mail", "mails")
+		var what []string
 		if to := c.accountNames(ls.Accounts); to != "" {
-			line += " · to " + to
+			what = append(what, "to "+to)
+		}
+		r := row{colWho: who, colCount: fmt.Sprint(ls.Count)}
+		if !ls.LastSeen.IsZero() {
+			r[colWhen] = c.day(ls.LastSeen)
 		}
 		if ls.UnsubscribeLink == "" {
 			if !okWithout {
 				continue
 			}
 			if g := query.GuessLabel(ls.Guess); g != "" {
-				line += " · " + g
+				what = append(what, g)
 			}
+			r[colWhat] = cell(strings.Join(what, " · "))
 			if sum, ok := c.summary(ls.LatestID); ok {
 				if m := c.number(sum); m != nil {
-					line += " · " + open("newest", m)
+					r[colLink] = open("newest", m)
 				}
 			}
-			unlinked.items = append(unlinked.items, item{text: line})
+			unlinked.rows = append(unlinked.rows, r)
 			continue
 		}
 		if !okWith {
@@ -649,19 +650,20 @@ func (c *collector) unsubscribeOwn() error {
 		if n == 0 {
 			continue
 		}
-		line += " · [unsubscribe](" + recipe.UnsubscribeRef(n) + ")"
 		if ls.UnsubscribeOneClick {
-			line += " (one click)"
+			what = append(what, "one click")
 		}
-		linked.items = append(linked.items, item{text: line})
+		r[colWhat] = cell(strings.Join(what, " · "))
+		r[colLink] = "[unsubscribe](" + recipe.UnsubscribeRef(n) + ")"
+		linked.rows = append(linked.rows, r)
 	}
 	if okWith {
-		linked.count = len(linked.items)
+		linked.count = len(linked.rows)
 		c.put2(with.Name, linked)
 	}
-	if okWithout && len(unlinked.items) > 0 {
+	if okWithout && len(unlinked.rows) > 0 {
 		unlinked.lead = "These sent list, automated or vendor mail and gave no way to unsubscribe. Your mail app's block or filter rules can stop them."
-		unlinked.count = len(unlinked.items)
+		unlinked.count = len(unlinked.rows)
 		c.put2(without.Name, unlinked)
 	}
 	return nil

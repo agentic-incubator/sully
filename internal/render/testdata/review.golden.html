@@ -91,6 +91,12 @@
   td.bar { width: 30%; min-width: 110px; vertical-align: middle; }
   span.bar { display: block; height: 0.7em; min-width: 2px; border-radius: 3px; background: var(--accent); }
 
+   
+  table.items th, table.items td { border-bottom-color: color-mix(in srgb, var(--rule) 60%, transparent); }
+  table.items td.when { color: var(--muted); white-space: nowrap; font-size: 14px; }
+  table.items td.link { white-space: nowrap; text-align: right; }
+  table.items th.link { text-align: right; color: transparent; }
+
   footer { color: var(--muted); font-size: 12px; text-align: center; padding: 0 16px 40px; }
   @media (max-width: 520px) {
     .page { padding: 16px 10px 8px; }
@@ -99,6 +105,14 @@
     table { font-size: 14px; }
     th, td { padding: 6px; }
     td.bar { min-width: 64px; }
+     
+    table.items thead { display: none; }
+    table.items, table.items tbody, table.items tr { display: block; width: 100%; }
+    table.items tr { padding: 8px 0; border-bottom: 1px solid var(--rule); }
+    table.items td { display: inline; border: 0; padding: 0 6px 0 0; text-align: left; white-space: normal; }
+    table.items td.when { display: block; font-size: 12px; }
+    table.items td.what { display: block; }
+    table.items td.link { display: block; text-align: left; }
   }
   @media print {
     :root { --bg: #fff; --card: #fff; --ink: #000; --muted: #444; --rule: #bbb; --accent: #0b6e8a; --accent-soft: #e2f0f4; --link: #000; }

@@ -5,50 +5,69 @@ Dana Reyes needs the venue deposit confirmed by Mon 7 Dec.
 
 ## Needs you (2)
 
-- **Dana Reyes** (Gmail, VIP): can you confirm the venue deposit of $450.00 by Mon 7 Dec? [open](message://%3Cm1@mail.example.org%3E)
-  The details are at https://example.com/venue.
-- **Riley Chen** (Outlook, cc): wants sign-off on the Q1 plan by Thu 10 Dec, 14:00, or pay here. [open](message://%3Cm8@mail.example.org%3E)
+| Who | What | Link |
+| --- | --- | --- |
+| **Dana Reyes** (Gmail, VIP) | can you confirm the venue deposit of $450.00 by Mon 7 Dec? · The details are at https://example.com/venue. | [open](message://%3Cm1@mail.example.org%3E) |
+| **Riley Chen** (Outlook, cc) | wants sign-off on the Q1 plan by Thu 10 Dec, 14:00, or pay here. | [open](message://%3Cm8@mail.example.org%3E) |
 
 ## Dates and deadlines (2)
 
-- **Mon 7 Dec**: venue deposit due (Dana Reyes)
-- **Thu 10 Dec, 14:00**: Q1 plan sign-off (Riley Chen)
+| When | What |
+| --- | --- |
+| Mon 7 Dec | venue deposit due (Dana Reyes) |
+| Thu 10 Dec, 14:00 | Q1 plan sign-off (Riley Chen) |
 
 ## Waiting on (1)
 
-- **Sam Okafor**: you asked for the kitchen quote on Mon 30 Nov. [open](message://%3Cm6@mail.example.org%3E)
+| Who | What | Link |
+| --- | --- | --- |
+| **Sam Okafor** | you asked for the kitchen quote on Mon 30 Nov. | [open](message://%3Cm6@mail.example.org%3E) |
 
 ## Money (1)
 
-- **Northwind Internet**: 64.00 USD · Fri 4 Dec · [receipt](message://%3Cm4@mail.example.org%3E)
+| When | Who | Amount | Link |
+| --- | --- | ---: | --- |
+| Fri 4 Dec | **Northwind Internet** | 64.00 USD | [receipt](message://%3Cm4@mail.example.org%3E) |
 
 *Totals of the amounts above: 1 receipt, 64.00 USD spent.*
 
 ## Subscriptions (1)
 
-- **StreamCo**: renewal expected Sat 12 Dec. [unsubscribe](https://streamco.example.com/unsubscribe?u=42)
+| Who | What | Link |
+| --- | --- | --- |
+| **StreamCo** | renewal expected Sat 12 Dec. | [unsubscribe](https://streamco.example.com/unsubscribe?u=42) |
 
 ## Threads that moved (1)
 
-- **Kitchen remodel** (4 new): the contractor moved the start to 4 January. [open](message://%3Cm5@mail.example.org%3E)
+| Who | What | Link |
+| --- | --- | --- |
+| **Kitchen remodel** (4 new) | the contractor moved the start to 4 January. | [open](message://%3Cm5@mail.example.org%3E) |
 
 ## New people (1)
 
-- **Riley Chen** (riley@fabrikam.example.com): the Q1 plan. [open](message://%3Cm8@mail.example.org%3E)
+| Who | What | Link |
+| --- | --- | --- |
+| **Riley Chen** (riley@fabrikam.example.com) | the Q1 plan. | [open](message://%3Cm8@mail.example.org%3E) |
 
 ## Attachments (1)
 
-- **q1-plan.pdf** (pdf, 240 KB) from Riley Chen · Sat 5 Dec · [open](message://%3Cm8@mail.example.org%3E)
+| When | Who | What | Link |
+| --- | --- | --- | --- |
+| Sat 5 Dec | **Riley Chen** | q1-plan.pdf (pdf, 240 KB) | [open](message://%3Cm8@mail.example.org%3E) |
 
 ## Newsletters (7)
 
 7 newsletters and other bulk mails arrived. Those not listed in another section, by sender:
 
-- **Go Weekly**: Go 1.27 freeze, and a look at www.goweekly.example.com/issue/212 · [open](message://%3Cm3@mail.example.org%3E)
+| When | Who | What | Count | Link |
+| --- | --- | --- | ---: | --- |
+| Fri 4 Dec | **Go Weekly** | Go 1.27 freeze, and a look at www.goweekly.example.com/issue/212 | 1 | [newest](message://%3Cm3@mail.example.org%3E) |
 
 ## Security (1)
 
-- **Contoso Accounts**: a new sign-in on Fri 4 Dec. [open](message://%3Cm7@mail.example.org%3E)
+| Who | What | Link |
+| --- | --- | --- |
+| **Contoso Accounts** | a new sign-in on Fri 4 Dec. | [open](message://%3Cm7@mail.example.org%3E) |
 
 ## Heads-up (3)
 
@@ -58,4 +77,4 @@ Dana Reyes needs the venue deposit confirmed by Mon 7 Dec.
 
 *Filed: 6 into 2026/12. Kept in Inbox by rules: 3.*
 
-*Written in 0 s by test-model (ollama); 1 call, about 3,689 tokens in and 464 out; 9 messages shown to the model, 5 with their text.*
+*Written in 0 s by test-model (ollama); 1 call, about 3,886 tokens in and 464 out; 9 messages shown to the model, 5 with their text.*

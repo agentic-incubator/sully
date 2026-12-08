@@ -49,8 +49,8 @@ func TestCollectReadsOnlyMailThatMatters(t *testing.T) {
 	}
 	// Newsletters is written by sully: a line for each sender, with a link, and no text read.
 	news := b.own[recipe.Newsletters]
-	if news == nil || news.count != 7 || len(news.items) != 1 ||
-		news.items[0].text != "**Go Weekly**: Go 1.27 freeze, and a look at www.goweekly.example.com/issue/212 · [open](#m11)" ||
+	if news == nil || news.count != 7 || len(news.rows) != 1 ||
+		texts(news)[0] != "| Fri 4 Dec | **Go Weekly** | Go 1.27 freeze, and a look at www.goweekly.example.com/issue/212 |  | 1 | [newest](#m11) |" ||
 		news.lead != "7 newsletters and other bulk mails arrived. Those not listed in another section, by sender:" {
 		t.Errorf("newsletters = %+v", news)
 	}
@@ -109,7 +109,7 @@ func TestCollectNumbersAndBlocks(t *testing.T) {
 		t.Errorf("unsubscribe links = %q", b.unsubs)
 	}
 	files := b.own[recipe.Attachments]
-	if files == nil || files.count != 1 || files.items[0].text != "**q1-plan.pdf** (pdf, 240 KB) from Riley Chen · Sat 5 Dec · [open](#m2)" {
+	if files == nil || files.count != 1 || texts(files)[0] != "| Sat 5 Dec | **Riley Chen** | q1-plan.pdf (pdf, 240 KB) |  |  | [open](#m2) |" {
 		t.Errorf("attachments = %+v", files)
 	}
 	other, _ := blockOf(b, "")
@@ -117,7 +117,7 @@ func TestCollectNumbersAndBlocks(t *testing.T) {
 		t.Errorf("other mail = %+v", other.entries)
 	}
 	money := b.own[recipe.Money]
-	if money == nil || money.count != 1 || money.items[0].text != "**Northwind Internet**: Your receipt from Northwind Internet · no amount read · Fri 4 Dec · [open](#m10)" {
+	if money == nil || money.count != 1 || texts(money)[0] != "| Fri 4 Dec | **Northwind Internet** | Your receipt from Northwind Internet (no amount read) |  |  | [open](#m10) |" {
 		t.Errorf("money = %+v", money)
 	}
 }
@@ -286,8 +286,8 @@ func TestCollectPurchasesAndKept(t *testing.T) {
 	// Every amount is a line with a link to the mail it came from; a repeat is left out, and an amount
 	// whose mail sully cannot find is not shown at all. The totals add up what is listed.
 	money := b.own[recipe.Money]
-	if money == nil || len(money.items) != 1 ||
-		money.items[0].text != "**Northwind Internet**: 64.00 USD · Fri 4 Dec · order NW-2291 · [receipt](#m10)" ||
+	if money == nil || len(money.rows) != 1 ||
+		texts(money)[0] != "| Fri 4 Dec | **Northwind Internet** | order NW-2291 | 64.00 USD |  | [receipt](#m10) |" ||
 		!reflect.DeepEqual(money.tail, []string{"*Totals of the amounts above: 1 receipt, 64.00 USD spent.*"}) {
 		t.Errorf("money = %+v", money)
 	}

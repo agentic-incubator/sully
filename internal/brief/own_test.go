@@ -54,8 +54,9 @@ func ownOf(t *testing.T, b Bundle, name string) *ownSection {
 
 func texts(sec *ownSection) []string {
 	var out []string
-	for _, it := range sec.items {
-		out = append(out, it.text)
+	all := [columnCount]bool{true, true, true, true, true, true}
+	for _, r := range sec.rows {
+		out = append(out, strings.TrimSpace(tableLine(r, all)))
 	}
 	return out
 }
@@ -78,17 +79,17 @@ func TestUnsubscribeSection(t *testing.T) {
 	}
 	sec := ownOf(t, b, recipe.Unsubscribe)
 	want := []string{
-		"**Climate Week** (letters@climate.example.org), 3 mails · to Outlook and Gmail · [unsubscribe](#u2)",
-		"**Go Weekly** (news@goweekly.example.com), 1 mail · [unsubscribe](#u3) (one click)",
-		"**x@bad.example.com**, 1 mail · [unsubscribe](#u4)",
+		"|  | **Climate Week** (letters@climate.example.org) | to Outlook and Gmail |  | 3 | [unsubscribe](#u2) |",
+		"|  | **Go Weekly** (news@goweekly.example.com) | one click |  | 1 | [unsubscribe](#u3) |",
+		"|  | **x@bad.example.com** |  |  | 1 | [unsubscribe](#u4) |",
 	}
 	if !reflect.DeepEqual(texts(sec), want) || sec.count != 3 {
 		t.Errorf("unsubscribe = %q (count %d)\nwant        %q", texts(sec), sec.count, want)
 	}
 	// A sender with no way out is listed apart, under Can't unsubscribe.
 	apart := ownOf(t, b, recipe.NoUnsubscribe)
-	if got := texts(apart); len(got) != 2 || got[0] != "**No Way Out** (news@noway.example.com), 2 mails" ||
-		got[1] != "**Jo Potter** (jo@pottery.example.com), 1 mail · probably a vendor" || apart.count != 2 {
+	if got := texts(apart); len(got) != 2 || got[0] != "|  | **No Way Out** (news@noway.example.com) |  |  | 2 |  |" ||
+		got[1] != "|  | **Jo Potter** (jo@pottery.example.com) | probably a vendor |  | 1 |  |" || apart.count != 2 {
 		t.Errorf("no unsubscribe link = %q (count %d)", got, apart.count)
 	}
 	// Each link is one the brief may show, and the stitcher turns it into a real link.
@@ -99,7 +100,7 @@ func TestUnsubscribeSection(t *testing.T) {
 		}
 	}
 	md := stitch(b, b.Recipe, nil, testEnd)
-	if !strings.Contains(md, "## Unsubscribe (3)\n\n- **Climate Week** (letters@climate.example.org), 3 mails · to Outlook and Gmail · [unsubscribe](mailto:leave@climate.example.org?subject=unsubscribe)\n") {
+	if !strings.Contains(md, "## Unsubscribe (3)\n\n| Who | What | Count | Link |\n| --- | --- | ---: | --- |\n| **Climate Week** (letters@climate.example.org) | to Outlook and Gmail | 3 | [unsubscribe](mailto:leave@climate.example.org?subject=unsubscribe) |\n") {
 		t.Errorf("the brief lacks the section:\n%s", md)
 	}
 	page, err := render.Page(md)
@@ -136,10 +137,10 @@ func TestCodeSection(t *testing.T) {
 	}
 	sec := ownOf(t, b, recipe.Code)
 	want := []string{
-		"**acme/garden**: 1 pull request, 1 merged, 1 issue, 1 failed run, 1 from Dependabot · [newest](#m",
-		"**acme/recipes**: 1 release · [newest](#m",
-		"**team/tools**: 1 pull request · [newest](#m",
-		"**Other**: 1 other · [newest](#m",
+		"| Sat 5 Dec | **acme/garden** | 1 pull request, 1 merged, 1 issue, 1 failed run, 1 from Dependabot |  | 5 | [newest](#m",
+		"| Sat 5 Dec | **acme/recipes** | 1 release |  | 1 | [newest](#m",
+		"| Sat 5 Dec | **team/tools** | 1 pull request |  | 1 | [newest](#m",
+		"| Sat 5 Dec | **Other** | 1 other |  | 1 | [newest](#m",
 	}
 	got := texts(sec)
 	if len(got) != len(want) || sec.count != 8 || sec.lead != "8 mails about 4 repositories." {
@@ -218,8 +219,8 @@ func TestAttachmentsOneALine(t *testing.T) {
 		query.AttachmentInfo{Filename: "budget [final].xlsx", Size: 30 << 10})
 	b := collect(t, idx, mail, testRecipe(t, nil))
 	want := []string{
-		"**q1-plan.pdf** (pdf, 240 KB) from Riley Chen · Sat 5 Dec · [open](#m2)",
-		"**budget (final).xlsx** (spreadsheet, 30 KB) from Riley Chen · Sat 5 Dec · [open](#m2)",
+		"| Sat 5 Dec | **Riley Chen** | q1-plan.pdf (pdf, 240 KB) |  |  | [open](#m2) |",
+		"| Sat 5 Dec | **Riley Chen** | budget (final).xlsx (spreadsheet, 30 KB) |  |  | [open](#m2) |",
 	}
 	if got := texts(ownOf(t, b, recipe.Attachments)); !reflect.DeepEqual(got, want) {
 		t.Errorf("attachments = %q\nwant          %q", got, want)
@@ -227,7 +228,7 @@ func TestAttachmentsOneALine(t *testing.T) {
 	b = collect(t, idx, mail, testRecipe(t, func(c *config.Brief) {
 		c.Sections = config.Sections{"attachments": {"types": []any{"spreadsheet"}}}
 	}))
-	if got := texts(ownOf(t, b, recipe.Attachments)); len(got) != 1 || !strings.HasPrefix(got[0], "**budget") {
+	if got := texts(ownOf(t, b, recipe.Attachments)); len(got) != 1 || !strings.Contains(got[0], "| budget (final).xlsx") {
 		t.Errorf("only spreadsheets = %q", got)
 	}
 }
@@ -239,7 +240,7 @@ func TestCalendarSection(t *testing.T) {
 		query.AttachmentInfo{Filename: "invite.ics", MIMEType: "text/calendar"})
 	b := collect(t, idx, mail, testRecipe(t, nil))
 	cal := texts(ownOf(t, b, recipe.Calendar))
-	if len(cal) != 1 || !strings.Contains(cal[0], " · invitation from Riley Chen · Sat 5 Dec · [open](#m") {
+	if len(cal) != 1 || cal[0] != "| Sat 5 Dec | **Riley Chen** | Q1 plan for sign-off (invitation) |  |  | [open](#m2) |" {
 		t.Errorf("calendar = %q", cal)
 	}
 	for _, line := range texts(ownOf(t, b, recipe.Attachments)) {
@@ -249,7 +250,7 @@ func TestCalendarSection(t *testing.T) {
 	}
 	// With Calendar skipped, the file stays under Attachments.
 	b = collect(t, idx, mail, testRecipe(t, func(c *config.Brief) { c.Skip = []string{"calendar"} }))
-	if got := strings.Join(texts(ownOf(t, b, recipe.Attachments)), "\n"); !strings.Contains(got, "**invite.ics** (calendar)") {
+	if got := strings.Join(texts(ownOf(t, b, recipe.Attachments)), "\n"); !strings.Contains(got, "| invite.ics (calendar) |") {
 		t.Errorf("with Calendar skipped, attachments = %q", got)
 	}
 }
@@ -296,8 +297,8 @@ func TestMoneyCitesEachAmount(t *testing.T) {
 	}
 	sec := ownOf(t, b, recipe.Money)
 	want := []string{
-		"**Contoso Air**: 212.00 USD · refund · Sat 5 Dec · [receipt](#m10)",
-		"**Northwind Internet**: 64.00 USD · Fri 4 Dec · [receipt](#m11)",
+		"| Sat 5 Dec | **Contoso Air** | refund | 212.00 USD |  | [receipt](#m10) |",
+		"| Fri 4 Dec | **Northwind Internet** |  | 64.00 USD |  | [receipt](#m11) |",
 	}
 	if !reflect.DeepEqual(texts(sec), want) {
 		t.Errorf("money = %q\nwant    %q", texts(sec), want)
@@ -322,8 +323,8 @@ func TestWeeklyMarksWhatTheDailyToldAlready(t *testing.T) {
 	}
 	text := "## Needs you\n- **Dana Reyes**: the venue deposit. [open](#m1)\n- **Riley Chen**: the Q1 plan. [open](#m2)\n"
 	md := stitch(b, r, []string{text}, testEnd)
-	if !strings.Contains(md, "- **Dana Reyes**: the venue deposit. [open](message://%3Cm1@mail.example.org%3E) "+earlierMark+"\n") ||
-		strings.Contains(md, "the Q1 plan. [open](message://%3Cm8@mail.example.org%3E) "+earlierMark) {
+	if !strings.Contains(md, "| **Dana Reyes** | the venue deposit. "+earlierMark+" | [open](message://%3Cm1@mail.example.org%3E) |\n") ||
+		strings.Contains(md, "the Q1 plan. "+earlierMark) {
 		t.Errorf("the mark goes on the older item only:\n%s", md)
 	}
 }

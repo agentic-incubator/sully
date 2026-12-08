@@ -1,3 +1,3 @@
 {{template "head" .}} conversations where the reader wrote last{{if not (.UntilAnswered "after")}}, {{plain (.Duration "after")}} or more ago,{{end}} and
 nobody has answered, from the block {{blk .Heading}}. The longest wait first.
-One bullet each: **who the reader is waiting for**: what the reader asked and the date they sent it, then [open](#m…).{{template "limit" .}}
+One row each: When is the date the reader sent it; Who is who the reader is waiting for; What is what the reader asked; Link is [open](#m…).{{template "limit" .}}

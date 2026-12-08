@@ -51,17 +51,17 @@ options, and `sully config set brief.skip newsletters,attachments` leaves some o
 | `at-a-glance` | Three lines on top: counts, the one thing that matters most, what was filed |
 | `needs-you` | Direct mail with a question or request, threads waiting on your reply, mail from VIPs |
 | `deadlines` | Meetings, due dates and expiries found in the mail, as real dates |
-| `calendar` | Meeting invitations, updates, cancellations and replies, one a line; their .ics files leave Attachments |
+| `calendar` | Meeting invitations, updates, cancellations and replies, one a row; their .ics files leave Attachments |
 | `waiting-on` | Threads where you wrote last and nobody has answered |
-| `money` | Receipts, invoices, charges and refunds, one a line, each amount with a link to the mail it came from |
+| `money` | Receipts, invoices, charges and refunds, one a row, each amount with a link to the mail it came from |
 | `subscriptions` | New subscriptions, renewals coming up, price changes |
-| `threads` | Conversations that moved, a line each |
+| `threads` | Conversations that moved, a row each |
 | `people` | New senders who look personal or are customers, not bulk |
 | `travel` | Bookings, check-ins, itinerary changes |
 | `deliveries` | Shipped, out for delivery, return-by dates |
-| `attachments` | Files received, one a line, with who sent them; logos and tracking pictures are left out |
-| `newsletters` | Bulk mail, one line for each sender with how many came and the latest headline; or a count; or left out |
-| `code` | Mail from GitHub, GitLab and Bitbucket, one line for each repository |
+| `attachments` | Files received, one a row, with who sent them; logos and tracking pictures are left out |
+| `newsletters` | Bulk mail, one row for each sender with how many came and the latest headline; or a count; or left out |
+| `code` | Mail from GitHub, GitLab and Bitbucket, one row for each repository |
 | `security` | Sign-ins, password resets, new devices |
 | `unsubscribe` | The lists and services that mailed you in the brief's span, A to Z, each with its unsubscribe link |
 | `no-unsubscribe` | The ones in the same span that gave no way to unsubscribe, A to Z, each with a link to its newest mail |
@@ -105,12 +105,21 @@ for you to check, and sully adds up the totals itself.
 A weekly brief marks a "Needs you" item that came in before your last daily brief with *(came in before
 your last brief)*, so you can skip what you have seen.
 
+### Every section is a table
+
+Every section lays its items out the same way, so your eye learns where to look: **When**, **Who**,
+**What**, **Amount**, **Count**, then the **Link** at the far right. A column shows only when at least one
+row of that section has something in it, so Money has Amount and Needs you does not. The model is asked
+for these columns; when it writes bullets instead, sully turns each bullet into a row. On the HTML page the
+lines are faint, dates are grey and numbers line up on the right; on a phone each row becomes a small card,
+in the same order.
+
 ### Long lists fold
 
 Every brief and the yearly review lay out long lists the same way. A section shows its first items (5 at
 the `standard` length, 3 at `short`, 10 at `detailed`; the yearly review always 5), then a line such as
-"and 12 more". Nothing past that line is thrown away; a table the model writes folds its later rows the
-same way. Where the rest goes depends on the format:
+"and 12 more". Nothing past that line is thrown away: a table's later rows go in a second table under
+that line. Where the rest goes depends on the format:
 
 - **HTML page:** "and 12 more" opens to show the rest. Each section folds at its heading too, and the
   contents list at the side has **Expand all** and **Collapse all**. Printing or saving as PDF opens

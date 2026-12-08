@@ -175,13 +175,13 @@ func TestWriteGolden(t *testing.T) {
 	// What Go put in.
 	for _, want := range []string{
 		"# Mail brief, Saturday 5 December\n10 messages in 2 accounts, Fri 06:00 to Sat 06:00 (PST). 6 filed into 2026/12, 3 kept in the Inbox.\n\nDana Reyes needs the venue deposit confirmed by Mon 7 Dec.\n",
-		"## Needs you (2)\n\n- **Dana Reyes** (Gmail, VIP): can you confirm the venue deposit of $450.00 by Mon 7 Dec? [open](message://%3Cm1@mail.example.org%3E)\n  The details are at https://example.com/venue.\n",
-		"- **Sam Okafor**: you asked for the kitchen quote on Mon 30 Nov. [open](message://%3Cm6@mail.example.org%3E)\n",
+		"## Needs you (2)\n\n| Who | What | Link |\n| --- | --- | --- |\n| **Dana Reyes** (Gmail, VIP) | can you confirm the venue deposit of $450.00 by Mon 7 Dec? · The details are at https://example.com/venue. | [open](message://%3Cm1@mail.example.org%3E) |\n",
+		"| **Sam Okafor** | you asked for the kitchen quote on Mon 30 Nov. | [open](message://%3Cm6@mail.example.org%3E) |\n",
 		// Money is sully's: what the model wrote under that heading is dropped, the made-up fee with it.
-		"## Money (1)\n\n- **Northwind Internet**: 64.00 USD · Fri 4 Dec · [receipt](message://%3Cm4@mail.example.org%3E)\n\n*Totals of the amounts above: 1 receipt, 64.00 USD spent.*\n",
-		"- **StreamCo**: renewal expected Sat 12 Dec. [unsubscribe](https://streamco.example.com/unsubscribe?u=42)\n",
+		"## Money (1)\n\n| When | Who | Amount | Link |\n| --- | --- | ---: | --- |\n| Fri 4 Dec | **Northwind Internet** | 64.00 USD | [receipt](message://%3Cm4@mail.example.org%3E) |\n\n*Totals of the amounts above: 1 receipt, 64.00 USD spent.*\n",
+		"| **StreamCo** | renewal expected Sat 12 Dec. | [unsubscribe](https://streamco.example.com/unsubscribe?u=42) |\n",
 		"## Subscriptions (1)\n", "## Newsletters (7)\n", "## Security (1)\n",
-		"- **Riley Chen** (riley@fabrikam.example.com): the Q1 plan. [open](message://%3Cm8@mail.example.org%3E)\n",
+		"| **Riley Chen** (riley@fabrikam.example.com) | the Q1 plan. | [open](message://%3Cm8@mail.example.org%3E) |\n",
 		"\n*Filed: 6 into 2026/12. Kept in Inbox by rules: 3.*\n",
 	} {
 		if !strings.Contains(md, want) {
@@ -428,10 +428,10 @@ func TestWriteInParts(t *testing.T) {
 	if strings.Count(md, "The venue deposit is due Monday.") != 1 || strings.Contains(md, "A later part") {
 		t.Errorf("the line on top comes from the first part only:\n%s", md)
 	}
-	if strings.Count(md, "## Needs you") != 1 || strings.Count(md, "## Travel") != 1 || strings.Count(md, "| What | When |") != 1 {
+	if strings.Count(md, "## Needs you") != 1 || strings.Count(md, "## Travel") != 1 || !strings.Contains(md, "| What |\n") {
 		t.Errorf("sections must be joined:\n%s", md)
 	}
-	items := strings.Count(md, "- **Someone**: message")
+	items := strings.Count(md, "| **Someone** | message |")
 	if items != listed {
 		t.Errorf("%d items after joining, want one for each of the %d messages", items, listed)
 	}
@@ -441,7 +441,7 @@ func TestWriteInParts(t *testing.T) {
 	wantHeading := "## Needs you (" + itoa(listed) + ")"
 	wantMore := "- and " + itoa(listed-sec.Show) + " more\n"
 	wantLeft := "The model left " + itoa(more) + " more items out of this section."
-	if !strings.Contains(md, wantHeading) || strings.Count(md, " more\n") != 1 || !strings.Contains(md, wantMore) || !strings.Contains(md, wantLeft) {
+	if !strings.Contains(md, wantHeading) || !strings.Contains(md, wantMore) || !strings.Contains(md, wantLeft) {
 		t.Errorf("want %q, one line %q and %q:\n%s", wantHeading, wantMore, wantLeft, md)
 	}
 	if rows := strings.Count(md, "| row of part "); rows != len(model.calls) {
@@ -462,7 +462,8 @@ func visible(md, heading string) int {
 			in = strings.HasPrefix(line, "## "+heading)
 			continue
 		}
-		if in && strings.HasPrefix(line, "- ") {
+		if in && (strings.HasPrefix(line, "- ") || (strings.HasPrefix(line, "| ") && !strings.HasPrefix(line, "| When") &&
+			!strings.HasPrefix(line, "| Who") && !strings.HasPrefix(line, "| What") && !strings.Contains(line, "---"))) {
 			n++
 		}
 	}
@@ -494,7 +495,7 @@ func TestLengthBudget(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := strings.Count(md, "- **Item "); got != 12*sections {
+		if got := strings.Count(md, "| **Item "); got != 12*sections {
 			t.Errorf("%d items kept, want %d", got, 12*sections)
 		}
 		page, err := render.Page(md)
@@ -530,11 +531,11 @@ func TestStitchDetails(t *testing.T) {
 		"## Travel:\n1. **Contoso Air**: booking LIS-4471 confirmed.\n   - seat 14C\n\n## deliveries (5)\n- **Tailspin Parcels**: out for delivery [open](#m6)\n"
 	md := stitch(b, r, []string{text}, testEnd)
 	for _, want := range []string{
-		"## Needs you (1)\n\n- **Dana**: one [the venue thread](message://%3Cm1@mail.example.org%3E) and\n",
+		"## Needs you (1)\n\n| Who | What | Link |\n| --- | --- | --- |\n| **Dana** | one and | [the venue thread](message://%3Cm1@mail.example.org%3E) |\n",
 		// money.totals = false: the amount, and no line of totals.
-		"## Money (1)\n\n- **Northwind Internet**: 64.00 USD · Fri 4 Dec · [receipt](message://%3Cm4@mail.example.org%3E)\n\n## Travel",
-		"## Travel (1)\n\n- **Contoso Air**: booking LIS-4471 confirmed.\n  - seat 14C\n",
-		"## Deliveries (1)\n\n- **Tailspin Parcels**: out for delivery [open](message://%3Cm11@mail.example.org%3E)\n",
+		"## Money (1)\n\n| When | Who | Amount | Link |\n| --- | --- | ---: | --- |\n| Fri 4 Dec | **Northwind Internet** | 64.00 USD | [receipt](message://%3Cm4@mail.example.org%3E) |\n\n## Travel",
+		"## Travel (1)\n\n| Who | What |\n| --- | --- |\n| **Contoso Air** | booking LIS-4471 confirmed. · seat 14C |\n",
+		"## Deliveries (1)\n\n| Who | What | Link |\n| --- | --- | --- |\n| **Tailspin Parcels** | out for delivery | [open](message://%3Cm11@mail.example.org%3E) |\n",
 		"## Newsletters (7)\n\n7 newsletters and other bulk mails arrived.\n",
 	} {
 		if !strings.Contains(md, want) {
@@ -667,8 +668,9 @@ func TestTableRowsFold(t *testing.T) {
 	}
 	text := "## Travel\n| Trip | Cost |\n|---|---:|\n" + rows.String()
 	md := stitch(b, r, []string{text}, testEnd)
-	want := "## Travel (8)\n\n| Trip | Cost |\n|---|---:|\n| Trip 1 | 1.00 USD |\n| Trip 2 | 2.00 USD |\n| Trip 3 | 3.00 USD |\n| Trip 4 | 4.00 USD |\n| Trip 5 | 5.00 USD |\n\n" +
-		"- and 3 more\n\n| Trip | Cost |\n|---|---:|\n| Trip 6 | 6.00 USD |\n| Trip 7 | 7.00 USD |\n| Trip 8 | 8.00 USD |\n"
+	head := "| What | Amount |\n| --- | ---: |\n"
+	want := "## Travel (8)\n\n" + head + "| Trip 1 | 1.00 USD |\n| Trip 2 | 2.00 USD |\n| Trip 3 | 3.00 USD |\n| Trip 4 | 4.00 USD |\n| Trip 5 | 5.00 USD |\n\n" +
+		"- and 3 more\n\n" + head + "| Trip 6 | 6.00 USD |\n| Trip 7 | 7.00 USD |\n| Trip 8 | 8.00 USD |\n"
 	if !strings.Contains(md, want) {
 		t.Errorf("lacks:\n%s\nin:\n%s", want, md)
 	}

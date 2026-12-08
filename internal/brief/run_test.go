@@ -125,7 +125,7 @@ func TestRun(t *testing.T) {
 	// (Heads-up, the invented link gone) and the page.
 	golden(t, "run.golden.md", res.Markdown)
 	for _, want := range []string{"# Mail brief, Saturday 5 December", "## Needs you (2)", "[open](message://%3Cm1@mail.example.org%3E)", "## Heads-up (3)", "Prize desk",
-		"- **Northwind Internet**: 64.00 USD · Fri 4 Dec · [receipt](message://%3Cm4@mail.example.org%3E)",
+		"| Fri 4 Dec | **Northwind Internet** | 64.00 USD | [receipt](message://%3Cm4@mail.example.org%3E) |",
 		"\n*Written in 0 s by test-model (ollama); 1 call, about ",
 	} {
 		if !strings.Contains(res.Markdown, want) {

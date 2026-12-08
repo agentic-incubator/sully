@@ -222,6 +222,25 @@ func barLength(cell string) (int, bool) {
 	return utf8.RuneCountInString(t), true
 }
 
+// itemColumns are the columns of a brief's item tables, by heading, and the class each gets.
+var itemColumns = map[string]string{"When": "when", "Who": "who", "What": "what", "Amount": "amount", "Count": "count", "Link": "link"}
+
+// itemTable reports whether a table is one of a brief's item tables: every heading is one of its
+// columns, and Who or What is there. named is the class of each column.
+func itemTable(header []string) (bool, []string) {
+	named := make([]string, len(header))
+	core := false
+	for i, h := range header {
+		c, ok := itemColumns[strings.TrimSpace(h)]
+		if !ok {
+			return false, nil
+		}
+		named[i] = c
+		core = core || c == "who" || c == "what"
+	}
+	return core, named
+}
+
 // table renders a table. A column is right-aligned when its alignment marker says so, or when it has
 // no marker and every cell in it is a number. A column of block-character cells is drawn as bars, each
 // as wide as its cell is long compared with the longest cell of the column.
@@ -251,19 +270,34 @@ func (d *document) table(t Block) {
 			align[c] = AlignRight
 		}
 	}
+	// A table of a brief's items (When, Who, What, Amount, Count, Link) gets a class for each of its
+	// columns, so the page can grey the dates, keep the link at the right, and turn each row into a
+	// small card on a phone.
+	items, named := itemTable(t.Header)
 	class := func(c int) string {
+		var cl []string
 		switch {
 		case longest[c] > 0:
-			return ` class="bar"`
+			cl = append(cl, "bar")
 		case align[c] == AlignRight:
-			return ` class="num"`
+			cl = append(cl, "num")
 		case align[c] == AlignCenter:
-			return ` class="mid"`
+			cl = append(cl, "mid")
 		}
-		return ""
+		if items {
+			cl = append(cl, named[c])
+		}
+		if len(cl) == 0 {
+			return ""
+		}
+		return ` class="` + strings.Join(cl, " ") + `"`
 	}
 	b := &d.body
-	b.WriteString("<div class=\"table\"><table>\n<thead><tr>")
+	if items {
+		b.WriteString("<div class=\"table\"><table class=\"items\">\n<thead><tr>")
+	} else {
+		b.WriteString("<div class=\"table\"><table>\n<thead><tr>")
+	}
 	for c, h := range t.Header {
 		b.WriteString("<th" + class(c) + ">" + Inline(h) + "</th>")
 	}

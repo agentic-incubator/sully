@@ -86,8 +86,8 @@ func TestPromptHoldsTheHouseRules(t *testing.T) {
 		for rule, words := range map[string][]string{
 			"the answer first":             {"The answer first", "most urgent item comes first"},
 			"fixed order and headings":     {"Fixed headings, fixed order", "exact `## ` heading", "sully counts the items and adds it", "Leave out a section with nothing in it"},
-			"one item, one line":           {"One item, one line", "who or what in bold", "ends with the open link", "indented second line", "never in a paragraph"},
-			"numbers in tables":            {"Numbers in tables", "right-aligned", "three-letter currency code", "Never a sign"},
+			"one item, one row":            {"One item, one table row", "`| When | Who | What | Amount | Count | Link |`", "never write bullets or a paragraph", "sully hides a column"},
+			"numbers in their columns":     {"Numbers in their own columns", "right-aligned", "three-letter currency code", "Never a sign"},
 			"real dates":                   {"Real dates", `Never write only "tomorrow"`},
 			"a limit on items":             {"A limit on items", "never cut a list short", "an item you leave out is lost"},
 			"no noise":                     {"No emoji", "no exclamation marks", "no filler"},

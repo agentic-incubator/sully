@@ -78,8 +78,10 @@ func ExampleRun() {
 	//
 	// ## Needs you (2)
 	//
-	// - **Dana Reyes** (Gmail, VIP): confirm the venue deposit of $450.00 by Monday. [open](https://example.com/sample-mail/1)
-	// - **Sam Okafor** (Gmail): which logo, A or B? See the mock-ups. [open](https://example.com/sample-mail/2)
+	// | Who | What | Link |
+	// | --- | --- | --- |
+	// | **Dana Reyes** (Gmail, VIP) | confirm the venue deposit of $450.00 by Monday. | [open](https://example.com/sample-mail/1) |
+	// | **Sam Okafor** (Gmail) | which logo, A or B? See the mock-ups. | [open](https://example.com/sample-mail/2) |
 }
 
 // A scheduled run asks Due whether it is time, and WindowFor what the brief covers.

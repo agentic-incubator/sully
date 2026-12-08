@@ -1,7 +1,7 @@
 {{template "head" .}} people waiting for the reader, from the block {{blk .Heading}} of the input.
 Keep a conversation only when its mail asks the reader a question, asks them for something, or is marked VIP.
-One bullet each: **who** (the account it came to, and VIP when the input marks it): what they need and by when,
-then [open](#m…).
+One row each: When is the date they need it by, when they say; Who is who, then the account it came to
+and VIP when the input marks it, in brackets; What is what they need; Link is [open](#m…).
 {{if .List "vip"}}Mail from the reader's VIPs ({{list (.List "vip")}}) is marked VIP in the input: those come first, then the most urgent.
 {{else}}The most urgent first.
 {{end}}{{if .Bool "include_cc"}}Mail the reader was only copied on is in the block too: write (cc) after the account for those.
