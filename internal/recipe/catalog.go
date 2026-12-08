@@ -234,3 +234,12 @@ func BareHeading(heading string) string {
 	}
 	return strings.Join(strings.Fields(strings.TrimRight(h, ": ")), " ")
 }
+
+// Hints says what each section holds, by its heading, for the page's contents list.
+func Hints() map[string]string {
+	out := make(map[string]string, len(catalog))
+	for _, e := range catalog {
+		out[e.Heading] = e.Shows
+	}
+	return out
+}

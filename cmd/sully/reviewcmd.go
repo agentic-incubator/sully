@@ -412,7 +412,7 @@ func reviewYear(ctx context.Context, a *app, f reviewFlags) (reviewView, error) 
 	view.Running = res.Totals.End.After(a.now())
 
 	if !f.dryRun {
-		page, err := render.Page(res.Markdown)
+		page, err := render.Page(res.Markdown, render.Hints(review.Hints()))
 		if err != nil {
 			return view, fmt.Errorf("the review's page could not be made: %w", err)
 		}

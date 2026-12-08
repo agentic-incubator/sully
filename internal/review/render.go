@@ -25,10 +25,15 @@ type page struct {
 	written   []string
 	empty     []string
 	usedWords bool
+	// others holds the money tables of every currency but the person's own, by currency ("" for
+	// receipts that named none), so they fold into two closing sub-sections instead of repeating each
+	// heading once per currency.
+	others     map[string]*strings.Builder
+	otherCodes []string
 }
 
 func newPage(t Totals, r Recipe, words sentences) *page {
-	return &page{t: t, r: r, words: words, allowed: map[string]bool{}}
+	return &page{t: t, r: r, words: words, allowed: map[string]bool{}, others: map[string]*strings.Builder{}}
 }
 
 // money prints an amount and remembers it.
@@ -69,18 +74,39 @@ func (p *page) sums(list []Amount) string {
 func (p *page) render() string {
 	var b strings.Builder
 	b.WriteString(p.header())
-	moneyOpen := false
+	moneyOpen, moneyDone := false, false
+	closeMoney := func() {
+		if moneyDone {
+			return
+		}
+		moneyDone = true
+		rest := p.otherCurrencies()
+		if rest == "" {
+			return
+		}
+		if !moneyOpen {
+			moneyOpen = true
+			b.WriteString("\n## Money\n" + strings.TrimPrefix(rest, "\n"))
+			return
+		}
+		b.WriteString(rest)
+	}
 	for _, s := range catalog {
 		if !p.r.Has(s.ID) {
 			continue
 		}
+		if !moneyGroup[s.ID] {
+			closeMoney()
+		}
+		before := len(p.otherCodes) + p.othersLen()
 		body := p.section(s.ID)
-		if body == "" {
+		if body == "" && len(p.otherCodes)+p.othersLen() == before {
 			p.empty = append(p.empty, s.ID)
 			continue
 		}
 		p.written = append(p.written, s.ID)
 		switch {
+		case body == "":
 		case !moneyGroup[s.ID]:
 			b.WriteString("\n## " + p.title(s) + "\n" + body)
 		case !moneyOpen:
@@ -90,7 +116,40 @@ func (p *page) render() string {
 			b.WriteString(body)
 		}
 	}
+	closeMoney()
 	b.WriteString("\n" + p.footer() + "\n")
+	return b.String()
+}
+
+func (p *page) othersLen() int {
+	n := 0
+	for _, o := range p.others {
+		n += o.Len()
+	}
+	return n
+}
+
+// otherCurrencies writes the money tables of the other currencies: one sub-section for every currency
+// named, one for receipts that named none, each table under a short bold label.
+func (p *page) otherCurrencies() string {
+	var named []string
+	for _, code := range p.otherCodes {
+		if code != "" {
+			named = append(named, code)
+		}
+	}
+	var b strings.Builder
+	if len(named) > 0 {
+		b.WriteString("\n### Other currencies\n")
+		for _, code := range named {
+			b.WriteString(p.others[code].String())
+		}
+	}
+	if o, ok := p.others[""]; ok {
+		b.WriteString("\n### Amounts with no currency\n")
+		b.WriteString("Receipts that named no currency, so sully could not tell which money they were in.\n")
+		b.WriteString(o.String())
+	}
 	return b.String()
 }
 
@@ -179,8 +238,8 @@ func (p *page) footer() string {
 	return "*Every number here was added up by sully from the receipts it found.*"
 }
 
-// perCurrency writes one sub-section per currency: the person's own under the plain title, the others
-// with their code beside it.
+// perCurrency writes the person's own currency's table under the plain title, and keeps the other
+// currencies' tables for otherCurrencies, each under a bold label such as "By month, CAD".
 func (p *page) perCurrency(title string, body func(c CurrencyTotals, first bool) string) string {
 	var b strings.Builder
 	for i, c := range p.t.Money {
@@ -188,15 +247,21 @@ func (p *page) perCurrency(title string, body func(c CurrencyTotals, first bool)
 		if text == "" {
 			continue
 		}
-		heading := title
-		switch {
-		case i == 0:
-		case c.Currency == "":
-			heading += " (no currency named)"
-		default:
-			heading += " (" + c.Currency + ")"
+		if i == 0 {
+			b.WriteString("\n### " + title + "\n" + text)
+			continue
 		}
-		b.WriteString("\n### " + heading + "\n" + text)
+		o, ok := p.others[c.Currency]
+		if !ok {
+			o = &strings.Builder{}
+			p.others[c.Currency] = o
+			p.otherCodes = append(p.otherCodes, c.Currency)
+		}
+		label := title
+		if c.Currency != "" {
+			label += ", " + c.Currency
+		}
+		o.WriteString("\n**" + label + "**\n\n" + text)
 	}
 	return b.String()
 }

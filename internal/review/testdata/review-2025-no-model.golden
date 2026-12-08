@@ -25,11 +25,6 @@ In EUR you spent **1,654.65 EUR**, and got **140.00 EUR** back in 1 refund: **1,
 | Nov   | 2,333.59 USD | ██████████████████   | Fabrikam laptop, Wool sweater                 |
 | Dec   |   741.53 USD | ██████               | Bookshelf, Gift scarves                       |
 
-### By month (EUR)
-| Month |        Spent |                      | What drove it                             |
-|-------|-------------:|----------------------|-------------------------------------------|
-| Jul   | 1,654.65 EUR | ████████████████████ | Hotel in Lisbon, 7 nights, Tour in Lisbon |
-
 ### By category
 | Category                   |        Spent | Share |                      | Change from 2024 |
 |----------------------------|-------------:|------:|----------------------|-----------------:|
@@ -43,12 +38,6 @@ In EUR you spent **1,654.65 EUR**, and got **140.00 EUR** back in 1 refund: **1,
 | Dining and takeout         |   390.18 USD |    3% | ███                  |              new |
 | Gifts and donations        |   350.00 USD |    3% | ██                   |              new |
 | Health                     |   290.00 USD |    2% | ██                   |              new |
-
-### By category (EUR)
-| Category           |        Spent | Share |                      |
-|--------------------|-------------:|------:|----------------------|
-| Travel             | 1,400.00 EUR |   85% | ████████████████████ |
-| Dining and takeout |   254.65 EUR |   15% | ████                 |
 
 ### Where it went
 | Who | Amount | Count |
@@ -74,13 +63,6 @@ In EUR you spent **1,654.65 EUR**, and got **140.00 EUR** back in 1 refund: **1,
 | **CloudBox** | 127.88 USD | 12 |
 | **Lingo** | 71.92 USD | 8 |
 | **Litware Domains** | 18.00 USD | 1 |
-
-### Where it went (EUR)
-| Who | Amount | Count |
-| --- | ---: | ---: |
-| **Tailspin Hotels** | 1,260.00 EUR | 1 |
-| **Tasca Alfama** | 254.65 EUR | 5 |
-| **Lisboa Tours** | 140.00 EUR | 1 |
 
 ### Biggest single purchases
 | When | Who | What | Amount | Link |
@@ -111,22 +93,6 @@ In EUR you spent **1,654.65 EUR**, and got **140.00 EUR** back in 1 refund: **1,
 | 1 Dec | **Proseware Relief Fund** | Donation to the relief fund | 100.00 USD | [receipt](message://%3Cm0131@mail.example%3E) |
 | 29 Nov | **Woodgrove Outfitters** | Wool sweater | 99.00 USD | [receipt](message://%3Cm0120@mail.example%3E) |
 
-### Biggest single purchases (EUR)
-| When | Who | What | Amount | Link |
-| --- | --- | --- | ---: | --- |
-| 9 Jul | **Tailspin Hotels** | Hotel in Lisbon, 7 nights | 1,260.00 EUR | [receipt](message://%3Cm0135@mail.example%3E) |
-| 9 Jul | **Lisboa Tours** | Tour in Lisbon | 140.00 EUR | [receipt](message://%3Cm0136@mail.example%3E) |
-| 12 Jul | **Tasca Alfama** | Dinner in Alfama | 88.40 EUR | [receipt](message://%3Cm0142@mail.example%3E) |
-| 10 Jul | **Tasca Alfama** | Dinner in Alfama | 62.00 EUR | [receipt](message://%3Cm0140@mail.example%3E) |
-| 13 Jul | **Tasca Alfama** | Dinner in Alfama | 41.00 EUR | [receipt](message://%3Cm0143@mail.example%3E) |
-
-- and 2 more
-
-| When | Who | What | Amount | Link |
-| --- | --- | --- | ---: | --- |
-| 9 Jul | **Tasca Alfama** | Dinner in Alfama | 38.50 EUR | [receipt](message://%3Cm0139@mail.example%3E) |
-| 11 Jul | **Tasca Alfama** | Dinner in Alfama | 24.75 EUR | [receipt](message://%3Cm0141@mail.example%3E) |
-
 ### Refunds and returns
 3 refunds, **220.39 USD** back.
 | When | Who | What | Amount | Link |
@@ -144,6 +110,46 @@ In EUR you spent **1,654.65 EUR**, and got **140.00 EUR** back in 1 refund: **1,
 | When | Who | Link |
 | --- | --- | --- |
 | 12 Sep | **Litware Home** | [open](message://%3Cm0326@mail.example%3E) |
+
+### Other currencies
+
+**By month, EUR**
+
+| Month |        Spent |                      | What drove it                             |
+|-------|-------------:|----------------------|-------------------------------------------|
+| Jul   | 1,654.65 EUR | ████████████████████ | Hotel in Lisbon, 7 nights, Tour in Lisbon |
+
+**By category, EUR**
+
+| Category           |        Spent | Share |                      |
+|--------------------|-------------:|------:|----------------------|
+| Travel             | 1,400.00 EUR |   85% | ████████████████████ |
+| Dining and takeout |   254.65 EUR |   15% | ████                 |
+
+**Where it went, EUR**
+
+| Who | Amount | Count |
+| --- | ---: | ---: |
+| **Tailspin Hotels** | 1,260.00 EUR | 1 |
+| **Tasca Alfama** | 254.65 EUR | 5 |
+| **Lisboa Tours** | 140.00 EUR | 1 |
+
+**Biggest single purchases, EUR**
+
+| When | Who | What | Amount | Link |
+| --- | --- | --- | ---: | --- |
+| 9 Jul | **Tailspin Hotels** | Hotel in Lisbon, 7 nights | 1,260.00 EUR | [receipt](message://%3Cm0135@mail.example%3E) |
+| 9 Jul | **Lisboa Tours** | Tour in Lisbon | 140.00 EUR | [receipt](message://%3Cm0136@mail.example%3E) |
+| 12 Jul | **Tasca Alfama** | Dinner in Alfama | 88.40 EUR | [receipt](message://%3Cm0142@mail.example%3E) |
+| 10 Jul | **Tasca Alfama** | Dinner in Alfama | 62.00 EUR | [receipt](message://%3Cm0140@mail.example%3E) |
+| 13 Jul | **Tasca Alfama** | Dinner in Alfama | 41.00 EUR | [receipt](message://%3Cm0143@mail.example%3E) |
+
+- and 2 more
+
+| When | Who | What | Amount | Link |
+| --- | --- | --- | ---: | --- |
+| 9 Jul | **Tasca Alfama** | Dinner in Alfama | 38.50 EUR | [receipt](message://%3Cm0139@mail.example%3E) |
+| 11 Jul | **Tasca Alfama** | Dinner in Alfama | 24.75 EUR | [receipt](message://%3Cm0141@mail.example%3E) |
 
 ## Subscriptions
 5 active at year end, costing **1,303.64 USD** a year at today's prices.
