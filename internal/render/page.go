@@ -53,7 +53,7 @@ func Page(md string, opts ...Option) (string, error) {
 		toc = nil // a contents list of one line helps no one
 	}
 	for i := range toc {
-		toc[i].Hint = o.hints[hintKey(toc[i].Name)]
+		toc[i].Hint = o.hint(toc[i].Name)
 	}
 	var buf bytes.Buffer
 	err := page.Execute(&buf, struct {
@@ -85,6 +85,18 @@ func Hints(byHeading map[string]string) Option {
 			o.hints[hintKey(h)] = hint
 		}
 	}
+}
+
+// hint finds a heading's line, also for a heading with a note in brackets after it, such as
+// "Other currencies (CAD)".
+func (o pageOptions) hint(heading string) string {
+	if h, ok := o.hints[hintKey(heading)]; ok {
+		return h
+	}
+	if i := strings.LastIndex(heading, " ("); i > 0 && strings.HasSuffix(heading, ")") {
+		return o.hints[hintKey(heading[:i])]
+	}
+	return ""
 }
 
 // hintKey matches a heading however its apostrophes and capitals were written.

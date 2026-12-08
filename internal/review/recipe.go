@@ -111,5 +111,7 @@ func Hints() map[string]string {
 	for _, s := range catalog {
 		out[s.Title] = s.About
 	}
+	out["Other currencies"] = "The money tables again, for each currency other than your main one"
+	out["Amounts with no currency"] = "Receipts that named no currency, so sully could not tell which money they were in"
 	return out
 }

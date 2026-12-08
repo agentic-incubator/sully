@@ -231,8 +231,8 @@ func TestInlineAddress(t *testing.T) {
 }
 
 func TestContentsHints(t *testing.T) {
-	md := "# T\n\n## Money (1)\n- a\n\n## Can’t unsubscribe\n- b\n\n## Other\n- c\n"
-	page, err := Page(md, Hints(map[string]string{"Money": `Receipts & "refunds"`, "Can't unsubscribe": "Lists with no way out"}))
+	md := "# T\n\n## Money (1)\n- a\n\n## Can’t unsubscribe\n- b\n\n## Other\n- c\n\n### Elsewhere (CAD, EUR)\n- d\n"
+	page, err := Page(md, Hints(map[string]string{"Money": `Receipts & "refunds"`, "Can't unsubscribe": "Lists with no way out", "Elsewhere": "Other money"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,6 +240,7 @@ func TestContentsHints(t *testing.T) {
 		`<a href="#money" title="Receipts &amp; &#34;refunds&#34;">Money</a>`,
 		`title="Lists with no way out">Can’t unsubscribe</a>`,
 		`<a href="#other">Other</a>`,
+		`title="Other money">Elsewhere (CAD, EUR)</a>`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the contents list lacks %s", want)
