@@ -122,18 +122,16 @@ func TestSubsPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(md)
-	acorn := strings.Index(text, "## A\n\n- **Acorn (News)** (news@acorn.example): 1 mail, last ")
-	zephyr := strings.Index(text, "## Z\n\n- **Zephyr Deals** (deals@zephyr.example): 2 mails, last Sun 15 Nov 2026 · to "+
-		applemailtest.GmailAddress+" and "+applemailtest.OutlookAddress+" · ")
+	head := "| When | Who | What | Count | Link |\n| --- | --- | --- | ---: | --- |\n"
+	acorn := strings.Index(text, "## A\n\n"+head+"| Fri 13 Nov 2026 | **Acorn (News)** (news@acorn.example) | to "+applemailtest.GmailAddress+" | 1 | [unsubscribe](mailto:leave@acorn.example) |\n")
+	zephyr := strings.Index(text, "## Z\n\n"+head+"| Sun 15 Nov 2026 | **Zephyr Deals** (deals@zephyr.example) | to "+
+		applemailtest.GmailAddress+" and "+applemailtest.OutlookAddress+" · one click | 2 | [unsubscribe](https://zephyr.example/out?u=%28made-up%29) |\n")
 	if acorn < 0 || zephyr < acorn || strings.Contains(text, "Riley") ||
-		!strings.Contains(text, "## Can't unsubscribe (2)\n") || !strings.Contains(text, "- **Jane Potter** (jane@pottery.example): 1 mail, last Sun 15 Nov 2026 · to "+applemailtest.GmailAddress+" · probably a vendor\n") || !strings.Contains(text, "- **Quarry Notices** (notices@quarry.example): 1 mail, last ") ||
+		!strings.Contains(text, "## Can't unsubscribe (2)\n") ||
+		!strings.Contains(text, "| Sun 15 Nov 2026 | **Jane Potter** (jane@pottery.example) | to "+applemailtest.GmailAddress+" · probably a vendor | 1 |\n") ||
+		!strings.Contains(text, "| **Quarry Notices** (notices@quarry.example) |") ||
 		strings.Index(text, "Quarry") < zephyr {
 		t.Errorf("the page is not A to Z, or lists a person:\n%s", text)
-	}
-	for _, want := range []string{"· to " + applemailtest.GmailAddress + " · [unsubscribe](mailto:leave@acorn.example)\n", "[unsubscribe](https://zephyr.example/out?u=%28made-up%29) (one click)\n"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("the page has no %q:\n%s", want, text)
-		}
 	}
 	page, err := os.ReadFile(filepath.Join(out, name+".html"))
 	if err != nil || !strings.Contains(string(page), `href="mailto:leave@acorn.example"`) {

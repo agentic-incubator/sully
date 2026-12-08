@@ -84,7 +84,7 @@ func sendersPage(senders, noLink []query.ListSender, since *time.Time, now time.
 		span = "mail since " + since.In(zone).Format("Mon 2 Jan 2006")
 	}
 	b.WriteString("Newsletters, shops and services that wrote to you, from " + span + ". " +
-		"Each line gives the way out the sender's newest mail offered; those that gave none are listed apart at the end. " +
+		"Each row gives the way out the sender's newest mail offered; those that gave none are listed apart at the end. " +
 		"sully shows these links and never opens them.\n")
 	if len(senders) == 0 && len(noLink) == 0 {
 		b.WriteString("\nNo sender of list mail yet.\n")
@@ -92,33 +92,42 @@ func sendersPage(senders, noLink []query.ListSender, since *time.Time, now time.
 	}
 	// Name the accounts when the senders between them wrote to more than one.
 	several := manyListAccounts(senders, noLink)
-	to := func(s query.ListSender) string {
+	to := func(s query.ListSender) []string {
 		if !several || len(s.Accounts) == 0 {
-			return ""
+			return nil
 		}
-		return " · to " + pageText(accountList(s.Accounts))
+		return []string{"to " + pageText(accountList(s.Accounts))}
+	}
+	who := func(s query.ListSender) string {
+		if strings.TrimSpace(s.Name) == "" {
+			return "**" + pageText(s.Email) + "**"
+		}
+		return "**" + pageText(s.Name) + "** (" + pageText(s.Email) + ")"
 	}
 	letter := ""
+	var rows []senderRow
+	flush := func() {
+		writeSenderTable(&b, rows)
+		rows = nil
+	}
 	for _, s := range senders {
 		label := strings.TrimSpace(s.Name)
 		if label == "" {
 			label = s.Email
 		}
 		if l := firstLetter(label); l != letter {
+			flush()
 			letter = l
 			b.WriteString("\n## " + letter + "\n\n")
 		}
-		b.WriteString("- **" + pageText(label) + "**")
-		if strings.TrimSpace(s.Name) != "" {
-			b.WriteString(" (" + pageText(s.Email) + ")")
-		}
-		b.WriteString(": " + count(s.Count, "mail") + ", last " + s.LastSeen.In(zone).Format("Mon 2 Jan 2006") + to(s) + " · ")
-		b.WriteString("[unsubscribe](" + pageLink(s.UnsubscribeLink) + ")")
+		r := senderRow{when: s.LastSeen.In(zone).Format("Mon 2 Jan 2006"), who: who(s), count: s.Count, what: to(s),
+			link: "[unsubscribe](" + pageLink(s.UnsubscribeLink) + ")"}
 		if s.UnsubscribeOneClick {
-			b.WriteString(" (one click)")
+			r.what = append(r.what, "one click")
 		}
-		b.WriteString("\n")
+		rows = append(rows, r)
 	}
+	flush()
 	if len(noLink) > 0 {
 		b.WriteString("\n## Can't unsubscribe (" + strconv.Itoa(len(noLink)) + ")\n\n")
 		b.WriteString("These sent list, automated or vendor mail and never gave a way to unsubscribe. " +
@@ -127,22 +136,55 @@ func sendersPage(senders, noLink []query.ListSender, since *time.Time, now time.
 			"its own domain; a school, a government office or a non-profit is never called one. " +
 			"Your mail app's block or filter rules are the way to stop them.\n\n")
 		for _, s := range noLink {
-			label := strings.TrimSpace(s.Name)
-			if label == "" {
-				label = s.Email
-			}
-			b.WriteString("- **" + pageText(label) + "**")
-			if strings.TrimSpace(s.Name) != "" {
-				b.WriteString(" (" + pageText(s.Email) + ")")
-			}
-			b.WriteString(": " + count(s.Count, "mail") + ", last " + s.LastSeen.In(zone).Format("Mon 2 Jan 2006") + to(s))
+			r := senderRow{when: s.LastSeen.In(zone).Format("Mon 2 Jan 2006"), who: who(s), count: s.Count, what: to(s)}
 			if g := query.GuessLabel(s.Guess); g != "" {
-				b.WriteString(" · " + g)
+				r.what = append(r.what, g)
 			}
-			b.WriteString("\n")
+			rows = append(rows, r)
 		}
+		flush()
 	}
 	return b.String()
+}
+
+// senderRow is one sender on the page, in the columns every brief uses: when their newest mail came,
+// who, what (the accounts, one click, a guess), how many mails, and the way out.
+type senderRow struct {
+	when, who, link string
+	what            []string
+	count           int
+}
+
+// writeSenderTable writes senders as a table. What and Link show only when a row has one.
+func writeSenderTable(b *strings.Builder, rows []senderRow) {
+	if len(rows) == 0 {
+		return
+	}
+	what, link := false, false
+	for _, r := range rows {
+		what = what || len(r.what) > 0
+		link = link || r.link != ""
+	}
+	head, rule := "| When | Who |", "| --- | --- |"
+	if what {
+		head, rule = head+" What |", rule+" --- |"
+	}
+	head, rule = head+" Count |", rule+" ---: |"
+	if link {
+		head, rule = head+" Link |", rule+" --- |"
+	}
+	b.WriteString(head + "\n" + rule + "\n")
+	for _, r := range rows {
+		line := "| " + r.when + " | " + r.who + " |"
+		if what {
+			line += " " + strings.Join(r.what, " · ") + " |"
+		}
+		line += " " + strconv.Itoa(r.count) + " |"
+		if link {
+			line += " " + r.link + " |"
+		}
+		b.WriteString(line + "\n")
+	}
 }
 
 // manyListAccounts reports whether the senders between them wrote to more than one account.
@@ -167,16 +209,16 @@ func firstLetter(label string) string {
 	return "#"
 }
 
-// pageText makes a sender's name or address safe inside a Markdown line: no marks that would make a
-// link, bold or code, and no line breaks.
+// pageText makes a sender's name or address safe inside a Markdown table cell: no marks that would make
+// a link, bold or code, no bar that would end the cell, and no line breaks.
 func pageText(s string) string {
-	return strings.NewReplacer("[", "(", "]", ")", "*", "", "`", "'", "<", "‹", ">", "›").Replace(plain(s))
+	return strings.NewReplacer("[", "(", "]", ")", "*", "", "`", "'", "<", "‹", ">", "›", "|", "/").Replace(plain(s))
 }
 
 // pageLink is an unsubscribe link as the page may hold it, or "" when it is not a web or mail link.
 // Brackets are written the way an address may write them, so they cannot end the link early.
 func pageLink(link string) string {
-	link = strings.NewReplacer("(", "%28", ")", "%29").Replace(strings.TrimSpace(link))
+	link = strings.NewReplacer("(", "%28", ")", "%29", "|", "%7C").Replace(strings.TrimSpace(link))
 	if !render.SafeLink(link) {
 		return ""
 	}
