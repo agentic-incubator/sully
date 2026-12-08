@@ -3,11 +3,13 @@ package review
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -574,3 +576,56 @@ func TestExtractKeepsNoBodyTextOnDisk(t *testing.T) {
 }
 
 var _ PurchaseStore = (*store.DB)(nil)
+
+// schemaModel is a scriptedModel that can be held to a JSON shape, as an Ollama engine can.
+type schemaModel struct {
+	*scriptedModel
+	schemas []json.RawMessage
+}
+
+func (m *schemaModel) CompleteJSON(ctx context.Context, system, instruction, input string, schema json.RawMessage) (string, error) {
+	m.mu.Lock()
+	m.schemas = append(m.schemas, schema)
+	m.mu.Unlock()
+	return m.Complete(ctx, system, instruction, input)
+}
+
+// A model that can be held to a shape is asked for the shape extract.md describes, field for field, and
+// what it answers is read and checked the same way.
+func TestExtractAsksForTheShape(t *testing.T) {
+	w := newWorld(t)
+	w.deliver(letter{From: northwind, Subject: "Your receipt NW-1042", At: on(2025, time.March, 3), Body: "Order NW-1042\nTotal: USD 42.00"})
+	model := &schemaModel{scriptedModel: &scriptedModel{answers: map[string]string{"Your receipt NW-1042": northwindAnswer}}}
+	rep, err := w.extractor(model).Run(context.Background(), ExtractOptions{Year: 2025})
+	if err != nil || rep.Purchases != 1 || len(model.schemas) != 1 {
+		t.Fatalf("report %+v, err %v, schemas %d", rep, err, len(model.schemas))
+	}
+	var schema struct {
+		Properties struct {
+			Purchases struct {
+				Items struct {
+					Required   []string                   `json:"required"`
+					Properties map[string]json.RawMessage `json:"properties"`
+				} `json:"items"`
+			} `json:"purchases"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(model.schemas[0], &schema); err != nil {
+		t.Fatal(err)
+	}
+	item := schema.Properties.Purchases.Items
+	example := regexp.MustCompile(`"(\w+)": ""`).FindAllStringSubmatch(extractPrompt, -1)
+	if len(example) == 0 || len(item.Required) != len(example) || len(item.Properties) != len(example) {
+		t.Fatalf("the shape has %d fields, extract.md %d", len(item.Required), len(example))
+	}
+	for _, f := range example {
+		if _, ok := item.Properties[f[1]]; !ok || !slices.Contains(item.Required, f[1]) {
+			t.Errorf("extract.md asks for %q and the shape lacks it", f[1])
+		}
+	}
+	for _, kind := range []string{"purchase", "refund", "subscription", "booking", "payment"} {
+		if !strings.Contains(string(item.Properties["kind"]), `"`+kind+`"`) || !strings.Contains(extractPrompt, `"`+kind+`"`) {
+			t.Errorf("the kind %q is not in both the shape and extract.md", kind)
+		}
+	}
+}

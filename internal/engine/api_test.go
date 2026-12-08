@@ -333,3 +333,34 @@ func TestStripThinking(t *testing.T) {
 		}
 	}
 }
+
+// An answer held to a JSON shape is still plain writing: the body adds the shape, and on Ollama the
+// request to skip thinking, and nothing that could hand the model a tool.
+func TestJSONRequestHasNoTools(t *testing.T) {
+	schema := json.RawMessage(`{"type":"object"}`)
+	for _, preset := range []string{"ollama", "openai"} {
+		srv := newFakeServer(t, func([]byte) (int, string) { return 200, answer(`<think>x</think>{"a":1}`, "stop") })
+		a := API{Preset: preset, BaseURL: srv.URL + "/v1", Model: "m"}
+		got, err := a.CompleteJSON(context.Background(), "sys", "do it", "{}", schema)
+		if err != nil || got != `{"a":1}` {
+			t.Fatalf("%s: got %q, err %v", preset, got, err)
+		}
+		var body map[string]json.RawMessage
+		if err := json.Unmarshal(srv.lastBody(t), &body); err != nil {
+			t.Fatal(err)
+		}
+		allowed := map[string]bool{"model": true, "messages": true, "temperature": true, "stream": true, "response_format": true, "reasoning_effort": true}
+		for k := range body {
+			if !allowed[k] {
+				t.Errorf("%s: unexpected request field %q", preset, k)
+			}
+		}
+		if want := `{"type":"json_schema","json_schema":{"name":"answer","strict":true,"schema":{"type":"object"}}}`; string(body["response_format"]) != want {
+			t.Errorf("%s: response_format = %s", preset, body["response_format"])
+		}
+		_, thinks := body["reasoning_effort"]
+		if want := preset == "ollama"; thinks != want || (want && string(body["reasoning_effort"]) != `"none"`) {
+			t.Errorf("%s: reasoning_effort = %s, sent %v, want sent %v", preset, body["reasoning_effort"], thinks, want)
+		}
+	}
+}

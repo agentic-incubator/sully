@@ -116,6 +116,11 @@ func (a API) Complete(ctx context.Context, system, instruction, input string) (s
 	if err != nil {
 		return "", err
 	}
+	return a.post(ctx, body)
+}
+
+// post sends a writing request and returns what the model wrote, without its thinking.
+func (a API) post(ctx context.Context, body []byte) (string, error) {
 	var r writeResponse
 	if err := a.do(ctx, http.MethodPost, a.endpoint(chatPath), body, &r); err != nil {
 		return "", err
@@ -134,6 +139,60 @@ func (a API) Complete(ctx context.Context, system, instruction, input string) (s
 		return "", fmt.Errorf("%s returned no answer", a.host())
 	}
 	return StripThinking(*ch.Message.Content), nil
+}
+
+// jsonRequest is a plain writing request that also asks for an answer in one JSON shape. It has no field
+// for tools or functions either: response_format only says what shape the answer takes.
+type jsonRequest struct {
+	writeRequest
+	ResponseFormat  responseFormat `json:"response_format"`
+	ReasoningEffort string         `json:"reasoning_effort,omitempty"`
+}
+
+type responseFormat struct {
+	Type       string     `json:"type"` // always "json_schema"
+	JSONSchema jsonSchema `json:"json_schema"`
+}
+
+type jsonSchema struct {
+	Name   string          `json:"name"`
+	Strict bool            `json:"strict"`
+	Schema json.RawMessage `json:"schema"`
+}
+
+// JSONRequest returns the exact JSON body CompleteJSON sends.
+func (a API) JSONRequest(system, instruction, input string, schema json.RawMessage) ([]byte, error) {
+	req := jsonRequest{
+		writeRequest: writeRequest{
+			Model: a.Model,
+			Messages: []writeMessage{
+				{Role: "system", Content: system},
+				{Role: "user", Content: instruction + "\n\n" + input},
+			},
+			Temperature: temperature,
+		},
+		ResponseFormat: responseFormat{Type: "json_schema", JSONSchema: jsonSchema{Name: "answer", Strict: true, Schema: schema}},
+	}
+	// A model that thinks before it answers (qwen, deepseek, gpt-oss) spends most of its time on that
+	// thinking, which is thrown away. For filling in a fixed shape it is not needed, so Ollama is asked
+	// to skip it. Other servers do not all know the field, so it is sent to Ollama only.
+	if a.Preset == "ollama" {
+		req.ReasoningEffort = "none"
+	}
+	return json.Marshal(req)
+}
+
+// CompleteJSON is Complete for an answer that must fit a JSON schema: the server is held to the schema
+// and, on Ollama, the model is asked not to think first. The model gets no tools.
+func (a API) CompleteJSON(ctx context.Context, system, instruction, input string, schema json.RawMessage) (string, error) {
+	if err := a.ready(); err != nil {
+		return "", err
+	}
+	body, err := a.JSONRequest(system, instruction, input, schema)
+	if err != nil {
+		return "", err
+	}
+	return a.post(ctx, body)
 }
 
 // Models lists the models the server offers (GET /models).
