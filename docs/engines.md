@@ -114,8 +114,10 @@ Two more rules hold for every engine:
 sully uses a model in two ways, with different limits.
 
 **Writing a brief or a review, and reading a receipt.** The model gets instructions and text, and it
-gives text back. It gets **no tools**: the request sully sends has no tools in it at all. Two tests in
-sully's code fail if one ever appears: `TestAPIRequestHasNoTools` for the request itself, and
+gives text back. It gets **no tools**: the request sully sends has no tools in it at all. Reading a
+receipt also tells the server the shape of the answer (a list of purchases), which is not a tool either.
+Three tests in sully's code fail if a tool ever appears: `TestAPIRequestHasNoTools` and
+`TestJSONRequestHasNoTools` for the requests themselves, and
 `TestBriefWriterGetsNoTools` for every command that has the model write or read. With `claude-code`,
 sully starts Claude Code with every tool and every add-on switched off.
 
@@ -251,7 +253,9 @@ as a snapshot and let `sully engine test` be the judge.
 | 32 GB | `qwen3.8:27b` | `gpt-oss:20b` or `gemma4:12b` | about 18 GB (lighter: 8 to 14 GB) |
 | 64 GB or more | `qwen3.6:35b` | `qwen3.8:27b` | about 23 GB (lighter: 18 GB) |
 
-Models that "think" before they answer are fine. sully drops the thinking and keeps the answer.
+Models that "think" before they answer are fine. sully drops the thinking and keeps the answer. When
+it reads receipts with Ollama, it asks the model to skip the thinking: filling in a purchase does not
+need it, and on a thinking model it makes reading receipts two to four times faster.
 
 ### Give the model enough room
 
