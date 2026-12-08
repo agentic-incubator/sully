@@ -18,6 +18,12 @@ type Engine interface {
 	Where() string
 }
 
+// JSONWriter is an engine that can be held to a JSON schema for its answer. Plain writing still: the
+// model gets no tools.
+type JSONWriter interface {
+	CompleteJSON(ctx context.Context, system, instruction, input string, schema json.RawMessage) (string, error)
+}
+
 // ModelLister is an engine that can list the models its server offers.
 type ModelLister interface {
 	Models(ctx context.Context) ([]string, error)

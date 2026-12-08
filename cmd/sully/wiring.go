@@ -202,6 +202,20 @@ func (w writer) Complete(ctx context.Context, system, instruction, input string)
 	return text, nil
 }
 
+// CompleteJSON asks for an answer in one JSON shape when the engine can be held to one, and is plain
+// Complete otherwise: the answer is checked against the shape by its reader either way.
+func (w writer) CompleteJSON(ctx context.Context, system, instruction, input string, schema json.RawMessage) (string, error) {
+	j, ok := w.eng.(engine.JSONWriter)
+	if !ok {
+		return w.Complete(ctx, system, instruction, input)
+	}
+	text, err := j.CompleteJSON(ctx, system, instruction, input, schema)
+	if err != nil {
+		return "", &engineFailure{said: engineProblem(err, w.cfg), cause: err}
+	}
+	return text, nil
+}
+
 // engineFailure is a failure of the engine, told in sully's own words. The engine's own error stays
 // reachable for errors.Is and errors.As, and is never printed.
 type engineFailure struct {

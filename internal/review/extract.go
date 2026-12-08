@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	_ "embed" // the prompt
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -226,6 +227,15 @@ func (x *Extractor) ExtractMessage(ctx context.Context, messageID int64) (Messag
 	return res, err
 }
 
+// purchaseSchema is the shape of the answer extract.md asks for, so a server that can hold the model to
+// a shape does. The answer is still read and checked as if it could be anything.
+var purchaseSchema = json.RawMessage(`{"type":"object","additionalProperties":false,"required":["purchases"],"properties":{"purchases":{"type":"array","items":{` +
+	`"type":"object","additionalProperties":false,` +
+	`"required":["kind","date","merchant","amount","currency","category","order_number","description"],"properties":{` +
+	`"kind":{"type":"string","enum":["purchase","refund","subscription","booking","payment"]},` +
+	`"date":{"type":"string"},"merchant":{"type":"string"},"amount":{"type":"string"},"currency":{"type":"string"},` +
+	`"category":{"type":"string"},"order_number":{"type":"string"},"description":{"type":"string"}}}}}}`)
+
 // errModel marks a failure of the model itself, as opposed to the mail client or the index.
 var errModel = errors.New("the model did not answer")
 
@@ -269,7 +279,12 @@ func (x *Extractor) extract(ctx context.Context, c Candidate) (MessageResult, er
 	}
 	instruction := "Categories: " + strings.Join(config.ReviewCategories, ", ") + ".\n" +
 		"The email arrived on " + at.Format("2006-01-02") + ". Note what was paid, refunded or booked in it, as JSON."
-	answer, err := x.Model.Complete(ctx, extractPrompt+"\n"+fence.Rule(), instruction, fence.Wrap(input))
+	var answer string
+	if j, ok := x.Model.(JSONModel); ok {
+		answer, err = j.CompleteJSON(ctx, extractPrompt+"\n"+fence.Rule(), instruction, fence.Wrap(input), purchaseSchema)
+	} else {
+		answer, err = x.Model.Complete(ctx, extractPrompt+"\n"+fence.Rule(), instruction, fence.Wrap(input))
+	}
 	if err != nil {
 		return res, fmt.Errorf("ask the model about message %d: %w: %w", c.MessageID, errModel, err)
 	}

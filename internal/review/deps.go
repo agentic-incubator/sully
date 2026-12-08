@@ -2,6 +2,7 @@ package review
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
@@ -15,6 +16,12 @@ import (
 // Model is plain writing: the model reads and answers, and gets no tools.
 type Model interface {
 	Complete(ctx context.Context, system, instruction, input string) (string, error)
+}
+
+// JSONModel is a Model that can be held to a JSON schema for its answer, and then answers faster: the
+// engine skips the thinking some models do first. Receipt reading uses it when the model offers it.
+type JSONModel interface {
+	CompleteJSON(ctx context.Context, system, instruction, input string, schema json.RawMessage) (string, error)
 }
 
 // BodyReader reads one message's text from the mail client's local copy, into memory only.
