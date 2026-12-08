@@ -219,3 +219,13 @@ func TestContentsLetters(t *testing.T) {
 		}
 	}
 }
+
+// A mail address in the text breaks only before its "@", a "+" or a dot; one inside a link is left alone.
+func TestInlineAddress(t *testing.T) {
+	got := Inline("to store+12@t.shop.example and [write](mailto:dana@example.org), (texasaggiestheofficialshop@a.example)")
+	want := `to <span class="addr">store<wbr>+12<wbr>@t<wbr>.shop<wbr>.example</span> and <a href="mailto:dana@example.org">write</a>, ` +
+		`<span class="addr"><span class="long">(texasaggiestheofficialshop</span><wbr>@a<wbr>.example)</span>`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}

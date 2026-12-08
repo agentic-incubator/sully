@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Block kinds.
@@ -185,6 +186,35 @@ var (
 // SafeLink reports whether an address is one the page may link to: http, https, mailto, message or mid.
 func SafeLink(address string) bool { return safeLinkRE.MatchString(address) }
 
+// addressRE finds a mail address in escaped text, with a bracket or comma right against it.
+var addressRE = regexp.MustCompile(`\(?[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+[),]?`)
+
+// addressPartRE splits an address into the pieces a line may break between: "store", "+12", "@t", ".com".
+var addressPartRE = regexp.MustCompile(`[@.+]?[^@.+]+|[@.+]`)
+
+// longPart is the length past which a piece of an address may itself break: a name of 35 letters would
+// otherwise push a table wider than the page.
+const longPart = 12
+
+// address marks a mail address so a narrow cell breaks it only before its "@", a "+" or a dot:
+// "store+123@" then "t.shopifyemail" then ".com", never in the middle of a name unless the name alone is
+// too long for a line. A bracket or comma against it stays with it.
+func address(a string) string {
+	var b strings.Builder
+	b.WriteString(`<span class="addr">`)
+	for i, part := range addressPartRE.FindAllString(a, -1) {
+		if i > 0 && strings.ContainsAny(part[:1], "@.+") {
+			b.WriteString("<wbr>")
+		}
+		if utf8.RuneCountInString(part) > longPart {
+			b.WriteString(`<span class="long">` + part + `</span>`)
+		} else {
+			b.WriteString(part)
+		}
+	}
+	return b.String() + `</span>`
+}
+
 // Inline converts inline Markdown to safe HTML. A link to anything but an http, https, mailto, message
 // or mid address is shown as its words only.
 func Inline(s string) string {
@@ -210,6 +240,7 @@ func Inline(s string) string {
 		return p[1] + keep(`<a href="`+html.EscapeString(p[2])+`">`+html.EscapeString(p[2])+`</a>`)
 	})
 	s = html.EscapeString(s)
+	s = addressRE.ReplaceAllStringFunc(s, address)
 	s = boldRE.ReplaceAllString(s, "<strong>$1</strong>")
 	s = italicRE.ReplaceAllString(s, "$1<em>$2</em>")
 	for i, h := range stash {
