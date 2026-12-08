@@ -232,4 +232,66 @@ func TestPlanCheck(t *testing.T) {
 	if err := p.check(); err != nil {
 		t.Error(err)
 	}
+	p.Runs[0].Group, p.Runs[1].Group, p.Reference = "Q", "Q", "Q"
+	if err := p.check(); err != nil {
+		t.Errorf("a reference naming a group: %v", err)
+	}
+	p.Steps = []Window{{Name: "review", Args: []string{"x"}}}
+	if err := p.check(); err == nil {
+		t.Error("a step may not take the review's name")
+	}
+}
+
+func TestReferenceIsWhatMostRunsListed(t *testing.T) {
+	run := func(name string, links ...string) *runData {
+		set := map[string]bool{}
+		for _, l := range links {
+			set[l] = true
+		}
+		return &runData{run: Run{Name: name, Group: "A", Model: "m"},
+			steps:    map[string]stepRecord{"weekly": {Step: "weekly"}},
+			briefs:   map[string]briefOut{"weekly": {}},
+			sections: map[string]map[string]*section{"weekly": {"needs-you": {Name: "needs-you", Links: set}}}}
+	}
+	runs := []*runData{run("A1", "a", "b", "c"), run("A2", "a", "b"), run("A3", "a", "x"), {run: Run{Name: "D", Model: "n"}}}
+	ref := reference(Plan{Reference: "A"}, runs)
+	got := ref.sections["weekly"]["needs-you"].Links
+	if len(got) != 2 || !got["a"] || !got["b"] {
+		t.Errorf("reference = %v, want what 2 of 3 runs listed: a and b", got)
+	}
+	if ref.steps["weekly"].Exit != 0 {
+		t.Error("the reference's step failed although every run passed")
+	}
+	if one := reference(Plan{Reference: "A2"}, runs); one != runs[1] {
+		t.Error("a reference naming one run is that run")
+	}
+	if reference(Plan{Reference: "Z"}, runs) != nil {
+		t.Error("a reference naming nothing is nil")
+	}
+}
+
+func TestMajorityReceipts(t *testing.T) {
+	buy := receiptRow{"purchase", 1000, "USD"}
+	sub := receiptRow{"subscription", 999, "USD"}
+	got := majorityReceipts([]map[int64][]receiptRow{
+		{1: {buy, buy}, 2: {sub}, 3: nil},
+		{1: {buy}, 2: {sub}},
+		{1: {buy, buy, sub}, 4: {sub}},
+	})
+	// Mail 1: buy twice in 2 of 3 runs, sub in 1. Mail 2: read by 2 of 3. Mails 3 and 4: one run each.
+	if len(got) != 2 || len(got[1]) != 2 || got[1][0] != buy || len(got[2]) != 1 {
+		t.Errorf("majority = %v", got)
+	}
+}
+
+func TestSpread(t *testing.T) {
+	if s := spread([]float64{0.5, 0.9, 0.7}, pctOf); s != "70% (50% to 90%)" {
+		t.Error(s)
+	}
+	if s := spread([]float64{3, 3}, whole); s != "3" {
+		t.Error(s)
+	}
+	if s := spread(nil, whole); s != "" {
+		t.Error(s)
+	}
 }

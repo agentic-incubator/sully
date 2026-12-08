@@ -119,8 +119,12 @@ Behind a setting, so today's way stays the default until the scores say otherwis
    - `set` holds sully settings for one run (`sully config set` keys).
    - `override` replaces fields in every request the bench's proxy forwards to the model server, such as
      `reasoning_effort`, `temperature`, `top_p` and `top_k`. A `null` takes a field out.
-   - Run the reference twice (A and A2): how far A2 is from A is the noise floor, so a smaller gap
-     between two other runs means nothing.
+   - Repeat each run with a fixed `seed` (1, 2, 3) and give the repeats one `group`. A model's results
+     wobble from run to run; the summary shows the middle of its runs and the lowest and highest. When
+     `reference` names a group, the reference is what more than half of its runs listed, and its own
+     runs scored against it show the noise floor: a smaller gap between two models means nothing.
+   - `steps` are other reports each run writes as given, such as the subscriptions page.
+   - `reports` is where the readable briefs, review and pages go, one folder per run.
 
 3. **Run it.**
 

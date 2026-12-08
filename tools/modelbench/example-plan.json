@@ -3,6 +3,7 @@
   "master": "/Users/you/bench/frozen.db",
   "base_config": "/Users/you/bench/base.toml",
   "out": "/Users/you/bench/results-1",
+  "reports": "/Users/you/Documents/sully/model-bench-1",
   "upstream": "http://127.0.0.1:11434",
   "listen": "127.0.0.1:11555",
   "unload": ["ollama", "stop", "{model}"],
@@ -13,16 +14,20 @@
     {"name": "weekly", "args": ["brief", "--rhythm", "weekly"]},
     {"name": "monthly", "args": ["brief", "--rhythm", "monthly", "--month", "2026-11"]}
   ],
+  "steps": [
+    {"name": "subs", "args": ["subs", "--page", "--json"]}
+  ],
   "review_year": 2026,
   "receipts": 100,
   "reference": "A",
   "runs": [
-    {"name": "A", "model": "qwen4:35b-a3b-q4", "note": "reference, thinking on", "override": {}},
-    {"name": "A2", "model": "qwen4:35b-a3b-q4", "note": "the reference again: the noise floor", "override": {}},
-    {"name": "B", "model": "qwen4:35b-a3b-q4", "note": "thinking off", "override": {"reasoning_effort": "none"}},
-    {"name": "D", "model": "gemma4:26b-mlx", "note": "thinking off, Google's sampling",
-     "override": {"reasoning_effort": "none", "temperature": 1.0, "top_p": 0.95, "top_k": 64}},
-    {"name": "E", "model": "gemma4:12b-mlx", "note": "thinking off", "set": {"engine.context_tokens": "65536"},
-     "override": {"reasoning_effort": "none"}}
+    {"name": "A1", "group": "A", "model": "qwen4:35b-a3b-q4", "note": "thinking on, the maker's settings",
+     "override": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "seed": 1}},
+    {"name": "A2", "group": "A", "model": "qwen4:35b-a3b-q4", "note": "thinking on, the maker's settings",
+     "override": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "seed": 2}},
+    {"name": "A3", "group": "A", "model": "qwen4:35b-a3b-q4", "note": "thinking on, the maker's settings",
+     "override": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "seed": 3}},
+    {"name": "E1", "group": "E", "model": "gemma4:12b-mlx", "note": "thinking off, the maker's settings",
+     "override": {"reasoning_effort": "none", "temperature": 1.0, "top_p": 0.95, "top_k": 64, "seed": 1}}
   ]
 }

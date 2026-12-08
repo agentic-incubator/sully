@@ -236,12 +236,7 @@ func scoreAll(ctx context.Context, p Plan) error {
 	if len(runs) == 0 {
 		return errors.New("no run has results yet")
 	}
-	var ref *runData
-	for _, d := range runs {
-		if d.run.Name == p.Reference {
-			ref = d
-		}
-	}
+	ref := reference(p, runs)
 	if err := writeSections(filepath.Join(p.Out, "sections.csv"), p, runs, ref); err != nil {
 		return err
 	}
@@ -378,14 +373,15 @@ func summary(p Plan, runs []*runData, ref *runData, calls map[callTag]callSum) s
 	sb.WriteString("# Model bench results\n\n")
 	fmt.Fprintf(&sb, "sully under test: %s.\n\n", buildOf(p.Sully))
 	if ref != nil {
-		fmt.Fprintf(&sb, "Reference run: %s. Recall is the share of the reference's linked messages a run also listed, in the sections the model writes; precision the share of a run's that the reference also listed.\n\n", ref.run.Name)
+		fmt.Fprintf(&sb, "Reference: %s. Recall is the share of the reference's linked messages a run also listed, in the sections the model writes; precision the share of a run's that the reference also listed.\n\n", ref.run.Name)
 	}
 	sb.WriteString("| Run | Model | Note |\n|---|---|---|\n")
 	for _, d := range runs {
 		fmt.Fprintf(&sb, "| %s | %s | %s |\n", d.run.Name, d.run.Model, d.run.Note)
 	}
 	for _, win := range p.Windows {
-		fmt.Fprintf(&sb, "\n## %s\n\n", win.Name)
+		fmt.Fprintf(&sb, "\n## %s\n", win.Name)
+		groupTables(&sb, win.Name, runs, ref)
 		sb.WriteString("| Run | Time | Peak memory | Calls | Cut at limit | Rows (model) | Recall | Precision | Left out | Same mail as ref |\n|---|---|---|---|---|---|---|---|---|---|\n")
 		for _, d := range runs {
 			s := d.steps[win.Name]
@@ -424,51 +420,6 @@ func summary(p Plan, runs []*runData, ref *runData, calls map[callTag]callSum) s
 			}
 			fmt.Fprintf(&sb, "| %s | %s | %s | %d | %d | %d | %s | %s | %s | %s |\n", d.run.Name, dur(s.Secs), gb(s.PeakMB), c.Calls, c.Cut,
 				len(got), recall, precision, out, match)
-		}
-		// Per section: rows over candidates, with recall against the reference.
-		names := sectionNames(win.Name, runs)
-		var model []string
-		for _, n := range names {
-			if writtenBy(n) == recipe.ByModel {
-				model = append(model, n)
-			}
-		}
-		if len(model) == 0 {
-			continue
-		}
-		sb.WriteString("\nRows listed / messages handed (recall against the reference), by section the model writes:\n\n| Section |")
-		for _, d := range runs {
-			sb.WriteString(" " + d.run.Name + " |")
-		}
-		sb.WriteString("\n|---|" + strings.Repeat("---|", len(runs)) + "\n")
-		for _, n := range model {
-			fmt.Fprintf(&sb, "| %s |", n)
-			for _, d := range runs {
-				rows := 0
-				if s := d.sections[win.Name][n]; s != nil {
-					rows = len(s.Links)
-				}
-				handed := "–" // a section with no messages of its own: the model picks from all the mail
-				if c, ok := d.briefs[win.Name].cands()[n]; ok {
-					handed = strconv.Itoa(c)
-				}
-				cell := fmt.Sprintf("%d/%s", rows, handed)
-				if ref != nil && ref != d {
-					refLinks := map[string]bool{}
-					if rs := ref.sections[win.Name][n]; rs != nil {
-						refLinks = rs.Links
-					}
-					got := map[string]bool{}
-					if s := d.sections[win.Name][n]; s != nil {
-						got = s.Links
-					}
-					if r := pct(agree(refLinks, got).recall()); r != "" {
-						cell += " (" + r + "%)"
-					}
-				}
-				sb.WriteString(" " + cell + " |")
-			}
-			sb.WriteString("\n")
 		}
 	}
 	if p.ReviewYear > 0 {
@@ -515,4 +466,240 @@ func summary(p Plan, runs []*runData, ref *runData, calls map[callTag]callSum) s
 		}
 	}
 	return sb.String()
+}
+
+// reference is the run the plan names, or, for a group of repeated runs, a run made of what most of
+// them listed: a message counts when more than half the runs listed it in that section, and a receipt
+// row when more than half the runs that read its mail wrote it.
+func reference(p Plan, runs []*runData) *runData {
+	var members []*runData
+	for _, d := range runs {
+		if d.run.Name == p.Reference {
+			return d
+		}
+		if d.run.group() == p.Reference {
+			members = append(members, d)
+		}
+	}
+	switch len(members) {
+	case 0:
+		return nil
+	case 1:
+		return members[0]
+	}
+	first := members[0]
+	c := &runData{run: Run{Name: fmt.Sprintf("%s (what most of its %d runs listed)", p.Reference, len(members)), Group: p.Reference, Model: first.run.Model},
+		steps: map[string]stepRecord{}, briefs: first.briefs, sections: map[string]map[string]*section{}}
+	half := len(members) / 2
+	for name, st := range first.steps {
+		ok := 0
+		for _, m := range members {
+			if ms := m.steps[name]; ms.Exit == 0 && ms.Problem == "" {
+				ok++
+			}
+		}
+		st.Exit, st.Problem = 0, ""
+		if ok <= half {
+			st.Exit, st.Problem = 1, "most of the reference's runs failed"
+		}
+		c.steps[name] = st
+	}
+	for win := range first.briefs {
+		votes := map[string]map[string]int{}
+		for _, m := range members {
+			for name, sec := range m.sections[win] {
+				if votes[name] == nil {
+					votes[name] = map[string]int{}
+				}
+				for l := range sec.Links {
+					votes[name][l]++
+				}
+			}
+		}
+		secs := map[string]*section{}
+		for name, v := range votes {
+			sec := &section{Name: name, Links: map[string]bool{}}
+			for l, n := range v {
+				if n > half {
+					sec.Links[l] = true
+				}
+			}
+			secs[name] = sec
+		}
+		c.sections[win] = secs
+	}
+	var rcpts []map[int64][]receiptRow
+	for _, m := range members {
+		if m.receipts != nil {
+			rcpts = append(rcpts, m.receipts)
+		}
+	}
+	if len(rcpts) > 0 {
+		c.receipts = majorityReceipts(rcpts)
+	}
+	return c
+}
+
+// majorityReceipts keeps the mails more than half the runs read, and for each the rows more than half
+// of those runs wrote (a row written twice in a mail counts twice).
+func majorityReceipts(runs []map[int64][]receiptRow) map[int64][]receiptRow {
+	read := map[int64]int{}
+	for _, r := range runs {
+		for id := range r {
+			read[id]++
+		}
+	}
+	out := map[int64][]receiptRow{}
+	for id, n := range read {
+		if n*2 <= len(runs) {
+			continue
+		}
+		// For each row, how many times each run wrote it; keep the median count.
+		counts := map[receiptRow][]int{}
+		for _, r := range runs {
+			rows, ok := r[id]
+			if !ok {
+				continue
+			}
+			per := map[receiptRow]int{}
+			for _, row := range rows {
+				per[row]++
+			}
+			for row, k := range per {
+				counts[row] = append(counts[row], k)
+			}
+		}
+		out[id] = []receiptRow{}
+		for row, ks := range counts {
+			for len(ks) < n {
+				ks = append(ks, 0)
+			}
+			slices.Sort(ks)
+			for range ks[len(ks)/2] {
+				out[id] = append(out[id], row)
+			}
+		}
+	}
+	return out
+}
+
+// groups lists the runs by group, in the plan's order.
+func groups(runs []*runData) (names []string, by map[string][]*runData) {
+	by = map[string][]*runData{}
+	for _, d := range runs {
+		g := d.run.group()
+		if by[g] == nil {
+			names = append(names, g)
+		}
+		by[g] = append(by[g], d)
+	}
+	return names, by
+}
+
+// spread writes the middle value of a list, and the lowest and highest when there are several.
+func spread(vals []float64, format func(float64) string) string {
+	if len(vals) == 0 {
+		return ""
+	}
+	v := slices.Clone(vals)
+	slices.Sort(v)
+	mid := v[len(v)/2]
+	if len(v)%2 == 0 {
+		mid = (v[len(v)/2-1] + v[len(v)/2]) / 2
+	}
+	if len(v) == 1 || v[0] == v[len(v)-1] {
+		return format(mid)
+	}
+	return fmt.Sprintf("%s (%s to %s)", format(mid), format(v[0]), format(v[len(v)-1]))
+}
+
+func pctOf(f float64) string { return strconv.FormatFloat(f*100, 'f', 0, 64) + "%" }
+func whole(f float64) string { return strconv.FormatFloat(f, 'f', 0, 64) }
+
+// groupTables writes, for one window, a line per model (its repeats together) and a table of the
+// sections the model writes: the middle of each model's repeats, with the lowest and highest.
+func groupTables(sb *strings.Builder, win string, runs []*runData, ref *runData) {
+	names, by := groups(runs)
+	fmt.Fprintf(sb, "\nBy model, the middle of its runs (lowest to highest):\n\n| Model | Runs | Time | Rows (model) | Recall | Precision | Left out (runs) |\n|---|---|---|---|---|---|---|\n")
+	for _, g := range names {
+		var secs, rows, recall, precision []float64
+		leftCount := map[string]int{}
+		for _, d := range by[g] {
+			st := d.steps[win]
+			if st.Exit != 0 || st.Problem != "" {
+				leftCount["failed"]++
+				continue
+			}
+			secs = append(secs, st.Secs)
+			got := modelLinks(d.sections[win])
+			rows = append(rows, float64(len(got)))
+			var refSecs map[string]*section
+			if ref != nil {
+				refSecs = ref.sections[win]
+				a := agree(modelLinks(refSecs), got)
+				if r := a.recall(); r >= 0 {
+					recall = append(recall, r)
+				}
+				if p := a.precision(); p >= 0 {
+					precision = append(precision, p)
+				}
+			}
+			for _, n := range leftOut(d.briefs[win].cands(), d.sections[win], refSecs) {
+				leftCount[n]++
+			}
+		}
+		var left []string
+		for _, n := range slices.Sorted(maps.Keys(leftCount)) {
+			left = append(left, fmt.Sprintf("%s (%d)", n, leftCount[n]))
+		}
+		fmt.Fprintf(sb, "| %s | %d | %s | %s | %s | %s | %s |\n", g, len(by[g]), spread(secs, func(f float64) string { return dur(f) }),
+			spread(rows, whole), spread(recall, pctOf), spread(precision, pctOf), strings.Join(left, ", "))
+	}
+	var model []string
+	for _, n := range sectionNames(win, runs) {
+		if writtenBy(n) == recipe.ByModel {
+			model = append(model, n)
+		}
+	}
+	if len(model) == 0 {
+		return
+	}
+	sb.WriteString("\nRows each section listed, the middle of each model's runs (recall against the reference). \"Handed\" is how many messages sully gave that section; – means it has none of its own, and the model picks from all the mail.\n\n| Section | Handed |")
+	for _, g := range names {
+		sb.WriteString(" " + g + " |")
+	}
+	sb.WriteString("\n|---|---|" + strings.Repeat("---|", len(names)) + "\n")
+	for _, n := range model {
+		handed := "–"
+		if c, ok := runs[0].briefs[win].cands()[n]; ok {
+			handed = strconv.Itoa(c)
+		}
+		fmt.Fprintf(sb, "| %s | %s |", n, handed)
+		for _, g := range names {
+			var rows, recall []float64
+			for _, d := range by[g] {
+				got := map[string]bool{}
+				if s := d.sections[win][n]; s != nil {
+					got = s.Links
+				}
+				rows = append(rows, float64(len(got)))
+				if ref != nil {
+					refLinks := map[string]bool{}
+					if rs := ref.sections[win][n]; rs != nil {
+						refLinks = rs.Links
+					}
+					if r := agree(refLinks, got).recall(); r >= 0 {
+						recall = append(recall, r)
+					}
+				}
+			}
+			cell := spread(rows, whole)
+			if len(recall) > 0 {
+				cell += " (" + spread(recall, pctOf) + ")"
+			}
+			sb.WriteString(" " + cell + " |")
+		}
+		sb.WriteString("\n")
+	}
+	sb.WriteString("\nEach run:\n\n")
 }

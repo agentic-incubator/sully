@@ -167,10 +167,17 @@ func (b *bench) runOne(ctx context.Context, r Run) error {
 	if err := cloneFile(p.BaseConfig, filepath.Join(dir, "config.toml")); err != nil {
 		return fmt.Errorf("copying the settings: %w", err)
 	}
+	reports := filepath.Join(dir, "briefs")
+	if p.Reports != "" {
+		reports = filepath.Join(p.Reports, r.Name)
+	}
+	if err := os.MkdirAll(reports, 0o700); err != nil {
+		return err
+	}
 	set := map[string]string{
 		"engine.base_url":  "http://" + p.Listen + "/v1",
 		"engine.model":     r.Model,
-		"brief.output_dir": filepath.Join(dir, "briefs"),
+		"brief.output_dir": reports,
 	}
 	for k, v := range r.Set {
 		set[k] = v
@@ -193,9 +200,12 @@ func (b *bench) runOne(ctx context.Context, r Run) error {
 		args := append(slices.Clone(w.Args), "--dry-run", "--no-sync", "--json")
 		steps = append(steps, b.step(ctx, r, dir, w.Name, args))
 	}
+	for _, s := range p.Steps {
+		steps = append(steps, b.step(ctx, r, dir, s.Name, s.Args))
+	}
 	if p.ReviewYear > 0 {
 		y := strconv.Itoa(p.ReviewYear)
-		steps = append(steps, b.step(ctx, r, dir, "review", []string{"review", "--year", y, "--out", filepath.Join(dir, "review"), "--json"}))
+		steps = append(steps, b.step(ctx, r, dir, "review", []string{"review", "--year", y, "--out", reports, "--json"}))
 		if p.Receipts > 0 {
 			steps = append(steps, b.step(ctx, r, dir, "receipts", []string{"extract", "--year", y, "--again", "--limit", strconv.Itoa(p.Receipts), "--json"}))
 		}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"time"
 )
 
@@ -21,10 +22,17 @@ type Plan struct {
 	MemMatch   []string `json:"mem_match"`   // processes whose memory is the model server's, by command line
 	Timeout    string   `json:"timeout"`     // the longest one step may take, like "90m"
 	Windows    []Window `json:"windows"`
-	ReviewYear int      `json:"review_year"` // 0 skips the yearly review
-	Receipts   int      `json:"receipts"`    // how many receipt mails to read again; 0 skips it
-	Reference  string   `json:"reference"`   // the run the others are scored against
-	Runs       []Run    `json:"runs"`
+	// Steps are other sully commands each run does as given, such as ["subs", "--page", "--json"].
+	Steps []Window `json:"steps"`
+	// Reports is a folder for the readable reports (briefs, review, pages), one folder per run inside
+	// it. "" keeps them in each run's results folder.
+	Reports    string `json:"reports"`
+	ReviewYear int    `json:"review_year"` // 0 skips the yearly review
+	Receipts   int    `json:"receipts"`    // how many receipt mails to read again; 0 skips it
+	// Reference is the run, or the group of repeated runs, the others are scored against. For a group,
+	// the reference lists what most of its runs listed.
+	Reference string `json:"reference"`
+	Runs      []Run  `json:"runs"`
 }
 
 // Window is one brief, by the arguments that pick its mail: ["brief", "--since", "2026-12-01"].
@@ -36,7 +44,9 @@ type Window struct {
 
 // Run is one model with its settings.
 type Run struct {
-	Name  string `json:"name"`
+	Name string `json:"name"`
+	// Group names the model and settings a run repeats, such as "A" for A1, A2 and A3. "" = Name.
+	Group string `json:"group"`
 	Model string `json:"model"`
 	Note  string `json:"note"`
 	// Set are sully settings for this run, set with `sully config set`.
@@ -75,17 +85,27 @@ func (p Plan) check() error {
 	if _, err := p.timeout(); err != nil {
 		errs = append(errs, fmt.Errorf("timeout: %w", err))
 	}
-	names := map[string]bool{}
+	names, groups := map[string]bool{}, map[string]bool{}
 	for _, r := range p.Runs {
 		need(r.Name != "" && !names[r.Name], "runs: each needs a name of its own")
 		need(r.Model != "", "runs: each needs a model")
-		names[r.Name] = true
+		names[r.Name], groups[r.group()] = true, true
 	}
-	need(p.Reference == "" || names[p.Reference], "reference: must name a run")
-	for _, w := range p.Windows {
-		need(w.Name != "" && len(w.Args) > 0, "windows: each needs a name and arguments")
+	need(p.Reference == "" || names[p.Reference] || groups[p.Reference], "reference: must name a run or a group")
+	steps := map[string]bool{"review": true, "receipts": true}
+	for _, w := range append(slices.Clone(p.Windows), p.Steps...) {
+		need(w.Name != "" && len(w.Args) > 0, "windows and steps: each needs a name and arguments")
+		need(!steps[w.Name], "windows and steps: each needs a name of its own (review and receipts are taken)")
+		steps[w.Name] = true
 	}
 	return errors.Join(errs...)
+}
+
+func (r Run) group() string {
+	if r.Group != "" {
+		return r.Group
+	}
+	return r.Name
 }
 
 func (p Plan) timeout() (time.Duration, error) {
