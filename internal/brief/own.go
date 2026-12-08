@@ -631,8 +631,8 @@ func (c *collector) unsubscribeOwn() error {
 			if !okWithout {
 				continue
 			}
-			if ls.Vendor {
-				line += " · probably a vendor"
+			if g := query.GuessLabel(ls.Guess); g != "" {
+				line += " · " + g
 			}
 			if sum, ok := c.summary(ls.LatestID); ok {
 				if m := c.number(sum); m != nil {

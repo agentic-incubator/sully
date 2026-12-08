@@ -122,8 +122,9 @@ func sendersPage(senders, noLink []query.ListSender, since *time.Time, now time.
 	if len(noLink) > 0 {
 		b.WriteString("\n## Can't unsubscribe (" + strconv.Itoa(len(noLink)) + ")\n\n")
 		b.WriteString("These sent list, automated or vendor mail and never gave a way to unsubscribe. " +
-			"\"Probably a vendor\" is a guess: you never wrote to them, and their subjects look like receipts or their " +
-			"domain also sends list mail. " +
+			"\"Probably a vendor\" and \"probably a business or organization\" are guesses: you never wrote to them, " +
+			"and their subjects look like receipts or their domain also sends list mail. A vendor sends receipts from " +
+			"its own domain; a school, a government office or a non-profit is never called one. " +
 			"Your mail app's block or filter rules are the way to stop them.\n\n")
 		for _, s := range noLink {
 			label := strings.TrimSpace(s.Name)
@@ -135,8 +136,8 @@ func sendersPage(senders, noLink []query.ListSender, since *time.Time, now time.
 				b.WriteString(" (" + pageText(s.Email) + ")")
 			}
 			b.WriteString(": " + count(s.Count, "mail") + ", last " + s.LastSeen.In(zone).Format("Mon 2 Jan 2006") + to(s))
-			if s.Vendor {
-				b.WriteString(" · probably a vendor")
+			if g := query.GuessLabel(s.Guess); g != "" {
+				b.WriteString(" · " + g)
 			}
 			b.WriteString("\n")
 		}

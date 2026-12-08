@@ -143,6 +143,8 @@ func TestListSendersVendors(t *testing.T) {
 	kim := bridge.Address{Name: "Kim Ode", Email: "kim@studio.example"}
 	in("v1@potterystudio.example", jane, "Invoice 88 for the class", false)
 	in("v2@shop.example", sam, "Your new store credit", false)
+	school := bridge.Address{Name: "Lincoln Elementary", Email: "office@lincoln.k12.example"}
+	in("v3@lincoln.k12.example", school, "Receipt for the lunch account", false)
 	in("p1@shop.example", lee, "Coffee on Friday?", false)
 	in("p2@studio.example", kim, "Invoice for the photos", true) // answered
 	mb.put(msg{account: "g", folder: "[Gmail]/Sent Mail", id: "s1@gmail.example", from: dana, to: []bridge.Address{lee},
@@ -159,9 +161,11 @@ func TestListSendersVendors(t *testing.T) {
 	for _, s := range got {
 		by[s.Email] = s
 	}
-	for _, email := range []string{jane.Email, sam.Email} {
-		if s, ok := by[email]; !ok || !s.Vendor || s.UnsubscribeLink != "" {
-			t.Errorf("%s should be listed as a probable vendor: %+v (listed %v)", email, s, ok)
+	// Receipts from a business's own domain make a vendor; a domain that only sends list mail, or a
+	// school's, makes a business or organization.
+	for email, want := range map[string]string{jane.Email: GuessVendor, sam.Email: GuessOrganization, school.Email: GuessOrganization} {
+		if s, ok := by[email]; !ok || s.Guess != want || s.UnsubscribeLink != "" {
+			t.Errorf("%s should be listed with the guess %q: %+v (listed %v)", email, want, s, ok)
 		}
 	}
 	for _, email := range []string{lee.Email, kim.Email, "ari@contoso.example", "priya@northwind.example"} {
@@ -169,7 +173,21 @@ func TestListSendersVendors(t *testing.T) {
 			t.Errorf("%s is a person and is listed: %+v", email, s)
 		}
 	}
-	if deals := by["deals@shop.example"]; deals.Vendor || deals.Count == 0 {
+	if deals := by["deals@shop.example"]; deals.Guess != "" || deals.Count == 0 {
 		t.Errorf("list mail is not a guess: %+v", deals)
+	}
+}
+
+func TestGuessLabelAndOrganizationDomain(t *testing.T) {
+	if GuessLabel(GuessVendor) != "probably a vendor" || GuessLabel(GuessOrganization) != "probably a business or organization" || GuessLabel("") != "" {
+		t.Error("the guess labels changed")
+	}
+	for domain, want := range map[string]bool{
+		"lincoln.k12.example": true, "city.gov": true, "uni.ac.uk": true, "health.gov.au": true, "redcross.org": true,
+		"shop.example": false, "org.example": false, "edu-shop.com": false,
+	} {
+		if got := organizationDomain(domain); got != want {
+			t.Errorf("organizationDomain(%q) = %v, want %v", domain, got, want)
+		}
 	}
 }

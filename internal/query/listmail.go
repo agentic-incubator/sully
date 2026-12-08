@@ -28,11 +28,31 @@ type ListSender struct {
 	UnsubscribeOneClick bool `json:"unsubscribe_one_click"`
 	// Accounts are the person's accounts their mail in the span arrived in, the one with most first.
 	Accounts []string `json:"accounts"`
-	// Vendor is true for a sender whose mail carries no list header and comes from an address a person
-	// could write from, but who is probably a business: the person never wrote to them, and their
+	// Guess is set for a sender whose mail carries no list header and comes from an address a person
+	// could write from, but who is probably not a person: the person never wrote to them, and their
 	// subjects look like receipts or their domain also sends list mail. Someone the person answered, or
-	// at the domain of one of their own accounts, is never one. A guess, and shown as one.
-	Vendor bool `json:"vendor"`
+	// at the domain of one of their own accounts, never gets one. GuessVendor when the subjects look
+	// like receipts from a business's own domain; GuessOrganization otherwise, and always for a school,
+	// a government office or a non-profit by its domain (.edu, .gov, .org, k12 and the like). A guess,
+	// and shown as one. Empty for list mail, which needs no guess.
+	Guess string `json:"guess,omitempty"`
+}
+
+// The guesses about a sender of mail with no list header.
+const (
+	GuessVendor       = "vendor"
+	GuessOrganization = "organization"
+)
+
+// GuessLabel is how a guess reads in a list: "probably a vendor".
+func GuessLabel(guess string) string {
+	switch guess {
+	case GuessVendor:
+		return "probably a vendor"
+	case GuessOrganization:
+		return "probably a business or organization"
+	}
+	return ""
 }
 
 // ListSenders lists the senders of list, automated and vendor mail received from start (included) to
@@ -161,7 +181,10 @@ func (e *Engine) ListSenders(ctx context.Context, start, end time.Time) ([]ListS
 			if s.person || written[s.addressID] || (!s.receipt && !vendorDomain) {
 				continue
 			}
-			s.Vendor = true
+			s.Guess = GuessOrganization
+			if s.receipt && !freeMailDomain(s.domain) && !organizationDomain(s.domain) {
+				s.Guess = GuessVendor
+			}
 		}
 		ls := s.ListSender
 		ls.Accounts = make([]string, 0, len(s.perAccount))
@@ -180,6 +203,23 @@ func (e *Engine) ListSenders(ctx context.Context, start, end time.Time) ([]ListS
 	}
 	SortAToZ(out)
 	return out, nil
+}
+
+// organizationDomain reports whether a domain's ending says it belongs to a school, a government or a
+// non-profit: .edu, .gov, .mil, .org, .int, a k12 domain, and their country forms such as .ac.uk or
+// .gov.au.
+func organizationDomain(domain string) bool {
+	labels := strings.Split(strings.ToLower(strings.TrimSuffix(domain, ".")), ".")
+	for i, l := range labels {
+		if i == 0 {
+			continue // the name itself says nothing
+		}
+		switch l {
+		case "edu", "gov", "mil", "org", "int", "k12", "ac", "govt", "school", "sch":
+			return true
+		}
+	}
+	return false
 }
 
 // freeMailDomain reports whether anyone can have an address at a domain, so that it says nothing about
