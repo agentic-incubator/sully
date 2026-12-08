@@ -155,7 +155,7 @@ func writeRhythm(ctx context.Context, a *app, deps brief.Deps, cfg config.Config
 func writeReview(ctx context.Context, a *app, cfg config.Config, db *store.DB, run brief.RhythmRun, f briefFlags, now time.Time, view briefView) (briefView, error) {
 	view.WindowStart, view.WindowEnd = run.Window.Start.Format(time.RFC3339), run.Window.End.Format(time.RFC3339)
 	if !f.dryRun { // reading receipts notes what it read: a dry run notes nothing
-		ex, runErr, err := extractYear(ctx, a, run.Year, 0)
+		ex, runErr, err := extractYear(ctx, a, run.Year, 0, time.Time{})
 		switch {
 		case errors.Is(err, errEngineMayNotRead):
 			view.Reason = "no receipts were read, because the engine is not on this computer; the review adds up what was read before"

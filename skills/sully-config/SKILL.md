@@ -170,7 +170,7 @@ Run without `--yes`, each of these only asks and changes nothing. Before adding 
 | They want | Run |
 | --- | --- |
 | To leave review sections out | `sully config set review.skip work,people` |
-| Amounts with a bare "$" read as their currency | `sully config set review.currency CAD` |
+| Amounts with a bare "$" read as their currency | `sully config set review.currency CAD` (unset, sully uses the region the computer is set to) |
 | A shop always counted in one category | `sully config set "review.merchants.Northwind Market" Groceries` |
 
 The sully-brief skill writes the review.

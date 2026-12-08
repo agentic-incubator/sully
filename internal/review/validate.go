@@ -32,6 +32,10 @@ const (
 	KindRefund       = "refund"
 	KindSubscription = "subscription"
 	KindBooking      = "booking"
+	// KindPayment is a card bill, a loan or a pay-later instalment paid off. The money was spent
+	// already, in the purchases the card or the loan paid for, so such a row is never kept: counting
+	// it would count the same money twice.
+	KindPayment = "payment"
 )
 
 // categoryOther is where anything outside the fixed list goes.
@@ -51,6 +55,7 @@ const (
 	reasonAmountUnread    = "the amount could not be read as money"
 	reasonAmountMissing   = "the amount is not in the mail"
 	reasonAmountAbsurd    = "the amount is too large to be a receipt"
+	reasonPayment         = "it pays off a card, a loan or a pay-later plan, so the money was counted where it was spent"
 )
 
 // mailFacts is what a row is checked against: the mail's metadata and the text Go read from it.
@@ -268,6 +273,9 @@ func (c checker) check(raw rawRow, m mailFacts) (row store.Purchase, reason stri
 		return row, reasonAmountAbsurd
 	}
 	kind := strings.ToLower(strings.TrimSpace(raw.Kind))
+	if kind == KindPayment {
+		return store.Purchase{}, reasonPayment
+	}
 	switch kind {
 	case KindPurchase, KindRefund, KindSubscription, KindBooking:
 	default:

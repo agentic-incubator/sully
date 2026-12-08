@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -236,8 +237,16 @@ func TestExtractWhenTheEngineFails(t *testing.T) {
 	res := w.sully("extract", "--year", "2025", "--json")
 	v := w.parse("extract --json", res.stdout)
 	if res.code != exitFailure || path(t, v, "stopped") != true || path(t, v, "purchases") != float64(0) || path(t, v, "unreadable") == float64(0) ||
-		!strings.Contains(res.stderr, "run the same command again") {
+		!strings.Contains(res.stderr, "`sully extract --year 2025` goes on") {
 		t.Errorf("extract with a failing engine: exit %d, %v\n%s", res.code, v, res.stderr)
+	}
+	// Read again, it says the moment to pass back, so the next run goes on where this one stopped.
+	again := w.sully("extract", "--year", "2025", "--again")
+	if again.code != exitFailure || !regexp.MustCompile("`sully extract --year 2025 --again-before \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d` goes on").MatchString(again.stderr) {
+		t.Errorf("extract --again with a failing engine: exit %d\n%s", again.code, again.stderr)
+	}
+	if bad := w.sully("extract", "--year", "2025", "--again-before", "yesterday"); bad.code == 0 {
+		t.Errorf("--again-before yesterday was taken")
 	}
 	if said := res.stdout + res.stderr; strings.Contains(said, canary) || strings.Contains(said, bodySentinel) || strings.Contains(said, "Total: USD") {
 		t.Errorf("extract printed what the engine's server quoted from a mail:\n%s", said)

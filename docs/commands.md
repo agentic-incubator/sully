@@ -66,6 +66,7 @@ archive pass, and how to schedule it with `archive.every`, `archive.at` and `arc
 | `sully brief --next` | when each brief is next due, and what it will cover |
 | `sully review --year Y` | write the year in your mail: money first, then the rest |
 | `sully extract --year Y` | read a year's receipts, so the review can add them up |
+| `sully extract --year Y --again` | read the year's receipts again, after a newer sully or a better engine |
 
 What a brief looks like, every section it can have, and the weekly, monthly and yearly briefs are in
 [brief.md](brief.md).

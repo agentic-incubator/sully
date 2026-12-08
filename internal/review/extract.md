@@ -9,7 +9,7 @@ Answer with JSON only, nothing before it and nothing after it:
 
 Write one object for each order, charge, refund or booking in the email. One per order, not one per item.
 
-- kind: "purchase", "refund" (money came back), "subscription" (a charge that repeats) or "booking" (a flight, hotel, car, train or tour).
+- kind: "purchase", "refund" (money came back), "subscription" (a charge that repeats), "booking" (a flight, hotel, car, train or tour) or "payment" (paying off a credit card bill, a loan, or one instalment of a buy-now-pay-later plan: the money was already spent somewhere else). A utility, phone, rent or insurance bill that was paid is a "purchase", not a "payment".
 - date: the day it was paid or ordered, as YYYY-MM-DD.
 - merchant: who was paid, named as the email names them.
 - amount: the total that was charged, copied exactly as the email shows it, in quotes: "1,234.56".

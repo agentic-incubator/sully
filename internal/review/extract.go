@@ -56,6 +56,10 @@ type ExtractOptions struct {
 	// Start up to End. A brief uses it to read its own window's receipts before it is written.
 	Start, End time.Time
 	Limit      int // the most mails to read in this run; 0 = all of them
+	// ReadBefore, when set, has the mail read for purchases before that moment read again, as well
+	// as the mail not read yet: `sully extract --again`, after a better prompt or a better model.
+	// Its rows are replaced by what the second reading finds.
+	ReadBefore time.Time
 	// Progress is called after each mail: how many of the waiting mails have been looked at.
 	Progress func(done, total int)
 }
@@ -131,9 +135,9 @@ func (x *Extractor) logf(format string, args ...any) {
 }
 
 // Run reads the receipt-like mail of a year that has not been read yet, oldest first, and stores what
-// it finds. It can be stopped and run again: a mail that was read is never read twice, and a mail that
-// could not be read (not downloaded, or the model failed on it) is left for the next run without
-// holding up the rest.
+// it finds (and, with ReadBefore, the mail read before then again). It can be stopped and run again: a
+// mail that was read is not read twice, and a mail that could not be read (not downloaded, or the
+// model failed on it) is left for the next run without holding up the rest.
 func (x *Extractor) Run(ctx context.Context, opts ExtractOptions) (ExtractReport, error) {
 	var rep ExtractReport
 	if err := x.ready(); err != nil {
@@ -145,7 +149,13 @@ func (x *Extractor) Run(ctx context.Context, opts ExtractOptions) (ExtractReport
 	if span {
 		start, end = opts.Start, opts.End
 	}
-	waiting, err := CandidatesBetween(ctx, x.RO, start, end)
+	var waiting []Candidate
+	var err error
+	if opts.ReadBefore.IsZero() {
+		waiting, err = CandidatesBetween(ctx, x.RO, start, end)
+	} else {
+		waiting, err = CandidatesReadBefore(ctx, x.RO, start, end, opts.ReadBefore)
+	}
 	if err != nil {
 		return rep, err
 	}
