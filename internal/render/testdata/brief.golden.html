@@ -36,9 +36,13 @@
    
   .toc ol { display: flex; flex-wrap: wrap; }
   .toc li { flex: 0 0 100%; }
-  .toc li.letter { flex: 0 0 25%; justify-content: center; padding: 2px 0; box-sizing: border-box; }
-  .toc li.letter a { display: block; width: 100%; padding: 6px 12px; box-sizing: border-box; text-align: center; border-radius: 8px; }
-  .toc li.letter a:hover { background: var(--accent-soft); }
+  .toc li.letter { flex: 0 0 25%; justify-content: center; padding: 3px; box-sizing: border-box; }
+  .toc li.letter a {
+    display: block; width: 100%; padding: 6px 12px; box-sizing: border-box; text-align: center; font-weight: 700;
+    border: 1px solid var(--rule); border-radius: 8px;
+  }
+   
+  .toc li.letter a:hover, .toc li.letter a:focus-visible { background: var(--link); border-color: var(--link); color: var(--card); outline: none; }
   .toc a { color: var(--ink); border: 0; }
   .folds { display: flex; gap: 6px; margin: 0 0 10px; }
   .folds button {
