@@ -260,13 +260,20 @@ func (st *stitcher) layout(ref, limit int) string {
 	if st.glance != "" {
 		out.WriteString("\n" + st.expand(st.glance) + "\n")
 	}
+	last := "" // the section written just before
 	for _, s := range st.r.Sections {
 		l := limit
 		if referenceList(s.Name) && ref != 0 {
 			l = ref
 		}
 		if body, n := st.section(s, l); body != "" {
-			out.WriteString("\n## " + recipe.Heading(s.Heading, n) + "\n\n" + body)
+			// Can't unsubscribe is a part of Unsubscribe when that list is shown right above it.
+			level := "## "
+			if s.Name == recipe.NoUnsubscribe && last == recipe.Unsubscribe {
+				level = "### "
+			}
+			out.WriteString("\n" + level + recipe.Heading(s.Heading, n) + "\n\n" + body)
+			last = s.Name
 		}
 	}
 	if f := st.filed(); f != "" {

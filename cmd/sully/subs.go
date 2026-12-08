@@ -18,7 +18,7 @@ var subsCommand = command{
 	},
 	notes: "For each sender that keeps writing and gave a way to unsubscribe, sully shows how often they write,\n" +
 		"when they last did, how much of their mail you never opened, and that unsubscribe link. Senders that\n" +
-		"gave no link are listed apart at the end, under \"No unsubscribe link\". sully only shows the link.\n" +
+		"gave no link are listed apart at the end, under \"Can't unsubscribe\". sully only shows the link.\n" +
 		"It never opens it and never unsubscribes for you: that stays your choice.\n\n" +
 		"With more than one account, the senders are grouped by the account they write to most, and a sender\n" +
 		"who writes to more than one says so. In --json, \"accounts\" lists them, the busiest first.\n\n" +
@@ -145,7 +145,7 @@ func runSubs(ctx context.Context, a *app, args []string) error {
 		a.out("\n%s. sully shows the unsubscribe links and never opens them.\n", count(len(view.Subscriptions), "sender"))
 	}
 	if len(view.NoLink) > 0 {
-		a.out("\nNo unsubscribe link (%d): these keep writing and never gave a way out\n\n", len(view.NoLink))
+		a.out("\nCan't unsubscribe (%d): these keep writing and never gave a way out\n\n", len(view.NoLink))
 		for _, s := range view.NoLink {
 			printSub(a, s)
 		}

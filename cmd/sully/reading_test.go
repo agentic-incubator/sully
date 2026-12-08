@@ -242,7 +242,7 @@ func TestSubs(t *testing.T) {
 		t.Errorf("a person who wrote once is listed as a subscription:\n%s", res.stdout)
 	}
 	// The bill gave no way out: it is listed apart, after the ways out.
-	apart := "\nNo unsubscribe link (1): these keep writing and never gave a way out\n\nContoso Billing <billing@contoso.example>\n"
+	apart := "\nCan't unsubscribe (1): these keep writing and never gave a way out\n\nContoso Billing <billing@contoso.example>\n"
 	if i := strings.Index(res.stdout, apart); i < strings.Index(res.stdout, "Northwind News") {
 		t.Errorf("sully subs does not list the bill apart, after the newsletter:\n%s", res.stdout)
 	}

@@ -48,7 +48,7 @@ func TestCatalogMatchesDesign(t *testing.T) {
 		{"code", "Code", "on", nil},
 		{"security", "Security", "on", nil},
 		{"unsubscribe", "Unsubscribe", "on", nil},
-		{"no-unsubscribe", "No unsubscribe link", "on", nil},
+		{"no-unsubscribe", "Can't unsubscribe", "on", nil},
 		{"filed", "Filed", "on", nil},
 		{"suggested-replies", "Suggested replies", "coming later", []string{"tone"}},
 		{"heads-up", "Heads-up", "always on", nil},

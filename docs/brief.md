@@ -70,7 +70,7 @@ options, and `sully config set brief.skip newsletters,attachments` leaves some o
 
 ### Sections sully writes itself
 
-Calendar, Money, Attachments, Newsletters, Code, Unsubscribe, No unsubscribe link and Filed are laid out by sully from its index, not
+Calendar, Money, Attachments, Newsletters, Code, Unsubscribe, Can't unsubscribe and Filed are laid out by sully from its index, not
 written by the model. Counts, dates and links come straight from your mail. The amounts in Money are
 read from each receipt by your model (as `sully extract` does), so every amount links to its receipt
 for you to check, and sully adds up the totals itself.
@@ -93,11 +93,11 @@ for you to check, and sully adds up the totals itself.
   last day's lists, a weekly one the week's. With more than one account, each line says which account
   the sender wrote to. For every sender sully has seen, run `sully subs --page`. sully shows these links
   and never opens them.
-- **No unsubscribe link** lists the senders of list or automated mail in the same span that gave no way
+- **Can't unsubscribe** lists the senders of list or automated mail in the same span that gave no way
   out. Your mail app's block or filter rules are the way to stop them. It also lists senders marked
   "probably a vendor": mail with no list headers, from an address you never wrote to and never answered,
   not at your own account's domain, whose subjects look like receipts or whose domain also sends list
-  mail. That mark is a guess from these signals, and sully says so.
+  mail. That mark is a guess from these signals, and sully says so. When Unsubscribe is shown too, this list sits under it as a sub-section.
 
 A weekly brief marks a "Needs you" item that came in before your last daily brief with *(came in before
 your last brief)*, so you can skip what you have seen.

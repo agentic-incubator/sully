@@ -592,7 +592,7 @@ func (c *collector) newslettersOwn() error {
 	return nil
 }
 
-// --- Unsubscribe and No unsubscribe link ---
+// --- Unsubscribe and Can't unsubscribe ---
 
 // unsubscribeOwn lists the senders of the window's list mail, A to Z: under Unsubscribe those that
 // offered a way out, each with the unsubscribe link of their newest mail in the window, and under No

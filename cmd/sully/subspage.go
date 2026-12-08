@@ -120,7 +120,7 @@ func sendersPage(senders, noLink []query.ListSender, since *time.Time, now time.
 		b.WriteString("\n")
 	}
 	if len(noLink) > 0 {
-		b.WriteString("\n## No unsubscribe link (" + strconv.Itoa(len(noLink)) + ")\n\n")
+		b.WriteString("\n## Can't unsubscribe (" + strconv.Itoa(len(noLink)) + ")\n\n")
 		b.WriteString("These sent list, automated or vendor mail and never gave a way to unsubscribe. " +
 			"\"Probably a vendor\" is a guess: you never wrote to them, and their subjects look like receipts or their " +
 			"domain also sends list mail. " +

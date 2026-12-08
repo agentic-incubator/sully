@@ -85,7 +85,7 @@ func TestUnsubscribeSection(t *testing.T) {
 	if !reflect.DeepEqual(texts(sec), want) || sec.count != 3 {
 		t.Errorf("unsubscribe = %q (count %d)\nwant        %q", texts(sec), sec.count, want)
 	}
-	// A sender with no way out is listed apart, under No unsubscribe link.
+	// A sender with no way out is listed apart, under Can't unsubscribe.
 	apart := ownOf(t, b, recipe.NoUnsubscribe)
 	if got := texts(apart); len(got) != 2 || got[0] != "**No Way Out** (news@noway.example.com), 2 mails" ||
 		got[1] != "**Jo Potter** (jo@pottery.example.com), 1 mail · probably a vendor" || apart.count != 2 {
