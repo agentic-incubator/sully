@@ -5,6 +5,7 @@ package fake
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -42,6 +43,16 @@ type Client struct {
 	// HabitKeepsSource. Every other move does what Exchange does on a real Mac: the message gets a
 	// new ref, its old ref no longer finds it, and Move reports the new one.
 	Habits map[string]string
+
+	// The archive pass (bridge.Archiver). Archive takes a Gmail message out of the Inbox into the
+	// folder of its label, and adds "archive <account> <message-id>" to Calls.
+	//
+	// ArchiveFail makes Archive return an error for these Message-IDs without changing anything;
+	// ArchiveAccessErr is what ArchiveAccess returns; ArchiveCalls counts Archive calls that reached
+	// the client.
+	ArchiveFail      map[string]error
+	ArchiveAccessErr error
+	ArchiveCalls     int
 }
 
 // HabitKeepsSource is Gmail through Apple Mail's scripting on macOS 27: a move only adds the
@@ -403,7 +414,66 @@ func links(body string) []string {
 	return out
 }
 
+// gmailEntryLocked finds a message of a Gmail account for the archive pass.
+func (c *Client) gmailEntryLocked(ref bridge.MessageRef) (*entry, error) {
+	for _, a := range c.accounts {
+		if a.Ref == ref.AccountRef && a.Provider != bridge.ProviderGmail {
+			return nil, fmt.Errorf("%w: only Gmail accounts need the archive pass", bridge.ErrRefused)
+		}
+	}
+	e := c.findLocked(ref)
+	if e == nil {
+		return nil, fmt.Errorf("%w: the message is not there", bridge.ErrNotFound)
+	}
+	return e, nil
+}
+
+// InboxWithLabel implements bridge.Archiver.
+func (c *Client) InboxWithLabel(_ context.Context, ref bridge.MessageRef, label string) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.Down {
+		return false, bridge.ErrClientNotRunning
+	}
+	e, err := c.gmailEntryLocked(ref)
+	if errors.Is(err, bridge.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return c.pathLocked(e.msg.AccountRef, e.msg.FolderRef) == "the Inbox" && slices.Contains(e.msg.Labels, label), nil
+}
+
+// Archive implements bridge.Archiver: the message leaves the Inbox for the folder of its label.
+func (c *Client) Archive(_ context.Context, ref bridge.MessageRef, label string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.Down {
+		return bridge.ErrClientNotRunning
+	}
+	e, err := c.gmailEntryLocked(ref)
+	if err != nil {
+		return err
+	}
+	if c.pathLocked(e.msg.AccountRef, e.msg.FolderRef) != "the Inbox" || !slices.Contains(e.msg.Labels, label) {
+		return fmt.Errorf("%w: not in the Inbox with that label", bridge.ErrNotFound)
+	}
+	c.ArchiveCalls++
+	c.Calls = append(c.Calls, "archive "+ref.AccountRef+" "+e.msg.MessageID)
+	if err := c.ArchiveFail[e.msg.MessageID]; err != nil {
+		return err
+	}
+	e.msg.FolderRef = c.folderLocked(e.msg.AccountRef, label).Ref
+	e.msg.Labels = slices.DeleteFunc(e.msg.Labels, func(l string) bool { return l == label })
+	return nil
+}
+
+// ArchiveAccess implements bridge.Archiver.
+func (c *Client) ArchiveAccess(context.Context) error { return c.ArchiveAccessErr }
+
 var (
 	_ bridge.Bridge   = (*Client)(nil)
 	_ bridge.Notifier = (*Client)(nil)
+	_ bridge.Archiver = (*Client)(nil)
 )

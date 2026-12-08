@@ -37,7 +37,8 @@ default, and cannot send a thing.
 - **A short Inbox.** New mail moves into `2026/12` (year, then month), and mail you wrote joins it, so
   each month holds both sides of a conversation. One command moves it back. [How filing works](docs/filing.md)
 - **A brief.** One page on what needs you, dates and deadlines, what you are waiting on, money,
-  subscriptions and more, as a Markdown file, an HTML page, an Obsidian note or a Notion page.
+  subscriptions and more, as a Markdown file, an HTML page, an Obsidian note or a Notion page. Add a
+  weekly brief, one for each month, and the year in review on 1 January if you like.
   [What a brief looks like](docs/brief.md)
 - **Search by topic.** `sully find` searches by words and by meaning. `sully ask "what did the
   accountant say about the tax return?"` gives a short answer and a link to each message it used.
@@ -74,6 +75,7 @@ You rarely need these: the skills run them for you.
 | `sully ask "what did the accountant say?"` | ask in your own words, and get links to the messages used |
 | `sully brief` | write a brief of your mail since the last one |
 | `sully subs --renewals` | what looks about to renew |
+| `sully subs --page` | every newsletter and shop that mails you, A to Z, with unsubscribe links |
 | `sully unfile --since 24h` | move what was filed in the last day back where it came from |
 | `sully review --year 2025` | write the year in your mail, money first |
 
@@ -101,7 +103,7 @@ The details, and the test behind each rule, are in [docs/privacy.md](docs/privac
 | --- | --- |
 | [Install](docs/install.md) | Every way to install, where the skills go, upgrading, good to know, removing sully |
 | [Filing](docs/filing.md) | How mail gets its month, rules that keep mail in the Inbox, taking it back |
-| [The brief](docs/brief.md) | A sample brief, every section, when it comes and where it goes |
+| [The brief](docs/brief.md) | A sample brief, every section, when it comes and where it goes, weekly and monthly briefs |
 | [Commands](docs/commands.md) | Every command, and where sully keeps its files |
 | [Mail programs](docs/bridges.md) | How sully works with Apple Mail and Thunderbird, and what each needs |
 | [Engines](docs/engines.md) | Which AI model reads and writes, and where your mail text goes |

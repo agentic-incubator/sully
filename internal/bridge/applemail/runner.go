@@ -45,7 +45,8 @@ const maxScriptOutput = 32 << 20
 
 // osascriptRunner runs: osascript -l JavaScript - <json>, with the script on standard input. The "-"
 // is what lets a script read from standard input still receive an argument (see man osascript). The
-// new_mailbox script is AppleScript, and runs with -l AppleScript instead (scripts.LanguageOf).
+// new_mailbox script and the archive pass's scripts are AppleScript, and run with -l AppleScript instead
+// (scripts.LanguageOf).
 type osascriptRunner struct {
 	path string
 }
@@ -178,6 +179,9 @@ func codeInText(text string) string {
 // words) into the errors every bridge reports, with words a person can act on.
 func mapScriptError(code, message string) error {
 	if err := menuScriptError(code); err != nil {
+		return err
+	}
+	if err := archiveScriptError(code); err != nil {
 		return err
 	}
 	lower := strings.ToLower(message)

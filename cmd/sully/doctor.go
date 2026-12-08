@@ -24,7 +24,10 @@ var doctorCommand = command{
 	notes: "It checks the settings file, each mail app sully works with (Apple Mail, Thunderbird, or both) and\n" +
 		"what it needs there, sully's index, which accounts are in use, since when sully files new mail, mail\n" +
 		"that is held where it is, the background service, the engine that answers questions, the model for\n" +
-		"search by meaning, what an agent may read through `sully mcp`, and the brief's settings.\n\n" +
+		"search by meaning, what an agent may read through `sully mcp`, and the brief's settings. With a Gmail\n" +
+		"account in Apple Mail, or the archive pass scheduled, it checks that macOS lets sully use Mail's\n" +
+		"Archive command: it asks System Events whether Mail's Message menu has an Archive item, and clicks\n" +
+		"nothing. The first time, macOS may ask you to allow that.\n\n" +
 		"Every line is ok, a note or a PROBLEM, and every problem says what to do. A note is something worth\n" +
 		"knowing that stops nothing, like \"no engine is chosen yet\". doctor changes nothing, never opens your\n" +
 		"mail app, reads no mail, and exits with 1 when there is a problem.\n\n" +
@@ -44,6 +47,7 @@ func runDoctor(ctx context.Context, a *app, args []string) error {
 	checks = append(checks, settings)
 	checks = append(checks, checkMailApp(ctx, cfg)...)
 	checks = append(checks, checkIndex(ctx, a, cfg)...)
+	checks = append(checks, checkArchive(ctx, a, cfg)...)
 	checks = append(checks, checkBackground(ctx, a, cfg)...)
 	checks = append(checks, checkModels(ctx, cfg)...)
 	checks = append(checks, checkBriefSettings(cfg))
@@ -401,7 +405,74 @@ func checkBackground(ctx context.Context, a *app, cfg config.Config) []checkView
 	default:
 		watcher.Detail = "Not running." + lastRun(a, state)
 	}
-	return []checkView{service, watcher, checkBriefJob(jobs, err), checkEmbedJob(ctx, a, cfg, jobs, err)}
+	checks := []checkView{service, watcher, checkBriefJob(jobs, err)}
+	if cfg.Rhythms.Any() {
+		checks = append(checks, checkRhythms(ctx, a, cfg, jobs, err))
+	}
+	return append(checks, checkEmbedJob(ctx, a, cfg, jobs, err))
+}
+
+// checkRhythms reports on the weekly and monthly briefs and the yearly review that are on: when each is
+// next due, and any that is due now and not written. It reads the settings and the index, and writes
+// nothing. A brief due now is a note, not a problem: the brief job may simply not have started yet.
+func checkRhythms(ctx context.Context, a *app, cfg config.Config, jobs []schedule.JobStatus, statusErr error) checkView {
+	c := checkView{Name: "Weekly, monthly and yearly briefs", OK: true}
+	db, err := a.readIndex()
+	if err != nil {
+		c.Warning = true
+		c.Detail, c.Fix = "sully could not read its index: "+err.Error(), "Run `sully sync` first."
+		return c
+	}
+	rows, err := nextRows(ctx, db, cfg, a.now().In(a.zone))
+	if err != nil {
+		c.Warning = true
+		c.Detail, c.Fix = "sully could not work out when they are due: "+err.Error(), "Run `sully brief --next --json` to see more."
+		return c
+	}
+	var parts, due, problems []string
+	for _, r := range rows[1:] {
+		if !r.On {
+			continue
+		}
+		name := "the " + r.Rhythm + " brief"
+		if r.Rhythm == config.RhythmYearly {
+			name = "the yearly review"
+		}
+		switch next, perr := time.Parse(time.RFC3339, r.Next); {
+		case r.Problem != "":
+			problems = append(problems, fmt.Sprintf("%s: %s", name, r.Problem))
+		case r.DueNow:
+			due = append(due, fmt.Sprintf("%s is due now (%s)", name, r.Covers))
+		case perr == nil:
+			parts = append(parts, fmt.Sprintf("%s runs %s; next on %s.", capitalize(name), r.When, a.when(next)))
+		}
+	}
+	job := false
+	for _, j := range jobs {
+		if j.Job == "brief" && j.Installed && j.Loaded {
+			job = true
+		}
+	}
+	c.Detail = strings.Join(parts, " ")
+	switch {
+	case len(problems) > 0:
+		c.OK = false
+		c.Detail = strings.TrimSpace("The settings need a fix: " + strings.Join(problems, "; ") + ". " + c.Detail)
+		c.Fix = "Run `sully config edit` and correct the [rhythms] settings."
+	case statusErr != nil:
+		c.Warning = true
+		c.Detail = strings.TrimSpace("sully could not ask the computer whether the brief job is set up. " + c.Detail)
+		c.Fix = "Run `sully schedule show` to see more."
+	case !job:
+		c.Warning = true
+		c.Detail = strings.TrimSpace("On in the settings, but the brief job is not set up, so none is written by itself. " + c.Detail)
+		c.Fix = "Run `sully schedule install`. It adds their days and times to the brief job."
+	case len(due) > 0:
+		c.Warning = true
+		c.Detail = strings.TrimSpace(capitalize(strings.Join(due, "; ")) + ". " + c.Detail)
+		c.Fix = "The brief job writes it at its next start. `sully brief --scheduled` writes it now."
+	}
+	return c
 }
 
 // checkEmbedJob reports on the nightly job that prepares mail for search by meaning, and on how much
@@ -491,6 +562,14 @@ func checkBriefJob(jobs []schedule.JobStatus, err error) checkView {
 		c.Fix = "Run `sully schedule install` to have one written on a schedule."
 	}
 	return c
+}
+
+// capitalize puts a capital on the first letter of an English sentence.
+func capitalize(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 // lastRun says when the watcher last ran, from what its lock file notes.

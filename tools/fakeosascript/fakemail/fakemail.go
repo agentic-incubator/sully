@@ -53,6 +53,23 @@ type State struct {
 	MenuFail         string `json:"menu_fail,omitempty"`
 	MenuMakesNothing bool   `json:"menu_makes_nothing,omitempty"`
 	MenuAlsoMakes    string `json:"menu_also_makes,omitempty"`
+
+	// The archive pass (archive and archive_check, which need Index). By default a click on Archive
+	// takes the message's Inbox label off and keeps the rest, as Mail does for Gmail.
+	//
+	// ArchiveFail makes archive answer with this code before it clicks anything ("NEEDS_ACCESSIBILITY",
+	// "NEEDS_AUTOMATION", "ARCHIVE_DISABLED", "WRONG_WINDOW" ...). ArchiveCheckFail does the same for
+	// archive_check, and ArchiveNoMenu makes archive_check find no Archive menu item.
+	ArchiveFail      string `json:"archive_fail,omitempty"`
+	ArchiveCheckFail string `json:"archive_check_fail,omitempty"`
+	ArchiveNoMenu    bool   `json:"archive_no_menu,omitempty"`
+	// ArchiveDoesNothing makes the click change nothing at all.
+	ArchiveDoesNothing bool `json:"archive_does_nothing,omitempty"`
+	// ArchiveDropsLabels makes the click take every label off, not only the Inbox one.
+	ArchiveDropsLabels bool `json:"archive_drops_labels,omitempty"`
+	// ArchiveAlsoTakes makes the click take this other message (by Message-ID, in any account) out
+	// of its Inbox as well, as was once seen on a real Mac.
+	ArchiveAlsoTakes string `json:"archive_also_takes,omitempty"`
 }
 
 // Account is one made-up account.
@@ -207,6 +224,16 @@ func Run(s *State, source, argJSON string) (string, error) {
 		return s.body(argJSON)
 	case scripts.NewMailbox:
 		return s.newMailbox(argJSON)
+	case scripts.Archive:
+		return s.archive(argJSON)
+	case scripts.ArchiveCheck:
+		if !s.Running {
+			return fail("MAIL_NOT_RUNNING", "Mail is closed.")
+		}
+		if s.ArchiveCheckFail != "" {
+			return fail(s.ArchiveCheckFail, "made-up failure")
+		}
+		return done(map[string]any{"archiveItem": !s.ArchiveNoMenu})
 	}
 	return "", fmt.Errorf("fakemail: no behaviour written for the %q script", name)
 }

@@ -29,8 +29,9 @@ var fileCommand = command{
 		"  --yes        do not ask (for scripts)\n" +
 		"  --refile     also file mail you moved back with `sully unfile`\n" +
 		"  --account    work on one account only\n\n" +
-		"Filing follows the rules in your settings (`sully config rule list`). sully only ever asks your mail app\n" +
-		"to create a folder or move a message. `sully unfile` moves mail back.\n\n" +
+		"Filing follows the rules in your settings (`sully config rule list`). Filing only ever asks your mail\n" +
+		"app to create a folder or move a message. `sully unfile` moves mail back. On Gmail in Apple Mail a\n" +
+		"filed message only gets its label; `sully archive` takes it out of the Inbox, when you ask.\n\n" +
 		"Some mail a mail app can't move, or copies instead of moving. sully asks once, notes why, and from\n" +
 		"then on holds that mail where it is: the plan counts it as held. One case is known: Gmail keeps\n" +
 		"sent mail in Sent whatever is asked, so with file.sent on, Gmail's sent mail filed through\n" +
@@ -222,6 +223,12 @@ func runFile(ctx context.Context, a *app, args []string) error {
 	f.Progress = func(e filer.Event) {
 		a.errf("moved %d of %d (now: %s)\n", e.Moved, e.Total, e.Folder)
 	}
+	// Never at the same moment as the archive pass: wait for it to let go.
+	release, err := a.filingLock(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 	// Once per mail app, each for its own accounts: a mail app that is closed holds back only its own mail.
 	report, _, runErr := mail.perApp(ctx, opts.AccountIDs, func(accountIDs []int64) (filer.Report, error) {
 		o := opts
@@ -239,6 +246,15 @@ func runFile(ctx context.Context, a *app, args []string) error {
 		printReport(a, report, "Filed", "file")
 	}
 	return afterRun(ctx, a, report, runErr)
+}
+
+// filingLock waits for and takes the lock held while sully asks a mail app for a change.
+func (a *app) filingLock(ctx context.Context) (func(), error) {
+	indexFile, err := a.indexFile()
+	if err != nil {
+		return nil, err
+	}
+	return waitFilingLock(ctx, filingLockPath(indexFile))
 }
 
 // quickSync reads what is new in the mail app into sully's index, the way `sully sync` does, and

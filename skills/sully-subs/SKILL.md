@@ -20,7 +20,8 @@ register `sully mcp` and use its read-only subscriptions tool instead; it return
 
 1. If `sully` is not found, offer the sully-setup skill and stop.
 2. Run `sully subs --json`. It lists the senders that write on a regular beat: how often, when they last
-   wrote, whether a renewal looks close, and the unsubscribe link when the sender offers one. Each
+   wrote, whether a renewal looks close, and the unsubscribe link. Senders that gave no link are listed
+   apart in `no_link` (from 0.3.0); `renewals` still lists every charge that looks due. Each
    sender's `accounts` lists which of the person's accounts it writes to, the busiest first.
    (`accounts` is new in 0.1.1; an older sully leaves it out.)
 3. Show a table, most useful first: renewals coming up, then paid services, then newsletters. One row
@@ -33,6 +34,7 @@ register `sully mcp` and use its read-only subscriptions tool instead; it return
    | What renews soon | `sully subs --renewals --json` lists only those that look about to charge again in the next 30 days. The dates are guesses from the rhythm of past receipts: say so |
    | What a service costs | `sully ask "what did StreamCo charge me last time?"` reads the latest receipt |
    | Which newsletters they never open | Show the high-volume senders they have not opened, by volume |
+   | Every sender, A to Z, with unsubscribe links | `sully subs --page` writes it as a Markdown file and a page in the brief folder: the last 2 years, senders with at least 2 mails, one row a company, with mails a month, how much they opened, the loudest never opened first, the ones gone quiet apart, and "careful" on senders of receipts, deliveries, travel or security mail. `--since 2026-01-01` and `--min 3` change that; `--all` lists everything. Give the person the path it prints (new in 0.3.0) |
    | A whole year of spending | `sully review --year 2025` (see the sully-brief skill) |
 
 ## What you must not do

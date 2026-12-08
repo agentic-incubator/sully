@@ -1,11 +1,13 @@
 // Package bridge is the one door between sully and a mail client (Apple Mail or Thunderbird).
 //
 // sully never signs in to a mail server. The client holds the sign-in, keeps the local copy and syncs
-// with Gmail or Outlook. A bridge reads that local copy (Source) and asks the client to make the only
-// two changes sully ever makes: create a month folder and move a message into it (Organizer).
+// with Gmail or Outlook. A bridge reads that local copy (Source) and asks the client to make the two
+// changes filing needs: create a month folder and move a message into it (Organizer). One more change
+// sits apart from those, in Archiver: on Gmail, take a message sully filed out of the Inbox. Only the
+// archive pass asks for it, and only when the person turned it on.
 //
 // There is deliberately no method here to send, reply, forward, delete, flag, mark read or change
-// labels. Do not add one: see AGENTS.md.
+// labels in any other way. Do not add one: see AGENTS.md.
 package bridge
 
 import (
@@ -223,13 +225,36 @@ type MoveResult struct {
 	Err    error  // nil when the client accepted the move
 }
 
-// Organizer asks the client to make sully's only two changes. The client then syncs them to the server.
+// Organizer asks the client to make filing's only two changes (Archiver is the one other change). The client then syncs them to the server.
 type Organizer interface {
 	// EnsureFolder returns the folder at path in the account, creating each missing level.
 	EnsureFolder(ctx context.Context, accountRef, path string) (Folder, error)
 	// Move moves messages of one account into a folder. It returns one result per message, in order.
 	// A non-nil error means nothing could be attempted (client closed, permission refused).
 	Move(ctx context.Context, refs []MessageRef, to Folder) ([]MoveResult, error)
+}
+
+// Archiver is implemented by a bridge that can take a Gmail message sully filed out of the Inbox.
+//
+// On Gmail, a filed message is only labelled: the client's scripting can add a label but not take the
+// Inbox one off, so the message shows in the Inbox and in its month folder. Archive asks the client's
+// own Archive command to take it out of the Inbox, keeping the month label. It is the one change sully
+// makes beyond the two in Organizer, so it is kept out of Organizer: the filer never has it, no tool
+// the model gets can reach it, and only the archive pass (`sully archive`) calls it, one message at a
+// time, when the person turned it on.
+type Archiver interface {
+	// InboxWithLabel reports, changing nothing, whether a message is still in its Gmail account's
+	// Inbox and also carries the label of the folder sully filed it into. An account that is not
+	// Gmail gives ErrRefused.
+	InboxWithLabel(ctx context.Context, ref MessageRef, label string) (bool, error)
+	// Archive takes that one message out of the Inbox, keeping the label, then checks that it happened
+	// and that no other mail changed. ErrNotFound means the message is no longer there to archive
+	// (nothing was asked); ErrRefused means it was left alone on purpose (nothing was asked). Any other
+	// error, ErrUnexpected above all, means the caller must stop.
+	Archive(ctx context.Context, ref MessageRef, label string) error
+	// ArchiveAccess checks, changing nothing, that the computer lets sully use the client's Archive
+	// command. nil means it does.
+	ArchiveAccess(ctx context.Context) error
 }
 
 // Check is one line of `sully doctor` for a bridge.

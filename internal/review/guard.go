@@ -53,6 +53,26 @@ var (
 	linkTargetRE = regexp.MustCompile(`\]\([^)\n]*\)`)
 )
 
+// symbolOf is the sign a model may write for a currency sully prints by its code.
+var symbolOf = map[string]string{"USD": "$", "EUR": "€", "GBP": "£", "JPY": "¥"}
+
+// withSymbols adds, for every allowed amount sully printed as "1,899.99 USD", the same amount written
+// with the currency's sign, "$1,899.99", so that a model that writes the sign keeps a true amount.
+func withSymbols(allowed []string) []string {
+	out := append([]string(nil), allowed...)
+	for _, a := range allowed {
+		number, code, ok := strings.Cut(a, " ")
+		sign := ""
+		if n, cut := strings.CutPrefix(number, "-"); cut {
+			sign, number = "-", n
+		}
+		if sym := symbolOf[code]; ok && sym != "" && number != "" {
+			out = append(out, sign+sym+number)
+		}
+	}
+	return out
+}
+
 // checkAmounts checks every money amount in md against the amounts Go computed. An amount stays only
 // where it is written exactly as one of allowed ("$1,899.99"), or is the bare number of one
 // ("1,899.99", "1,899.99 dollars"). Any other is replaced with "[amount removed]" and returned in
@@ -65,6 +85,7 @@ func checkAmounts(md string, allowed []string) (cleaned string, removed []string
 	type span struct{ from, to int }
 	var fine []span // where an allowed amount stands, or a link's address
 	bare := map[string]bool{}
+	allowed = withSymbols(allowed)
 	for _, a := range allowed {
 		if a == "" {
 			continue

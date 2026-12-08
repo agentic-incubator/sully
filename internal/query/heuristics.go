@@ -325,3 +325,7 @@ func unsubscribeLink(header string) string {
 	}
 	return mailto
 }
+
+// FileKind names the kind of an attachment, as "attachments by type" sorts it: pdf, image, document,
+// spreadsheet, presentation, archive, calendar, audio, video or other.
+func FileKind(filename, mime string) string { return fileKindOf(filename, mime) }

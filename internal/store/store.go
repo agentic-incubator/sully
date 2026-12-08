@@ -200,6 +200,9 @@ var addedColumns = []struct{ table, column, definition string }{
 	// downloaded the message's text. The nightly job looks at these again (see SubjectOnlyQueue). A vector
 	// stored before the column was added counts as made with its text.
 	{"embedding", "subject_only", `INTEGER NOT NULL DEFAULT 0`},
+	// Which rhythm a brief belongs to: '' for the main brief ([brief]), or weekly, monthly or yearly
+	// ([rhythms]). Every brief written before the column was added was a main brief.
+	{"brief", "rhythm", `TEXT NOT NULL DEFAULT ''`},
 }
 
 // addColumns adds the columns of addedColumns that the index does not have yet. Only when one is

@@ -47,14 +47,18 @@ func TestCollectReadsOnlyMailThatMatters(t *testing.T) {
 		!idx.senders.Since.Equal(testStart) || !idx.senders.Until.Equal(testEnd) {
 		t.Errorf("the senders the person answers must be asked for once, for the window, with room for all: %+v", idx.senders)
 	}
-	// The newsletter block holds senders and subjects, and no message numbers.
-	news, ok := blockOf(b, recipe.Newsletters)
-	if !ok || !news.whole || len(news.entries) != 1 || news.entries[0].msg != nil ||
-		news.entries[0].note != "Go Weekly: Go 1.27 freeze, and a look at www.goweekly.example.com/issue/212" {
-		t.Errorf("newsletters block = %+v", news)
+	// Newsletters is written by sully: a line for each sender, with a link, and no text read.
+	news := b.own[recipe.Newsletters]
+	if news == nil || news.count != 7 || len(news.rows) != 1 ||
+		texts(news)[0] != "| Fri 4 Dec | **Go Weekly** | Go 1.27 freeze, and a look at www.goweekly.example.com/issue/212 |  | 1 | [newest](#m11) |" ||
+		news.lead != "7 newsletters and other bulk mails arrived. Those not listed in another section, by sender:" {
+		t.Errorf("newsletters = %+v", news)
 	}
-	if !strings.HasPrefix(news.note, "Newsletters and other bulk mails that arrived: 7.") {
-		t.Errorf("newsletters note = %q", news.note)
+	if _, ok := blockOf(b, recipe.Newsletters); ok {
+		t.Error("the model is given no newsletters block: sully writes the section")
+	}
+	if m := b.messageByID(3); m == nil || !m.own || m.body != "" {
+		t.Errorf("a message only sully's own lines link to is numbered, not read: %+v", m)
 	}
 }
 
@@ -70,12 +74,12 @@ func TestCollectNumbersAndBlocks(t *testing.T) {
 	for _, bl := range b.blocks {
 		titles = append(titles, bl.title)
 	}
-	want := []string{"Needs you", "Waiting on", "Threads that moved", "New people", "Money", "Travel", "Deliveries", "Security", "Subscriptions", "Attachments", "Other mail from people", "Newsletters"}
+	want := []string{"Needs you", "Waiting on", "Threads that moved", "New people", "Travel", "Deliveries", "Security", "Subscriptions", "Other mail from people"}
 	if !reflect.DeepEqual(titles, want) {
 		t.Errorf("blocks = %q\nwant     %q", titles, want)
 	}
 	// Numbers follow the order of the input: what needs the person comes first.
-	for n, id := range []int64{1, 8, 6, 5, 4} {
+	for n, id := range []int64{1, 8, 6, 5, 10} {
 		if m := b.messages[n]; m.sum.ID != id || m.n != n+1 {
 			t.Errorf("message #m%d is %d, want %d", n+1, m.sum.ID, id)
 		}
@@ -104,18 +108,17 @@ func TestCollectNumbersAndBlocks(t *testing.T) {
 	if !reflect.DeepEqual(b.unsubs, []string{"https://streamco.example.com/unsubscribe?u=42"}) {
 		t.Errorf("unsubscribe links = %q", b.unsubs)
 	}
-	files, _ := blockOf(b, recipe.Attachments)
-	if !files.whole || files.note != "Files received, by type: pdf: 1." || len(files.entries) != 1 ||
-		files.entries[0].note != `file "q1-plan.pdf" (240 KB) from Riley Chen <riley@fabrikam.example.com>, in #m2` {
-		t.Errorf("attachments block = %+v", files)
+	files := b.own[recipe.Attachments]
+	if files == nil || files.count != 1 || texts(files)[0] != "| Sat 5 Dec | **Riley Chen** | q1-plan.pdf (pdf, 240 KB) |  |  | [open](#m2) |" {
+		t.Errorf("attachments = %+v", files)
 	}
 	other, _ := blockOf(b, "")
 	if len(other.entries) != 1 || other.entries[0].msg.sum.ID != 2 {
 		t.Errorf("other mail = %+v", other.entries)
 	}
-	money, _ := blockOf(b, recipe.Money)
-	if money.note != "Receipts, invoices, charges and refunds that arrived: 1." || len(money.entries) != 1 || money.entries[0].msg.sum.ID != 4 {
-		t.Errorf("money block = %+v", money)
+	money := b.own[recipe.Money]
+	if money == nil || money.count != 1 || texts(money)[0] != "| Fri 4 Dec | **Northwind Internet** | Your receipt from Northwind Internet (no amount read) |  |  | [open](#m10) |" {
+		t.Errorf("money = %+v", money)
 	}
 }
 
@@ -177,7 +180,7 @@ func TestCollectSkipsWhatTheRecipeSkips(t *testing.T) {
 	for _, bl := range b.blocks {
 		titles = append(titles, bl.title)
 	}
-	if want := []string{"Money", "Travel", "Deliveries", "Security"}; !reflect.DeepEqual(titles, want) {
+	if want := []string{"Travel", "Deliveries", "Security"}; !reflect.DeepEqual(titles, want) {
 		t.Errorf("blocks = %q, want %q", titles, want)
 	}
 	// What is left is bulk mail, so no text is read at all, and nothing that was skipped got a number.
@@ -280,11 +283,13 @@ func TestCollectPurchasesAndKept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	money, _ := blockOf(b, recipe.Money)
-	if len(money.entries) != 2 ||
-		money.entries[0].note != "purchase: $64.00, at Northwind Internet, on Fri 4 Dec, order NW-2291" ||
-		money.entries[1].msg != nil || money.entries[1].note != "refund: $212.00, at Contoso Air, on Sat 5 Dec, for cancelled seat" {
-		t.Errorf("money entries = %+v", money.entries)
+	// Every amount is a line with a link to the mail it came from; a repeat is left out, and an amount
+	// whose mail sully cannot find is not shown at all. The totals add up what is listed.
+	money := b.own[recipe.Money]
+	if money == nil || len(money.rows) != 1 ||
+		texts(money)[0] != "| Fri 4 Dec | **Northwind Internet** | order NW-2291 | 64.00 USD |  | [receipt](#m10) |" ||
+		!reflect.DeepEqual(money.tail, []string{"*Totals of the amounts above: 1 receipt, 64.00 USD spent.*"}) {
+		t.Errorf("money = %+v", money)
 	}
 	if len(logged) != 1 || !strings.Contains(logged[0], "the filer is busy") || b.Data.Kept != nil {
 		t.Errorf("a failed count is logged and the brief goes on: %q", logged)
@@ -406,9 +411,9 @@ func TestAmount(t *testing.T) {
 		currency string
 		want     string
 	}{
-		{6400, "USD", "$64.00"}, {123456789, "usd", "$1,234,567.89"}, {5, "USD", "$0.05"}, {-21200, "USD", "-$212.00"},
-		{1299, "EUR", "€12.99"}, {1599, "GBP", "£15.99"}, {1234500, "CAD", "CAD 12,345.00"}, {1500, "JPY", "JPY 1,500"},
-		{12345, "KWD", "KWD 12.345"}, {990, "", "9.90"},
+		{6400, "USD", "64.00 USD"}, {123456789, "usd", "1,234,567.89 USD"}, {5, "USD", "0.05 USD"}, {-21200, "USD", "-212.00 USD"},
+		{1299, "EUR", "12.99 EUR"}, {1599, "GBP", "15.99 GBP"}, {1234500, "CAD", "12,345.00 CAD"}, {1500, "JPY", "1,500 JPY"},
+		{12345, "KWD", "12.345 KWD"}, {990, "", "9.90"},
 	}
 	for _, tc := range cases {
 		if got := amount(tc.minor, tc.currency); got != tc.want {

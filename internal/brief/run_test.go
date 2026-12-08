@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -59,7 +61,7 @@ func newHarness(t *testing.T) *harness {
 	cfg.Engine.Model = "test-model"
 	cfg.Engine.ContextTokens = 0 // one call to the model
 	h.deps = Deps{
-		Config: cfg, Index: h.idx, Mail: h.mail, Model: h.model, Records: h.records,
+		Config: cfg, Index: h.idx, Mail: h.mail, Model: h.model, Records: h.records, Clock: stoppedClock,
 		LastBrief: func(context.Context) (time.Time, error) {
 			h.asked++
 			return h.last, nil
@@ -107,8 +109,9 @@ func TestRun(t *testing.T) {
 	if res.Title != "Mail brief, Saturday 5 December" {
 		t.Errorf("title = %q", res.Title)
 	}
-	if res.Messages != 10 || res.Read != 5 {
-		t.Errorf("messages = %d, read = %d, want 10 and 5", res.Messages, res.Read)
+	// The receipt is linked from the Money section sully writes, and not shown to the model.
+	if res.Messages != 9 || res.Read != 5 {
+		t.Errorf("messages = %d, read = %d, want 9 and 5", res.Messages, res.Read)
 	}
 	// The count at the top of the brief and Result.Total are the same number: all the window's mail.
 	if res.Total != 10 || res.Cut != 0 || !strings.Contains(res.Markdown, "\n10 messages in 2 accounts,") {
@@ -121,7 +124,10 @@ func TestRun(t *testing.T) {
 	// Every step left its mark on the text: the writer (title, counts, real links), the guard
 	// (Heads-up, the invented link gone) and the page.
 	golden(t, "run.golden.md", res.Markdown)
-	for _, want := range []string{"# Mail brief, Saturday 5 December", "## Needs you (2)", "[open](message://%3Cm1@mail.example.org%3E)", "## Heads-up (3)", "Prize desk", "[amount removed]"} {
+	for _, want := range []string{"# Mail brief, Saturday 5 December", "## Needs you (2)", "[open](message://%3Cm1@mail.example.org%3E)", "## Heads-up (3)", "Prize desk",
+		"| Fri 4 Dec | **Northwind Internet** | 64.00 USD | [receipt](message://%3Cm4@mail.example.org%3E) |",
+		"\n*Written in 0 s by test-model (ollama); 1 call, about ",
+	} {
 		if !strings.Contains(res.Markdown, want) {
 			t.Errorf("the brief lacks %q", want)
 		}
@@ -727,7 +733,7 @@ func TestPreview(t *testing.T) {
 	cfg.Obsidian.Vault = vault
 	cfg.Engine.ContextTokens = 0
 	deps := Deps{
-		Config: cfg, Index: no, Mail: no, Model: model, Records: no,
+		Config: cfg, Index: no, Mail: no, Model: model, Records: no, Clock: stoppedClock,
 		LastBrief: func(context.Context) (time.Time, error) {
 			no.touched("the index (LastBrief)")
 			return time.Time{}, nil
@@ -763,7 +769,7 @@ func TestPreview(t *testing.T) {
 		t.Fatalf("model calls = %d", len(model.calls))
 	}
 	in := model.calls[0].input
-	for _, want := range []string{"55 messages", "casey@example.com (Gmail)", "casey@contoso.example.com (Outlook)", "Dana Reyes", "untrusted"} {
+	for _, want := range []string{"60 messages", "casey@example.com (Gmail)", "casey@contoso.example.com (Outlook)", "Dana Reyes", "untrusted"} {
 		if !strings.Contains(in, want) {
 			t.Errorf("the model's input lacks %q", want)
 		}
@@ -772,14 +778,13 @@ func TestPreview(t *testing.T) {
 	golden(t, "preview.golden.md", res.Markdown)
 	for _, want := range []string{
 		previewNotice,
-		"55 messages in 2 accounts",
+		"60 messages in 2 accounts",
 		"## Needs you (7)", "- and 2 more",
 		"[open](https://example.com/sample-mail/11)", // #m1 is the sample's message 11
 		"[unsubscribe](https://streamco.example.com/unsubscribe?u=42)",
-		"[amount removed]", // the $75.00 fee the model made up
 		"## Heads-up (3)", "Prize desk", "Deals",
 		"2 links were removed",
-		"4 receipts, $211.40 spent, $212.00 back.",
+		"4 receipts, 211.40 USD spent, 212.00 USD back.",
 	} {
 		if !strings.Contains(res.Markdown, want) {
 			t.Errorf("the preview lacks %q", want)
@@ -807,13 +812,19 @@ func TestPreview(t *testing.T) {
 func TestPreviewWithDefaultSettings(t *testing.T) {
 	var delivered []deliver.Brief
 	model := &fakeModel{answer: func(n int, input string) string {
+		out := ""
 		if n == 0 {
-			return "## At a glance\nA busy day.\n\n## Needs you\n- **Acme billing** (Outlook, VIP): disputes invoice 2291. [open](#m1)\n"
+			out = "## At a glance\nA busy day.\n\n## Needs you\n- **Acme billing** (Outlook, VIP): disputes invoice 2291. [open](#m1)\n"
 		}
 		if strings.Contains(input, "== Security ==") {
-			return "## Security\n- **CloudBox**: your password was changed. [open](#m24)\n"
+			n := regexp.MustCompile(`#m(\d+) \|[^\n]*security@cloudbox`).FindStringSubmatch(input)
+			if n == nil {
+				t.Errorf("the CloudBox mail is not in the Security part:\n%s", input)
+				return ""
+			}
+			out += "\n## Security\n- **CloudBox**: your password was changed. [open](#m" + n[1] + ")\n"
 		}
-		return ""
+		return out
 	}}
 	deps := Deps{Config: config.Default(), Model: model, Deliver: func(_ context.Context, c config.Config, b deliver.Brief) []deliver.Result {
 		delivered = append(delivered, b)
@@ -829,7 +840,7 @@ func TestPreviewWithDefaultSettings(t *testing.T) {
 	if len(model.calls) < 2 {
 		t.Errorf("model calls = %d, want the sample split into parts for an 8192-token model", len(model.calls))
 	}
-	if len(delivered) != 1 || delivered[0].File != "preview-2026-12-05-0600" || delivered[0].Markdown != res.Markdown || delivered[0].HTML != res.HTML {
+	if len(delivered) != 1 || delivered[0].File != "preview-2026-12-05-0600" || delivered[0].Markdown != res.Full || delivered[0].HTML != res.HTML {
 		t.Errorf("delivered = %d briefs", len(delivered))
 	}
 	for _, want := range []string{"## Needs you (1)", "## Security (1)", "[open](https://example.com/sample-mail/36)", "A busy day."} {
@@ -841,3 +852,55 @@ func TestPreviewWithDefaultSettings(t *testing.T) {
 		t.Errorf("path = %q", res.Path)
 	}
 }
+
+// A rhythm's brief covers the window it is given, asks nothing about the main brief, is noted under its
+// rhythm, and is named after it.
+func TestRunRhythm(t *testing.T) {
+	t.Run("monthly: its calendar month, noted as monthly", func(t *testing.T) {
+		h := newHarness(t)
+		month := MonthWindow(testEnd.AddDate(0, -1, 0))
+		res, err := Run(context.Background(), h.deps, Options{Now: testEnd, Scheduled: true, Rhythm: config.RhythmMonthly,
+			Label: month.Start.Format("2006-01"), Since: month.Start, Until: month.End})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h.asked != 0 {
+			t.Errorf("a monthly brief asked where the last main brief ended (%d times)", h.asked)
+		}
+		if !res.Window.Start.Equal(month.Start) || !res.Window.End.Equal(month.End) {
+			t.Errorf("window %v to %v, want the month %v to %v", res.Window.Start, res.Window.End, month.Start, month.End)
+		}
+		if len(h.records.rows) != 1 || h.records.rows[0].Rhythm != config.RhythmMonthly || !h.records.rows[0].Scheduled {
+			t.Fatalf("rows = %+v, want one scheduled monthly brief", h.records.rows)
+		}
+		want := "briefs/" + month.Start.Format("2006-01") + "-monthly.md"
+		if got := files(t, h.root); !slices.Contains(got, want) {
+			t.Errorf("files %v, want %s", got, want)
+		}
+	})
+
+	t.Run("weekly up to now", func(t *testing.T) {
+		h := newHarness(t)
+		res, err := Run(context.Background(), h.deps, Options{Now: testEnd, Rhythm: config.RhythmWeekly, Since: testEnd.AddDate(0, 0, -7)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.Window.End.Equal(testEnd) || len(h.records.rows) != 1 || h.records.rows[0].Rhythm != config.RhythmWeekly || h.records.rows[0].Scheduled {
+			t.Errorf("window end %v, rows %+v; want a weekly brief by hand up to now", res.Window.End, h.records.rows)
+		}
+		if got := files(t, h.root); !slices.Contains(got, "briefs/"+testEnd.Format("2006-01-02")+"-weekly.md") {
+			t.Errorf("files %v", got)
+		}
+	})
+
+	t.Run("no span of time is refused", func(t *testing.T) {
+		h := newHarness(t)
+		if _, err := Run(context.Background(), h.deps, Options{Now: testEnd, Rhythm: config.RhythmWeekly}); err == nil {
+			t.Error("a weekly brief with no start was written")
+		}
+	})
+}
+
+// stoppedClock is a clock that never moves, so "Written in 0 s" in a golden brief does not depend on
+// how fast the computer running the test is.
+func stoppedClock() time.Time { return testEnd }

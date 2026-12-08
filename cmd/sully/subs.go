@@ -14,15 +14,25 @@ var subsCommand = command{
 	name: "subs",
 	usage: []usageLine{
 		{"subs [--renewals] [--limit N] [--json]", "newsletters, shops and services that keep writing to you"},
+		{"subs --page [--since DATE] [--min N] [--all] [--json]", "list senders, A to Z, with unsubscribe links"},
 	},
-	notes: "For each sender that keeps writing, sully shows how often they write, when they last did, how much\n" +
-		"of their mail you never opened, and the unsubscribe link the sender gave. sully only shows that link.\n" +
+	notes: "For each sender that keeps writing and gave a way to unsubscribe, sully shows how often they write,\n" +
+		"when they last did, how much of their mail you never opened, and that unsubscribe link. Senders that\n" +
+		"gave no link are listed apart at the end, under \"Can't unsubscribe\". sully only shows the link.\n" +
 		"It never opens it and never unsubscribes for you: that stays your choice.\n\n" +
 		"With more than one account, the senders are grouped by the account they write to most, and a sender\n" +
 		"who writes to more than one says so. In --json, \"accounts\" lists them, the busiest first.\n\n" +
 		"  --renewals   only the ones that look about to charge again in the next 30 days. The dates are\n" +
 		"               guesses from the rhythm of past receipts, not from what any mail says.\n" +
-		"  --limit N    how many senders to show (50 unless you say otherwise)\n\n" +
+		"  --limit N    how many senders to show (50 unless you say otherwise)\n" +
+		"  --page       write the senders of newsletters and other list mail, A to Z, grouped by company,\n" +
+		"               with the unsubscribe link each gave, how often they write, how much you opened,\n" +
+		"               and a warning for those that send receipts, deliveries, travel or security mail,\n" +
+		"               to a Markdown file and a page in brief.output_dir. By default it covers the last\n" +
+		"               2 years and senders with at least 2 mails in that time\n" +
+		"  --since DATE with --page: only mail since then, like 2026-01-01 or 90d (2 years otherwise)\n" +
+		"  --min N      with --page: only senders with at least N mails in that time (2 otherwise)\n" +
+		"  --all        with --page: every sender sully has seen, from all its mail\n\n" +
 		"sully works this list out from its index after each `sully sync`. Nothing is changed.\n",
 	run: runSubs,
 }
@@ -33,10 +43,13 @@ const renewalWindow = 30 * 24 * time.Hour
 // subsLimit is how many senders `sully subs` shows unless asked otherwise.
 const subsLimit = 50
 
-// subsView is `sully subs --json`. Both lists are always there.
+// subsView is `sully subs --json`. Every list is always there.
 type subsView struct {
-	Subscriptions []subView     `json:"subscriptions"`
-	Renewals      []renewalView `json:"renewals"`
+	Subscriptions []subView `json:"subscriptions"`
+	// NoLink is the senders that keep writing and never gave a way to unsubscribe: an exception to
+	// look at, kept apart from the list of ways out.
+	NoLink   []subView     `json:"no_link"`
+	Renewals []renewalView `json:"renewals"`
 }
 
 // subView is one sender that keeps writing.
@@ -61,8 +74,24 @@ func runSubs(ctx context.Context, a *app, args []string) error {
 	renewals := fs.Bool("renewals", false, "")
 	limit := fs.Int("limit", subsLimit, "")
 	asJSON := fs.Bool("json", false, "")
+	page := fs.Bool("page", false, "")
+	since := fs.String("since", "", "")
+	minimum := fs.Int("min", 0, "")
+	all := fs.Bool("all", false, "")
 	if err := noWords(a.parse(fs, args)); err != nil {
 		return err
+	}
+	if (*since != "" || *minimum != 0 || *all) && !*page {
+		return usagef("--since, --min and --all go with --page")
+	}
+	if *all && (*since != "" || *minimum != 0) {
+		return usagef("--all lists every sender; leave out --since and --min")
+	}
+	if *minimum < 0 {
+		return usagef("--min takes a number of mails, like 2")
+	}
+	if *page && *renewals {
+		return usagef("--page lists every sender; --renewals is for the plain list")
 	}
 	if *limit <= 0 {
 		return usagef("--limit takes a number of senders, like 50")
@@ -71,7 +100,14 @@ func runSubs(ctx context.Context, a *app, args []string) error {
 	if err != nil {
 		return err
 	}
-	subs, err := l.q.Subscriptions(ctx, query.SubFilters{Limit: *limit})
+	if *page {
+		return runSendersPage(ctx, a, l, pageSpan{since: *since, min: *minimum, all: *all}, *asJSON)
+	}
+	subs, err := l.q.Subscriptions(ctx, query.SubFilters{Limit: *limit, WithLink: true})
+	if err != nil {
+		return err
+	}
+	noLink, err := l.q.Subscriptions(ctx, query.SubFilters{Limit: *limit, WithoutLink: true})
 	if err != nil {
 		return err
 	}
@@ -79,9 +115,12 @@ func runSubs(ctx context.Context, a *app, args []string) error {
 	if err != nil {
 		return err
 	}
-	view := subsView{Subscriptions: []subView{}, Renewals: []renewalView{}}
+	view := subsView{Subscriptions: []subView{}, NoLink: []subView{}, Renewals: []renewalView{}}
 	for _, s := range subs {
 		view.Subscriptions = append(view.Subscriptions, viewOfSub(s))
+	}
+	for _, s := range noLink {
+		view.NoLink = append(view.NoLink, viewOfSub(s))
 	}
 	for _, r := range due {
 		view.Renewals = append(view.Renewals, renewalView{subView: viewOfSub(r.Subscription), DueAt: r.DueAt, DaysUntil: r.DaysUntil})
@@ -107,7 +146,7 @@ func runSubs(ctx context.Context, a *app, args []string) error {
 		a.out("\nThese dates are guesses from the rhythm of past receipts.\n")
 		return nil
 	}
-	if len(view.Subscriptions) == 0 {
+	if len(view.Subscriptions) == 0 && len(view.NoLink) == 0 {
 		a.out("sully sees no sender that keeps writing to you yet.\n")
 		if at, _ := l.db.Meta(ctx, metaSenderStats); at == "" {
 			a.out("It works the list out after a sync: run `sully sync`, then ask again.\n")
@@ -115,7 +154,15 @@ func runSubs(ctx context.Context, a *app, args []string) error {
 		return nil
 	}
 	printByAccount(a, view.Subscriptions)
-	a.out("\n%s. sully shows the unsubscribe links and never opens them.\n", count(len(view.Subscriptions), "sender"))
+	if len(view.Subscriptions) > 0 {
+		a.out("\n%s. sully shows the unsubscribe links and never opens them.\n", count(len(view.Subscriptions), "sender"))
+	}
+	if len(view.NoLink) > 0 {
+		a.out("\nCan't unsubscribe (%d): these keep writing and never gave a way out\n\n", len(view.NoLink))
+		for _, s := range view.NoLink {
+			printSub(a, s)
+		}
+	}
 	if n := len(view.Renewals); n > 0 {
 		a.out("%s about to charge again: sully subs --renewals\n", looks(n))
 	}
@@ -133,8 +180,6 @@ func printSub(a *app, s subView) {
 		s.LastSeen.In(a.zone).Format("2006-01-02"), int(math.Round(s.NeverOpened*100)))
 	if link := plain(s.UnsubscribeLink); link != "" {
 		a.out("    unsubscribe: %s\n", link)
-	} else {
-		a.out("    unsubscribe: the sender gave no link\n")
 	}
 }
 

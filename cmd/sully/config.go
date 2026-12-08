@@ -192,6 +192,11 @@ func configSet(ctx context.Context, a *app, key, value string) error {
 	if key == "embed.at" {
 		a.errf("Run `sully schedule install` again for the nightly job to start at %s; until then it starts at the old time.\n", now)
 	}
+	// The archive pass's job is written from these too, and only exists once install ran.
+	switch key {
+	case "archive.every", "archive.at", "archive.day":
+		a.errf("The archive pass now runs %s. Run `sully schedule install` for its background job to follow.\n", cfg.Archive.Describe())
+	}
 	return nil
 }
 

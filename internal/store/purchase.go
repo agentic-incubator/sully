@@ -131,8 +131,8 @@ func (d *DB) RecordBrief(ctx context.Context, b BriefRecord) (int64, error) {
 		created = d.clock()
 	}
 	res, err := rw.ExecContext(ctx, `
-		INSERT INTO brief (recipe, window_start, window_end, engine, model, path, created_at, scheduled) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		b.Recipe, unix(b.WindowStart), unix(b.WindowEnd), b.Engine, b.Model, b.Path, unix(created), schema.BoolInt(b.Scheduled))
+		INSERT INTO brief (recipe, window_start, window_end, engine, model, path, created_at, scheduled, rhythm) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		b.Recipe, unix(b.WindowStart), unix(b.WindowEnd), b.Engine, b.Model, b.Path, unix(created), schema.BoolInt(b.Scheduled), b.Rhythm)
 	if err != nil {
 		return 0, err
 	}

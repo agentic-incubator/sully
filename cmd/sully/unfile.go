@@ -113,6 +113,11 @@ func runUnfile(ctx context.Context, a *app, args []string) error {
 		a.errf("moved back %d of %d (now: %s)\n", e.Moved, e.Total, e.Folder)
 	}
 	// Once per mail app, as filing does it, so a mail app that is closed holds back only its own mail.
+	release, err := a.filingLock(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 	report, _, runErr := mail.perApp(ctx, nil, func(accountIDs []int64) (filer.Report, error) {
 		if accountIDs == nil {
 			return f.Unfile(ctx, opts)

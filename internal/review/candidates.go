@@ -189,7 +189,11 @@ var presentSQL = schema.Present("m")
 // candidateSQL lists received mail that has not been read for purchases yet. Mail the person wrote,
 // mail in the trash, in junk and in drafts, and mail that was put aside because it left its folder (the
 // mail client could not hand over its text) is left out.
-var candidateSQL = `
+var candidateSQL = receiptLikeSQL + ` AND m.extracted_at = 0`
+
+// receiptLikeSQL is candidateSQL without the test for mail already read: `sully extract --again`
+// reads that mail a second time.
+var receiptLikeSQL = `
 SELECT m.id, m.received_at, m.subject, coalesce(fa.display_name, ''), coalesce(fa.email, ''), ` + bulkSQL + `,
   coalesce((SELECT group_concat(CASE WHEN at.filename = '' THEN 'attachment.pdf' ELSE at.filename END, char(10))
     FROM attachment at WHERE at.message_id = m.id AND at.is_inline = 0
@@ -198,7 +202,7 @@ FROM message m
 JOIN account ac ON ac.id = m.account_id
 JOIN folder f ON f.id = m.folder_id
 LEFT JOIN address fa ON fa.id = m.from_address_id
-WHERE ac.enabled = 1 AND m.extracted_at = 0 AND coalesce(fa.is_me, 0) = 0
+WHERE ac.enabled = 1 AND coalesce(fa.is_me, 0) = 0
   AND f.role NOT IN ('trash', 'junk', 'drafts', 'sent') AND ` + presentSQL
 
 var errNoIndex = errors.New("no index was given")
@@ -211,6 +215,14 @@ func Candidates(ctx context.Context, ro *sql.DB, year int, loc *time.Location) (
 		return nil, errNoIndex
 	}
 	start, end := yearSpan(year, loc)
+	return CandidatesBetween(ctx, ro, start, end)
+}
+
+// CandidatesBetween is Candidates for the mail received from start up to (not including) end.
+func CandidatesBetween(ctx context.Context, ro *sql.DB, start, end time.Time) ([]Candidate, error) {
+	if ro == nil {
+		return nil, errNoIndex
+	}
 	return listCandidates(ctx, ro, candidateSQL+` AND m.received_at >= ? AND m.received_at < ? ORDER BY m.received_at, m.id`,
 		start.Unix(), end.Unix())
 }
@@ -245,6 +257,18 @@ func listCandidates(ctx context.Context, ro *sql.DB, query string, args ...any) 
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// CandidatesReadBefore is CandidatesBetween with the mail read before a moment too: the mail not
+// read yet, and the mail read for purchases before readBefore, which is read again. A run that stops
+// part way and is started again with the same readBefore goes on where it stopped, because the mail it
+// read is now marked as read after readBefore.
+func CandidatesReadBefore(ctx context.Context, ro *sql.DB, start, end, readBefore time.Time) ([]Candidate, error) {
+	if ro == nil {
+		return nil, errNoIndex
+	}
+	return listCandidates(ctx, ro, receiptLikeSQL+` AND m.extracted_at < ? AND m.received_at >= ? AND m.received_at < ? ORDER BY m.received_at, m.id`,
+		readBefore.Unix(), start.Unix(), end.Unix())
 }
 
 // yearSpan returns the first moment of a year and of the next one, in loc (nil = UTC).

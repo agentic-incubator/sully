@@ -198,7 +198,7 @@ func TestSubs(t *testing.T) {
 	if res := w.sully("subs"); res.code != exitFailure || !strings.Contains(res.stderr, "sully sync") {
 		t.Errorf("subs before the first sync: exit %d, %q", res.code, res.stderr)
 	}
-	// A weekly newsletter, mostly unopened, with an unsubscribe link; a monthly bill; and a person.
+	// A weekly newsletter, mostly unopened, with an unsubscribe link; a monthly bill with no link; and a person.
 	for i := range 4 {
 		w.deliver(mail{subject: fmt.Sprint("news ", i), from: "news@northwind.example", fromName: "Northwind News",
 			received: lastNovember.Add(time.Duration(i) * 7 * 24 * time.Hour).Add(-21 * 24 * time.Hour), unread: i > 0,
@@ -215,8 +215,8 @@ func TestSubs(t *testing.T) {
 	v := w.showingObject(exitOK, "subs", "--json")
 	checkKeys(t, "subs --json", v)
 	subs := path(t, v, "subscriptions").([]any)
-	if len(subs) != 2 {
-		t.Fatalf("subs --json lists %d senders, want the newsletter and the bill: %v", len(subs), v)
+	if len(subs) != 1 {
+		t.Fatalf("subs --json lists %d senders, want the newsletter only (the bill gave no link): %v", len(subs), v)
 	}
 	news := subs[0]
 	if path(t, news, "email") != "news@northwind.example" || path(t, news, "cadence") != "weekly" || path(t, news, "count") != float64(4) ||
@@ -231,8 +231,7 @@ func TestSubs(t *testing.T) {
 	res := w.showing(exitOK, "subs")
 	for _, want := range []string{
 		"Northwind News <news@northwind.example>\n    weekly, 4 mails, last on 2026-11-15, 75% never opened\n    unsubscribe: https://northwind.example/unsubscribe?u=made-up\n",
-		"Contoso Billing <billing@contoso.example>\n    monthly, 3 mails, last on 2026-11-10, 0% never opened\n    unsubscribe: the sender gave no link\n",
-		"2 senders. sully shows the unsubscribe links and never opens them.",
+		"1 sender. sully shows the unsubscribe links and never opens them.",
 		"1 looks about to charge again: sully subs --renewals",
 	} {
 		if !strings.Contains(res.stdout, want) {
@@ -241,6 +240,14 @@ func TestSubs(t *testing.T) {
 	}
 	if strings.Contains(res.stdout, "Pat Lee") {
 		t.Errorf("a person who wrote once is listed as a subscription:\n%s", res.stdout)
+	}
+	// The bill gave no way out: it is listed apart, after the ways out.
+	apart := "\nCan't unsubscribe (1): these keep writing and never gave a way out\n\nContoso Billing <billing@contoso.example>\n"
+	if i := strings.Index(res.stdout, apart); i < strings.Index(res.stdout, "Northwind News") {
+		t.Errorf("sully subs does not list the bill apart, after the newsletter:\n%s", res.stdout)
+	}
+	if noLink := path(t, v, "no_link").([]any); len(noLink) != 1 || path(t, noLink[0], "email") != "billing@contoso.example" {
+		t.Errorf("no_link = %v", noLink)
 	}
 	due := w.showing(exitOK, "subs", "--renewals")
 	if !strings.Contains(due.stdout, "Contoso Billing") || !strings.Contains(due.stdout, "looks due again around 2026-12-10 (in 5 days)") || strings.Contains(due.stdout, "Northwind") {

@@ -227,6 +227,9 @@ func TestBriefWriterGetsNoTools(t *testing.T) {
 	// The same with an engine that is not on this computer and may read mail in full.
 	settings(m.elsewhere(t) + "tools = true\n")
 	writes("brief", "--since", "7d", "--dry-run")
+	// The brief read the window's receipts already: a new one gives extract something to read.
+	w.newReceipt("NW-4", start.Add(-30*time.Minute))
+	w.ok("sync")
 	writes("extract", "--year", "2026")
 	writes("review", "--year", "2025")
 	if checked < 12 {

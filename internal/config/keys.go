@@ -107,6 +107,22 @@ var settings = []setting{
 	textKey("brief.output_dir", func(c *Config) *string { return &c.Brief.OutputDir }),
 	listKey("brief.my_names", func(c *Config) *[]string { return &c.Brief.MyNames }),
 
+	boolKey("rhythms.weekly.enabled", func(c *Config) *bool { return &c.Rhythms.Weekly.Enabled }),
+	{"rhythms.weekly.day",
+		func(c *Config) string { return c.Rhythms.Weekly.Day },
+		func(c *Config, v string) error {
+			c.Rhythms.Weekly.Day = strings.ToLower(strings.TrimSpace(v))
+			return nil
+		},
+	},
+	textKey("rhythms.weekly.at", func(c *Config) *string { return &c.Rhythms.Weekly.At }),
+	boolKey("rhythms.monthly.enabled", func(c *Config) *bool { return &c.Rhythms.Monthly.Enabled }),
+	textKey("rhythms.monthly.month", func(c *Config) *string { return &c.Rhythms.Monthly.Month }),
+	textKey("rhythms.monthly.at", func(c *Config) *string { return &c.Rhythms.Monthly.At }),
+	boolKey("rhythms.yearly.enabled", func(c *Config) *bool { return &c.Rhythms.Yearly.Enabled }),
+	yearKey("rhythms.yearly.year", func(c *Config) *int { return &c.Rhythms.Yearly.Year }),
+	textKey("rhythms.yearly.at", func(c *Config) *string { return &c.Rhythms.Yearly.At }),
+
 	textKey("engine.preset", func(c *Config) *string { return &c.Engine.Preset }),
 	{"engine.base_url",
 		func(c *Config) string { return c.Engine.BaseURL },
@@ -136,6 +152,25 @@ var settings = []setting{
 	boolKey("embed.fetch_from_mail", func(c *Config) *bool { return &c.Embed.FetchFromMail }),
 	textKey("embed.at", func(c *Config) *string { return &c.Embed.At }),
 	textKey("embed.until", func(c *Config) *string { return &c.Embed.Until }),
+
+	{"archive.every",
+		func(c *Config) string { return c.Archive.Every },
+		func(c *Config, v string) error {
+			c.Archive.Every = strings.ToLower(strings.TrimSpace(v))
+			// A day that only made sense for the old cadence ("tue" for weekly, then monthly) goes back
+			// to the new cadence's default instead of making the change fail.
+			if !c.Archive.dayFits() {
+				c.Archive.Day = ""
+			}
+			return nil
+		},
+	},
+	textKey("archive.at", func(c *Config) *string { return &c.Archive.At }),
+	{"archive.day",
+		func(c *Config) string { return c.Archive.Day },
+		func(c *Config, v string) error { c.Archive.Day = strings.ToLower(strings.TrimSpace(v)); return nil },
+	},
+	intKey("archive.batch", func(c *Config) *int { return &c.Archive.Batch }),
 
 	listKey("review.skip", func(c *Config) *[]string { return &c.Review.Skip }),
 	textKey("review.currency", func(c *Config) *string { return &c.Review.Currency }),

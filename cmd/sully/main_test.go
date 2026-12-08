@@ -84,7 +84,8 @@ func testMain(m *testing.M) int {
 	for _, key := range []string{"EDITOR", "VISUAL", "FAKE_MAIL_ERROR", "FAKE_MAIL_ERROR_SCRIPTS", "FAKE_MAIL_DELAY"} {
 		_ = os.Unsetenv(key)
 	}
-	time.Local = time.UTC // month folders and printed times do not depend on where the tests run
+	systemLocale = func() string { return "" } // no test depends on the region the computer is set to
+	time.Local = time.UTC                      // month folders and printed times do not depend on where the tests run
 	return m.Run()
 }
 
@@ -178,6 +179,7 @@ func (w *world) sullyWith(ctx context.Context, typed string, args ...string) res
 	w.t.Helper()
 	before := w.mailFolder()
 	changesBefore, textsBefore := w.asked()
+	archivesBefore, looksBefore := w.requests()[scripts.Archive], w.requests()[scripts.ArchiveCheck]
 	if len(args) > 0 {
 		w.ran = append(w.ran, args[0])
 	}
@@ -185,17 +187,26 @@ func (w *world) sullyWith(ctx context.Context, typed string, args ...string) res
 	code := run(ctx, append([]string{"--config", w.config, "--db", w.db}, args...), strings.NewReader(typed), &stdout, &stderr)
 	res := result{code: code, stdout: stdout.String(), stderr: stderr.String()}
 	changes, texts := w.asked()
+	archives := w.requests()[scripts.Archive] - archivesBefore
+	if looks := w.requests()[scripts.ArchiveCheck] - looksBefore; looks > 0 && (len(args) == 0 || args[0] != "doctor") {
+		w.t.Errorf("sully %s asked System Events about Mail's Archive menu %d time(s); only `sully doctor` may", strings.Join(args, " "), looks)
+	}
 	if after := w.mailFolder(); after != before {
 		// The made-up Mail writes its own index and moves message files when sully asks it for a change,
 		// as the real Mail does. Only then, and only in files it wrote, is a change not counted against
 		// sully.
-		if changes > changesBefore {
+		if changes > changesBefore || archives > 0 {
 			own := w.mailApp().Wrote
 			before, after = withoutFiles(before, own), withoutFiles(after, own)
 		}
 		if after != before {
 			w.t.Errorf("sully %s changed the Mail folder itself.\nbefore:\n%s\nafter:\n%s", strings.Join(args, " "), before, after)
 		}
+	}
+	// The archive pass is the one other change, and only `sully archive` may ask for it; it never asks
+	// for a folder or a move.
+	if archives > 0 && (len(args) == 0 || args[0] != "archive") {
+		w.t.Errorf("sully %s asked Mail to archive %d message(s); only `sully archive` may", strings.Join(args, " "), archives)
 	}
 	if n := changes - changesBefore; n > 0 && (len(args) == 0 || !filesMail[args[0]]) {
 		w.t.Errorf("sully %s asked a mail app for %d change(s) (a folder or a move); only %v may", strings.Join(args, " "), n, filesMail)
@@ -336,17 +347,18 @@ func (w *world) requests() map[string]int {
 }
 
 // onlyEnsureAndMove fails the test when sully asked the made-up Mail for anything that changes it other
-// than "make sure this folder exists" and "move these messages". Which commands may read the text of a
-// message is checked on every run (see readsText).
+// than "make sure this folder exists", "move these messages" and, from `sully archive` only (checked on
+// every run), "archive this message". Which commands may read the text of a message is checked on
+// every run (see readsText).
 func (w *world) onlyEnsureAndMove() {
 	w.t.Helper()
 	for script, n := range w.requests() {
 		switch script {
-		case scripts.Ping, scripts.Accounts, scripts.Body: // these only ask
-		case scripts.EnsureMailbox, scripts.NewMailbox, scripts.Move: // the only two changes sully may ask for: a folder (by script, or through the menu on Exchange) and a move
+		case scripts.Ping, scripts.Accounts, scripts.Body, scripts.ArchiveCheck: // these only ask
+		case scripts.EnsureMailbox, scripts.NewMailbox, scripts.Move, scripts.Archive: // the only changes sully may ask for: a folder (by script, or through the menu on Exchange), a move, and Mail's Archive command for filed Gmail mail
 		default:
-			w.t.Errorf("sully ran the script %q %d time(s); it may only run %s, %s, %s, %s, %s and %s",
-				script, n, scripts.Ping, scripts.Accounts, scripts.Body, scripts.EnsureMailbox, scripts.NewMailbox, scripts.Move)
+			w.t.Errorf("sully ran the script %q %d time(s); it may only run %s, %s, %s, %s, %s, %s, %s and %s",
+				script, n, scripts.Ping, scripts.Accounts, scripts.Body, scripts.ArchiveCheck, scripts.EnsureMailbox, scripts.NewMailbox, scripts.Move, scripts.Archive)
 		}
 	}
 }

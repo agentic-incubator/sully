@@ -130,8 +130,8 @@ type AccountantGroup struct {
 
 // Limits on the lists a review shows.
 const (
-	topMerchants = 5
-	topBiggest   = 3
+	topMerchants = 20 // the page shows 5 and folds the rest
+	topBiggest   = 20
 	topPerMonth  = 3
 )
 

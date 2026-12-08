@@ -37,7 +37,7 @@ const (
 // it waits for the folder itself is the move check's: moveCheckTries times moveCheckEvery.
 const menuFolderSettleTries = 4
 
-// Errors for the two permissions the menu needs beyond those filing needs. Both are a
+// Errors for the two permissions Mail's menu commands (New Mailbox, Archive) need beyond those filing needs. Both are a
 // bridge.ErrPermission.
 var (
 	ErrNeedsAutomation    = fmt.Errorf("%w (Automation for System Events)", bridge.ErrPermission)
@@ -53,17 +53,17 @@ const (
 	AccessibilityLink = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
 
 	systemEventsFix = "Open System Settings > Privacy & Security > Automation, find the app you run sully from " +
-		"(for example Terminal; for the background service, sully itself) and switch on System Events under it. " +
+		"(for example Terminal; for the background service or the scheduled archive pass, sully itself) and switch on System Events under it. " +
 		"Shortcut: open \"" + AutomationLink + "\""
 	accessibilityFix = "Open System Settings > Privacy & Security > Accessibility and switch on the app you run sully from " +
-		"(for example Terminal; for the background service, sully itself; use + to add it if it is not listed). " +
+		"(for example Terminal; for the background service or the scheduled archive pass, sully itself; use + to add it if it is not listed). " +
 		"Shortcut: open \"" + AccessibilityLink + "\""
 )
 
 // menuScriptError words the new_mailbox script's own codes. It returns nil for a code that is not one
 // of its own, so mapScriptError carries on with the codes every script shares.
 func menuScriptError(code string) error {
-	const why = "which it needs to create folders on Outlook accounts through Mail's New Mailbox command"
+	const why = "which it needs to use Mail's own menu commands (New Mailbox for Outlook folders, Archive for filed Gmail mail)"
 	switch code {
 	case "NEEDS_AUTOMATION":
 		return fmt.Errorf("%w: macOS has not allowed sully to control System Events, %s. %s", ErrNeedsAutomation, why, systemEventsFix)

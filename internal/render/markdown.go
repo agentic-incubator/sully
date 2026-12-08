@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Block kinds.
@@ -185,6 +186,35 @@ var (
 // SafeLink reports whether an address is one the page may link to: http, https, mailto, message or mid.
 func SafeLink(address string) bool { return safeLinkRE.MatchString(address) }
 
+// addressRE finds a mail address in escaped text, with a bracket or comma right against it.
+var addressRE = regexp.MustCompile(`\(?[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+[),]?`)
+
+// addressPartRE splits an address into the pieces a line may break between: "store", "+12", "@t", ".com".
+var addressPartRE = regexp.MustCompile(`[@.+]?[^@.+]+|[@.+]`)
+
+// longPart is the length past which a piece of an address may itself break: a name of 35 letters would
+// otherwise push a table wider than the page.
+const longPart = 12
+
+// address marks a mail address so a narrow cell breaks it only before its "@", a "+" or a dot:
+// "store+123@" then "t.shopifyemail" then ".com", never in the middle of a name unless the name alone is
+// too long for a line. A bracket or comma against it stays with it.
+func address(a string) string {
+	var b strings.Builder
+	b.WriteString(`<span class="addr">`)
+	for i, part := range addressPartRE.FindAllString(a, -1) {
+		if i > 0 && strings.ContainsAny(part[:1], "@.+") {
+			b.WriteString("<wbr>")
+		}
+		if utf8.RuneCountInString(part) > longPart {
+			b.WriteString(`<span class="long">` + part + `</span>`)
+		} else {
+			b.WriteString(part)
+		}
+	}
+	return b.String() + `</span>`
+}
+
 // Inline converts inline Markdown to safe HTML. A link to anything but an http, https, mailto, message
 // or mid address is shown as its words only.
 func Inline(s string) string {
@@ -210,6 +240,7 @@ func Inline(s string) string {
 		return p[1] + keep(`<a href="`+html.EscapeString(p[2])+`">`+html.EscapeString(p[2])+`</a>`)
 	})
 	s = html.EscapeString(s)
+	s = addressRE.ReplaceAllStringFunc(s, address)
 	s = boldRE.ReplaceAllString(s, "<strong>$1</strong>")
 	s = italicRE.ReplaceAllString(s, "$1<em>$2</em>")
 	for i, h := range stash {
@@ -292,42 +323,97 @@ func Anchor(heading string) string {
 
 var listLineRE = regexp.MustCompile(`^\s*(?:[-*]\s+|\d+[.)]\s+)(.*)$`)
 
-// Short returns the Markdown without what the HTML page keeps under its folds: in a list, the items
-// that come after an "and 12 more" line are left out. The Markdown file, Obsidian and Notion get this
-// form; the HTML page gets the whole text.
+// Short returns the Markdown without what the HTML page keeps under its folds: after an "and 12 more"
+// line, the rest of its list and the rest of a table that follows it are left out. The brief's length
+// budget is measured on this form, and `sully brief --print` writes it; the files keep the whole text.
 func Short(md string) string {
+	return Folds(md, func(more string, _ []string) []string { return []string{more} })
+}
+
+// Callouts turns every fold into an Obsidian callout that starts folded: "> [!note]- and 12 more" with
+// the folded lines inside it, so the note in a vault opens and closes the way the HTML page does.
+func Callouts(md string) string {
+	text := Folds(md, func(more string, hidden []string) []string {
+		m := listLineRE.FindStringSubmatch(more)
+		out := []string{"", "> [!note]- " + strings.TrimSpace(m[1])}
+		for _, line := range hidden {
+			if strings.TrimSpace(line) == "" {
+				out = append(out, ">")
+				continue
+			}
+			out = append(out, "> "+line)
+		}
+		return append(out, "")
+	})
+	// The callout stands apart from what comes before and after it, by one empty line.
+	for strings.Contains(text, "\n\n\n") {
+		text = strings.ReplaceAll(text, "\n\n\n", "\n\n")
+	}
+	return text
+}
+
+// Folds finds each fold in the Markdown, a top-level "and 12 more" list item and what it folds away,
+// and replaces both with what f returns for them. What a fold keeps: the list items after the line, as
+// far as the list goes, or the rows of a table that comes straight after it.
+func Folds(md string, f func(more string, hidden []string) []string) string {
 	lines := strings.Split(md, "\n")
 	var out []string
-	cutting := false
 	for i := 0; i < len(lines); i++ {
 		line := lines[i]
-		if cutting {
-			switch {
-			case strings.TrimSpace(line) == "":
-				// An empty line ends the list unless more of the list follows it.
-				next := i + 1
-				for next < len(lines) && strings.TrimSpace(lines[next]) == "" {
-					next++
-				}
-				if next < len(lines) && isListLine(lines[next]) {
-					i = next - 1
-					continue
-				}
-				cutting = false
-			case isListLine(line) || strings.HasPrefix(line, "  ") || strings.HasPrefix(line, "\t"):
-				continue
-			default:
-				cutting = false
-			}
+		m := listLineRE.FindStringSubmatch(line)
+		if m == nil || strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
+			out = append(out, line)
+			continue
 		}
-		out = append(out, line)
-		if m := listLineRE.FindStringSubmatch(line); m != nil && !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
-			if _, ok := More(m[1]); ok {
-				cutting = true
-			}
+		if _, ok := More(m[1]); !ok {
+			out = append(out, line)
+			continue
 		}
+		end := foldEnd(lines, i+1)
+		out = append(out, f(line, lines[i+1:end])...)
+		i = end - 1
 	}
 	return strings.Join(out, "\n")
 }
+
+// foldEnd is where the fold that starts at line i ends: the first line that is not part of it. A fold
+// keeps either list items or the rows of one table, never both.
+func foldEnd(lines []string, i int) int {
+	items, table := false, false
+	for ; i < len(lines); i++ {
+		line := lines[i]
+		switch {
+		case strings.TrimSpace(line) == "":
+			// An empty line ends the fold, unless more of what it keeps follows it.
+			next := i + 1
+			for next < len(lines) && strings.TrimSpace(lines[next]) == "" {
+				next++
+			}
+			switch {
+			case next >= len(lines) || table:
+				return i
+			case isListLine(lines[next]):
+			case isTableLine(lines[next]) && !items:
+			default:
+				return i
+			}
+			i = next - 1
+		case isTableLine(line):
+			if items {
+				return i
+			}
+			table = true
+		case table:
+			return i
+		case isListLine(line) || strings.HasPrefix(line, "  ") || strings.HasPrefix(line, "\t"):
+			items = true
+		default:
+			return i
+		}
+	}
+	return i
+}
+
+func isTableLine(line string) bool { return strings.HasPrefix(strings.TrimSpace(line), "|") }
 
 func isListLine(line string) bool { return listLineRE.MatchString(line) }

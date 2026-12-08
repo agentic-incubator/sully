@@ -154,6 +154,10 @@ type SubFilters struct {
 	// From is a sender: an address, a pattern ("*@shop.example") or part of a name.
 	From  string `json:"from,omitempty"`
 	Limit int    `json:"limit,omitempty"`
+	// WithLink keeps only senders whose mail offered a way to unsubscribe, and WithoutLink only those
+	// whose mail never did. Limit counts what is kept.
+	WithLink    bool `json:"with_link,omitempty"`
+	WithoutLink bool `json:"without_link,omitempty"`
 }
 
 // Subscription is a sender that keeps writing: a newsletter, a shop, a service that bills.
@@ -278,11 +282,15 @@ func (e *Engine) Subscriptions(ctx context.Context, f SubFilters) ([]Subscriptio
 	if err != nil {
 		return nil, err
 	}
-	if limit := e.limit(f.Limit); len(rows) > limit {
+	limit := e.limit(f.Limit)
+	if !f.WithLink && !f.WithoutLink && len(rows) > limit {
 		rows = rows[:limit]
 	}
-	out := make([]Subscription, 0, len(rows))
+	out := make([]Subscription, 0, min(len(rows), limit))
 	for _, r := range rows {
+		if len(out) >= limit {
+			break
+		}
 		s := r.Subscription
 		// Their latest mail, to link back to, and the latest one that offered a way out.
 		err := e.ro.QueryRowContext(ctx, latestFromSQL, r.id).Scan(&s.LatestMessageID, &s.LatestSubject)
@@ -298,6 +306,9 @@ func (e *Engine) Subscriptions(ctx context.Context, f SubFilters) ([]Subscriptio
 		}
 		s.UnsubscribeLink = unsubscribeLink(header)
 		s.UnsubscribeOneClick = post && strings.HasPrefix(strings.ToLower(s.UnsubscribeLink), "http")
+		if (f.WithLink && s.UnsubscribeLink == "") || (f.WithoutLink && s.UnsubscribeLink != "") {
+			continue
+		}
 		// Which of the person's inboxes they write to.
 		s.Accounts = []string{}
 		err = e.each(ctx, senderAccountsSQL, []any{r.id}, func(scan func(...any) error) error {

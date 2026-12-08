@@ -92,11 +92,9 @@ var decimals = map[string]int{
 	"JPY": 0, "KRW": 0, "VND": 0, "CLP": 0, "ISK": 0, "KWD": 3, "BHD": 3, "OMR": 3, "JOD": 3, "TND": 3,
 }
 
-// Currencies people write with a sign.
-var signs = map[string]string{"USD": "$", "EUR": "€", "GBP": "£"}
-
-// amount writes an amount held in the currency's smallest unit: 6400 in USD is "$64.00", 1234500 in
-// CAD is "CAD 12,345.00". An amount is never converted to another currency.
+// amount writes an amount held in the currency's smallest unit, always as the number and then the
+// currency's code: 6400 in USD is "64.00 USD", 1234500 in CAD is "12,345.00 CAD". An amount is never
+// converted to another currency.
 func amount(minor int64, currency string) string {
 	currency = strings.ToUpper(strings.TrimSpace(currency))
 	places, known := decimals[currency]
@@ -119,11 +117,8 @@ func amount(minor int64, currency string) string {
 	if places > 0 {
 		text += "." + fmt.Sprintf("%0*d", places, minor%unit)
 	}
-	switch sign, ok := signs[currency]; {
-	case ok:
-		text = sign + text
-	case currency != "":
-		text = currency + " " + text
+	if currency != "" {
+		text += " " + currency
 	}
 	if negative {
 		text = "-" + text

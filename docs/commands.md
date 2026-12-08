@@ -28,11 +28,14 @@ How sully talks to each mail program is in [bridges.md](bridges.md).
 | `sully watch` | the background service: record new mail, file what is due |
 | `sully file` | file mail into Year/Month folders now |
 | `sully unfile --since D \| --folder F \| --all` | move filed mail back to where it came from |
+| `sully archive` | take mail sully filed out of a Gmail Inbox (Apple Mail; off unless you run it or schedule it) |
 | `sully config rule list` | list the filing rules |
 | `sully config rule add <conditions> --keep \| --delay D` | add a filing rule (see `sully help config`) |
 | `sully config rule remove N` | remove filing rule number N |
 
-How filing works, step by step, is in [filing.md](filing.md).
+How filing works, step by step, is in [filing.md](filing.md). Why Gmail in Apple Mail needs the
+archive pass, and how to schedule it with `archive.every`, `archive.at` and `archive.day`, is in
+[filing.md](filing.md#gmail-in-apple-mail-the-archive-pass).
 
 ## Finding and asking
 
@@ -43,6 +46,7 @@ How filing works, step by step, is in [filing.md](filing.md).
 | `sully find --thread ID` | the whole conversation a message belongs to |
 | `sully ask "question"` | ask about your mail in your own words |
 | `sully subs` | newsletters, shops and services that keep writing to you |
+| `sully subs --page` | senders of list mail from the last 2 years with at least 2 mails, one row a company, A to Z, with unsubscribe links, mails a month, how much you opened and a warning on senders of mail you may need, as a page in your brief folder (`--since`, `--min N`, `--all` change what it covers) |
 | `sully open <id>` | open one message in your mail app |
 | `sully embed` | prepare mail for search by meaning (catch up) |
 | `sully embed --scheduled` | the nightly job: prepare what waits, until embed.until |
@@ -56,10 +60,16 @@ How filing works, step by step, is in [filing.md](filing.md).
 | `sully brief` | write a brief of your mail since the last one |
 | `sully brief sections` | the sections a brief can have, and their options |
 | `sully brief preview` | try your brief's settings on a made-up mailbox |
+| `sully brief --rhythm weekly` | write the weekly brief now: the mail since the last weekly one |
+| `sully brief --rhythm monthly` | write the monthly brief now: the calendar month just ended |
+| `sully brief --month 2026-02` | write the monthly brief of a month that has ended |
+| `sully brief --next` | when each brief is next due, and what it will cover |
 | `sully review --year Y` | write the year in your mail: money first, then the rest |
 | `sully extract --year Y` | read a year's receipts, so the review can add them up |
+| `sully extract --year Y --again` | read the year's receipts again, after a newer sully or a better engine |
 
-What a brief looks like, and every section it can have, is in [brief.md](brief.md).
+What a brief looks like, every section it can have, and the weekly, monthly and yearly briefs are in
+[brief.md](brief.md).
 
 ## The model
 

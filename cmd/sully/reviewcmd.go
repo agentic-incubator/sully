@@ -20,7 +20,7 @@ import (
 var extractCommand = command{
 	name: "extract",
 	usage: []usageLine{
-		{"extract --year Y [--limit N] [--json]", "read a year's receipts, so the review can add them up"},
+		{"extract --year Y [--again] [--limit N] [--json]", "read a year's receipts, so the review can add them up"},
 	},
 	notes: "Receipts, orders, invoices, bookings and refunds are spotted by their sender, their subject and the\n" +
 		"names of attached PDFs. The engine reads each one from your mail app's copy, into memory only, and\n" +
@@ -31,6 +31,9 @@ var extractCommand = command{
 		"sully, or catches up. It can be stopped with Ctrl-C and run again: a mail that was read is not read\n" +
 		"twice, and one that could not be read is tried again next time.\n\n" +
 		"  --year Y    the year to read, for example 2025\n" +
+		"  --again     read the mail that was read before again too, after a newer sully or a better\n" +
+		"              engine; what it finds takes the place of what was found before. Stopped part way,\n" +
+		"              it says the command that goes on where it stopped (with --again-before)\n" +
 		"  --limit N   read at most N mails in this run\n\n" +
 		"This reads the text of mail. So it needs an engine on this computer, or an engine that is not on\n" +
 		"this computer with `engine.tools` turned on (`sully config set engine.tools true`).\n\n" +
@@ -74,7 +77,7 @@ var errEngineMayNotRead = errors.New("reading receipts means showing the engine 
 func reviewDeps(a *app, cfg config.Config, l *lookup, db *store.DB, src review.BodyReader, model review.Model) review.Deps {
 	d := review.Deps{
 		Model: model, ModelName: modelName(cfg.Engine), Source: src, RO: l.db.Reader(), Query: l.q,
-		Merchants: cfg.Review.Merchants, Currency: cfg.Review.Currency,
+		Merchants: cfg.Review.Merchants, Currency: homeCurrency(cfg.Review.Currency),
 		Now: func() time.Time { return a.now().In(a.zone) },
 	}
 	if db != nil {
@@ -94,6 +97,9 @@ func modelName(e config.Engine) string {
 // extractView is `sully extract --json`.
 type extractView struct {
 	Year int `json:"year"`
+	// AgainBefore, for --again, is the moment mail read before was read again: the value of
+	// --again-before that goes on where a run stopped. "" without --again.
+	AgainBefore string `json:"again_before,omitempty"`
 	// Waiting is how many receipt-like mails had not been read when the run began; StillWaiting how
 	// many are left now.
 	Waiting      int `json:"waiting"`
@@ -120,6 +126,8 @@ func runExtract(ctx context.Context, a *app, args []string) error {
 	fs := a.flags()
 	year := fs.Int("year", 0, "")
 	limit := fs.Int("limit", 0, "")
+	again := fs.Bool("again", false, "")
+	againBefore := fs.String("again-before", "", "")
 	asJSON := fs.Bool("json", false, "")
 	if err := noWords(a.parse(fs, args)); err != nil {
 		return err
@@ -130,46 +138,20 @@ func runExtract(ctx context.Context, a *app, args []string) error {
 	case *limit < 0:
 		return usagef("--limit takes a number of mails, like 50")
 	}
-	cfg, err := a.config()
-	if err != nil {
-		return err
-	}
-	// Nothing is opened, and no mail is read, for an engine that may not be shown message text.
-	if !cfg.Engine.MayReadBodies() {
-		return errEngineMayNotRead
-	}
-	model, err := a.writingModel(cfg)
-	if err != nil {
-		return err
-	}
-	db, err := a.existingIndex()
-	if err != nil {
-		return err
-	}
-	l, err := a.lookup()
-	if err != nil {
-		return err
-	}
-	mail, err := a.bridge()
-	if err != nil {
-		return err
-	}
-	opts := review.ExtractOptions{Year: *year, Limit: *limit, Progress: func(done, total int) {
-		if done%10 == 0 || done == total {
-			a.errf("looked at %d of %s\n", done, count(total, "receipt-like mail"))
+	var before time.Time
+	switch {
+	case *againBefore != "":
+		t, err := time.ParseInLocation(againLayout, *againBefore, a.zone)
+		if err != nil {
+			return usagef("--again-before takes the moment a run printed, like %s", a.now().In(a.zone).Format(againLayout))
 		}
-	}}
-	rep, runErr := review.Extract(ctx, reviewDeps(a, cfg, l, db, mail, model), opts)
-	view := extractView{
-		Year: *year, Waiting: rep.Waiting, Read: rep.Read, StillWaiting: max(rep.Waiting-rep.Read, 0), Purchases: rep.Purchases,
-		Rejected: []rejectionView{}, Duplicates: rep.Duplicates, NotDownloaded: rep.NotDownloaded, Unreadable: rep.Unreadable,
-		Instructions: append([]int64{}, rep.Instructions...),
+		before = t
+	case *again:
+		before = a.now().In(a.zone).Truncate(time.Second)
 	}
-	for _, r := range rep.Rejected {
-		view.Rejected = append(view.Rejected, rejectionView{MessageID: r.MessageID, Reason: r.Reason})
-	}
-	if runErr != nil {
-		view.Stopped, view.Problem = true, extractProblem(ctx, runErr)
+	view, runErr, err := extractYear(ctx, a, *year, *limit, before)
+	if err != nil {
+		return err
 	}
 	if *asJSON {
 		if err := a.printJSON(view); err != nil {
@@ -179,10 +161,76 @@ func runExtract(ctx context.Context, a *app, args []string) error {
 		printExtract(a, view)
 	}
 	if runErr != nil {
-		a.errf("Stopped: %s. What was read so far is kept; run the same command again to go on.\n", view.Problem)
+		a.errf("Stopped: %s. What was read so far is kept; `%s` goes on.\n", view.Problem, goOn(view))
 		return errReported
 	}
 	return nil
+}
+
+// extractYear reads the receipt-like mail of a year not read yet, and says what it did. err is a
+// problem before any mail was read; runErr one that stopped the reading part way, which view.Problem
+// puts in sully's words.
+// againLayout is how --again-before is written: a moment in the computer's time zone.
+const againLayout = "2006-01-02T15:04:05"
+
+// goOn is the command that goes on with a run of `sully extract`.
+func goOn(v extractView) string {
+	cmd := fmt.Sprintf("sully extract --year %d", v.Year)
+	if v.AgainBefore != "" {
+		cmd += " --again-before " + v.AgainBefore
+	}
+	return cmd
+}
+
+// extractYear reads the receipt-like mail of a year not read yet, and, when again is set, the mail
+// read before that moment too.
+func extractYear(ctx context.Context, a *app, year, limit int, again time.Time) (view extractView, runErr, err error) {
+	cfg, err := a.config()
+	if err != nil {
+		return view, nil, err
+	}
+	// Nothing is opened, and no mail is read, for an engine that may not be shown message text.
+	if !cfg.Engine.MayReadBodies() {
+		return view, nil, errEngineMayNotRead
+	}
+	model, err := a.writingModel(cfg)
+	if err != nil {
+		return view, nil, err
+	}
+	db, err := a.existingIndex()
+	if err != nil {
+		return view, nil, err
+	}
+	l, err := a.lookup()
+	if err != nil {
+		return view, nil, err
+	}
+	mail, err := a.bridge()
+	if err != nil {
+		return view, nil, err
+	}
+	opts := review.ExtractOptions{Year: year, Limit: limit, Progress: func(done, total int) {
+		if done%10 == 0 || done == total {
+			a.errf("looked at %d of %s\n", done, count(total, "receipt-like mail"))
+		}
+	}}
+	opts.ReadBefore = again
+	rep, runErr := review.Extract(ctx, reviewDeps(a, cfg, l, db, mail, model), opts)
+	view = extractView{
+		Year: year, Waiting: rep.Waiting, Read: rep.Read, StillWaiting: max(rep.Waiting-rep.Read, 0), Purchases: rep.Purchases,
+		Rejected: []rejectionView{}, Duplicates: rep.Duplicates, NotDownloaded: rep.NotDownloaded, Unreadable: rep.Unreadable,
+		Instructions: append([]int64{}, rep.Instructions...),
+	}
+	if !again.IsZero() {
+		view.AgainBefore = again.In(a.zone).Format(againLayout)
+	}
+	for _, r := range rep.Rejected {
+		view.Rejected = append(view.Rejected, rejectionView{MessageID: r.MessageID, Reason: r.Reason})
+	}
+	if runErr != nil {
+		view.Stopped, view.Problem = true, extractProblem(ctx, runErr)
+	}
+	return view, runErr, nil
 }
 
 // extractProblem says why a run stopped, in sully's own words. A check of the settings (the year) is
@@ -231,7 +279,7 @@ func printExtract(a *app, v extractView) {
 		a.out("  %s carried text addressed to an AI. That text was cut before the engine read the mail.\n", count(n, "mail"))
 	}
 	if v.StillWaiting > 0 {
-		a.out("%s still waiting: run `sully extract --year %d` again to go on.\n", countAre(v.StillWaiting, "mail"), v.Year)
+		a.out("%s still waiting: `%s` goes on.\n", countAre(v.StillWaiting, "mail"), goOn(v))
 	}
 	a.out("`sully review --year %d` writes the review from what is read so far.\n", v.Year)
 }
@@ -293,22 +341,42 @@ func runReview(ctx context.Context, a *app, args []string) error {
 	if *year == 0 {
 		return usagef("say which year: `sully review --year %d`", a.now().In(a.zone).Year()-1)
 	}
-	cfg, err := a.config()
+	view, err := reviewYear(ctx, a, reviewFlags{year: *year, csvFile: *csvFile, out: *out, noModel: *noModel, dryRun: *dryRun, open: *open})
 	if err != nil {
 		return err
 	}
-	if *out != "" {
-		cfg.Brief.OutputDir = *out
+	if *asJSON {
+		return a.printJSON(view)
+	}
+	printReview(a, view)
+	return nil
+}
+
+// reviewFlags is what the person asked of `sully review`.
+type reviewFlags struct {
+	year                  int
+	csvFile, out          string
+	noModel, dryRun, open bool
+}
+
+// reviewYear writes the review of a year and says what it did.
+func reviewYear(ctx context.Context, a *app, f reviewFlags) (reviewView, error) {
+	cfg, err := a.config()
+	if err != nil {
+		return reviewView{}, err
+	}
+	if f.out != "" {
+		cfg.Brief.OutputDir = f.out
 	}
 	cfg.Brief.Deliver = []string{config.FormatMarkdown, config.FormatHTML} // a review is always these two files
 	dir := config.Expand(strings.TrimSpace(cfg.Brief.OutputDir))
-	name := fmt.Sprintf("review-%d", *year)
+	name := fmt.Sprintf("review-%d", f.year)
 	view := reviewView{
-		Year: *year, DryRun: *dryRun, MarkdownFile: filepath.Join(dir, name+".md"), HTMLFile: filepath.Join(dir, name+".html"),
+		Year: f.year, DryRun: f.dryRun, MarkdownFile: filepath.Join(dir, name+".md"), HTMLFile: filepath.Join(dir, name+".html"),
 		Money: []moneyView{}, Sections: []string{}, EmptySections: []string{},
 	}
-	if *csvFile != "" {
-		view.CSVFile = absolute(config.Expand(*csvFile))
+	if f.csvFile != "" {
+		view.CSVFile = absolute(config.Expand(f.csvFile))
 	}
 
 	// The engine writes a few words around the numbers. It is asked only when it may be shown mail:
@@ -316,7 +384,7 @@ func runReview(ctx context.Context, a *app, args []string) error {
 	var model review.Model
 	note := ""
 	switch {
-	case *noModel, *dryRun:
+	case f.noModel, f.dryRun:
 	case !cfg.Engine.MayReadBodies():
 		note = "Your engine is not on this computer and engine.tools is off, so sully wrote the review's few words itself. The numbers are the same."
 	default:
@@ -329,53 +397,49 @@ func runReview(ctx context.Context, a *app, args []string) error {
 
 	l, err := a.lookup() // a review only reads sully's index
 	if err != nil {
-		return err
+		return reviewView{}, err
 	}
 	var sheet strings.Builder
-	opts := review.Options{Year: *year, NoModel: model == nil, Skip: cfg.Review.Skip}
-	if view.CSVFile != "" && !*dryRun {
+	opts := review.Options{Year: f.year, NoModel: model == nil, Skip: cfg.Review.Skip}
+	if view.CSVFile != "" && !f.dryRun {
 		opts.CSV = &sheet
 	}
 	res, err := review.Run(ctx, reviewDeps(a, cfg, l, nil, nil, model), opts)
 	if err != nil {
-		return reviewProblem(err)
+		return reviewView{}, reviewProblem(err)
 	}
 	fillReview(&view, res, note)
 	view.Running = res.Totals.End.After(a.now())
 
-	if !*dryRun {
+	if !f.dryRun {
 		page, err := render.Page(res.Markdown)
 		if err != nil {
-			return fmt.Errorf("the review's page could not be made: %w", err)
+			return view, fmt.Errorf("the review's page could not be made: %w", err)
 		}
 		doc := deliver.Brief{Title: render.Title(res.Markdown), Markdown: res.Markdown, HTML: page, Date: a.now().In(a.zone), File: name}
 		for _, format := range cfg.Brief.Deliver {
 			if _, err := deliver.One(ctx, cfg, format, doc); err != nil {
-				return fmt.Errorf("the review could not be written: %w. Choose another folder with --out DIR", err)
+				return view, fmt.Errorf("the review could not be written: %w. Choose another folder with --out DIR", err)
 			}
 		}
 		if view.CSVFile != "" {
 			if err := atomicfile.Write(view.CSVFile, []byte(sheet.String()), 0o600); err != nil {
-				return fmt.Errorf("the review was written, but the spreadsheet was not: %w", err)
+				return view, fmt.Errorf("the review was written, but the spreadsheet was not: %w", err)
 			}
 		}
 		view.Written = true
-		if *open {
+		if f.open {
 			program, err := opener(runtime.GOOS)
 			if err != nil {
-				return fmt.Errorf("the review is at %s, but sully can't open files on this kind of computer", view.HTMLFile)
+				return view, fmt.Errorf("the review is at %s, but sully can't open files on this kind of computer", view.HTMLFile)
 			}
 			if err := launch(ctx, program, view.HTMLFile); err != nil {
-				return fmt.Errorf("the review is at %s, but it could not be opened: %w", view.HTMLFile, err)
+				return view, fmt.Errorf("the review is at %s, but it could not be opened: %w", view.HTMLFile, err)
 			}
 			view.Opened = true
 		}
 	}
-	if *asJSON {
-		return a.printJSON(view)
-	}
-	printReview(a, view)
-	return nil
+	return view, nil
 }
 
 // reviewProblem keeps a failure in sully's own words (see writer).

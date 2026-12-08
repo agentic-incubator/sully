@@ -534,6 +534,11 @@ func TestToolsAreReadOnly(t *testing.T) {
 			}
 			return err
 		},
+		"ListSenders": func() error { _, err := e.ListSenders(ctx, ago(30*day), fixedNow); return err },
+		"MessagesFrom": func() error {
+			_, err := e.MessagesFrom(ctx, ago(30*day), fixedNow, []string{"github.com", "example.com"})
+			return err
+		},
 		"SQL":         func() error { _, _, err := e.SQL(ctx, "SELECT count(*) FROM message", 0); return err },
 		"Tools":       func() error { _ = e.Tools(); return nil },
 		"Call":        func() error { _, err := e.Call(ctx, "search", json.RawMessage(`{"query": "lease"}`)); return err },

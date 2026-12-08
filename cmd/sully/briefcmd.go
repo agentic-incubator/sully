@@ -12,6 +12,7 @@ import (
 	"github.com/agentic-incubator/sully/internal/brief"
 	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/recipe"
+	"github.com/agentic-incubator/sully/internal/review"
 	"github.com/agentic-incubator/sully/internal/store"
 )
 
@@ -19,6 +20,8 @@ var briefCommand = command{
 	name: "brief",
 	usage: []usageLine{
 		{"brief [--now] [--since D] [--dry-run] [--print] [--json]", "write a brief of your mail since the last one"},
+		{"brief --rhythm weekly|monthly [--month YYYY-MM] [--dry-run]", "write a weekly or monthly brief now"},
+		{"brief --next [--json]", "when each brief is next due, and what it will cover"},
 		{"brief sections [--json]", "the sections a brief can have, and their options"},
 		{"brief preview [--open] [--json]", "try your brief's settings on a made-up mailbox"},
 	},
@@ -38,7 +41,13 @@ var briefCommand = command{
 		"  --print       also print the brief itself (with --json: in the field \"markdown\")\n" +
 		"  --scheduled   what the background job runs (`sully schedule install`): write a brief only when\n" +
 		"                one is due by brief.every, brief.at, brief.days and brief.quiet, and there is mail\n" +
-		"                to write about. When none is due it says so in one line and exits with 0.\n\n" +
+		"                to write about. When none is due it says so in one line and exits with 0. It also\n" +
+		"                writes the weekly and monthly briefs and the yearly review that are due ([rhythms])\n" +
+		"  --rhythm R    write the weekly or monthly brief now, by hand: weekly covers the mail since the\n" +
+		"                last scheduled weekly brief (at most four weeks back), monthly the calendar month\n" +
+		"                just ended. It does not move the schedule. The yearly review is `sully review`\n" +
+		"  --month M     the monthly brief of a past month, written as 2026-11 (implies --rhythm monthly)\n" +
+		"  --next        say when each brief is next due and what it will cover; write nothing\n\n" +
 		"An engine on this computer reads the text of the mail that matters most. An engine that is not on\n" +
 		"this computer writes from senders and subjects alone, unless you turn `engine.tools` on.\n\n" +
 		"`sully brief sections` lists every section with its options, as they go into the settings file.\n" +
@@ -83,6 +92,14 @@ type briefView struct {
 	Recorded     bool           `json:"recorded"` // noted in the index, so the next brief starts where this one ended
 	Opened       bool           `json:"opened"`
 	Markdown     string         `json:"markdown,omitempty"` // with --print
+	// Rhythm is "" for the main brief, or weekly, monthly or yearly. Label names a monthly brief's month
+	// or a review's year.
+	Rhythm string `json:"rhythm,omitempty"`
+	Label  string `json:"label,omitempty"`
+	// Also lists the weekly and monthly briefs and the yearly review a scheduled run wrote, or tried to,
+	// after the main brief. Problem says why one failed; the others were still written.
+	Also    []briefView `json:"also,omitempty"`
+	Problem string      `json:"problem,omitempty"`
 }
 
 // deliveryView is one place a brief went, or did not.
@@ -95,9 +112,9 @@ type deliveryView struct {
 
 // briefFlags is what the person asked of `sully brief`.
 type briefFlags struct {
-	since                           string
+	since, rhythm, month            string
 	dryRun, scheduled, noSync, open bool
-	asJSON, print                   bool
+	asJSON, print, next             bool
 }
 
 func runBrief(ctx context.Context, a *app, args []string) error {
@@ -111,6 +128,9 @@ func runBrief(ctx context.Context, a *app, args []string) error {
 	fs.BoolVar(&f.open, "open", false, "")
 	fs.BoolVar(&f.asJSON, "json", false, "")
 	fs.BoolVar(&f.print, "print", false, "")
+	fs.StringVar(&f.rhythm, "rhythm", "", "")
+	fs.StringVar(&f.month, "month", "", "")
+	fs.BoolVar(&f.next, "next", false, "")
 	words, err := a.parse(fs, args)
 	if err != nil {
 		return err
@@ -124,6 +144,15 @@ func runBrief(ctx context.Context, a *app, args []string) error {
 			return usagef("--since and --scheduled don't go together: a scheduled brief starts where the last one ended")
 		case f.open:
 			return usagef("--open is for `sully brief preview`. A brief you asked for is at the place sully prints")
+		}
+		if f.next {
+			if *now || f.since != "" || f.scheduled || f.dryRun || f.rhythm != "" || f.month != "" || f.print {
+				return usagef("--next only says when each brief is due; it takes --json and nothing else")
+			}
+			return briefNext(ctx, a, f.asJSON)
+		}
+		if err := checkRhythmFlags(&f); err != nil {
+			return err
 		}
 		return briefNow(ctx, a, f)
 	case len(words) == 1 && words[0] == "sections":
@@ -198,6 +227,8 @@ func briefNow(ctx context.Context, a *app, f briefFlags) error {
 	view := briefView{Scheduled: f.scheduled, DryRun: f.dryRun, Deliveries: []deliveryView{}, ReadsMessageText: cfg.Engine.MayReadBodies()}
 	opts := brief.Options{Now: now, DryRun: f.dryRun, Scheduled: f.scheduled}
 
+	mainDue := true
+	var rhythms []brief.RhythmRun
 	if f.scheduled {
 		// A run that is not due stops here: it asks the mail app and the engine for nothing. brief.Run
 		// asks the same question again, from the same two rows of the index.
@@ -205,9 +236,25 @@ func briefNow(ctx context.Context, a *app, f briefFlags) error {
 		if err != nil {
 			return err
 		}
-		if due, reason := brief.Due(now, last, cfg.Brief); !due {
+		var reason string
+		mainDue, reason = brief.Due(now, last, cfg.Brief)
+		var notes []string
+		if rhythms, notes, err = dueRhythms(ctx, db, cfg, now); err != nil {
+			return err
+		}
+		if !mainDue {
 			view.Skipped, view.Reason = true, reason
-			return a.briefDone(view, f)
+			if len(rhythms) == 0 {
+				for _, n := range notes {
+					view.Reason += "; " + n
+				}
+				return a.briefDone(view, f)
+			}
+		}
+	}
+	if f.rhythm != "" {
+		if opts, err = handRhythm(ctx, db, f, now, opts); err != nil {
+			return err
 		}
 	}
 	if f.since != "" {
@@ -249,13 +296,40 @@ func briefNow(ctx context.Context, a *app, f briefFlags) error {
 			return err
 		}
 		deps.Mail = mail
+		// The window's receipts are read for amounts before the brief is written, so that the Money
+		// section lists each amount with the mail it came from. Same rule: only for an engine that may
+		// read message text.
+		x := review.NewExtractor(reviewDeps(a, cfg, l, db, mail, eng))
+		deps.ReadReceipts = func(ctx context.Context, start, end time.Time) (brief.ReceiptRun, error) {
+			return readReceipts(ctx, a, x, start, end)
+		}
 	}
-	res, err := brief.Run(ctx, deps, opts)
-	fill(&view, res, f, a.zone)
-	if err != nil {
+	var problems []error
+	if mainDue {
+		res, err := brief.Run(ctx, deps, opts)
+		fill(&view, res, f, a.zone)
+		view.Rhythm, view.Label = opts.Rhythm, opts.Label
+		if err != nil {
+			if !f.scheduled || len(rhythms) == 0 {
+				return err
+			}
+			// The other briefs are still written; the run fails at the end.
+			view.Problem = err.Error()
+			problems = append(problems, err)
+		}
+	}
+	for _, run := range rhythms {
+		v, err := writeRhythm(ctx, a, deps, cfg, db, run, f, now)
+		if err != nil {
+			v.Problem = err.Error()
+			problems = append(problems, fmt.Errorf("%s: %w", rhythmTitle(v), err))
+		}
+		view.Also = append(view.Also, v)
+	}
+	if err := a.briefDone(view, f); err != nil {
 		return err
 	}
-	return a.briefDone(view, f)
+	return errors.Join(problems...)
 }
 
 // briefPreview writes a brief from the made-up sample mailbox. It opens neither sully's index nor the
@@ -336,20 +410,40 @@ func (a *app) briefDone(v briefView, f briefFlags) error {
 	if f.asJSON {
 		return a.printJSON(v)
 	}
+	a.printBrief(v, f)
+	for _, also := range v.Also {
+		a.printBrief(also, f)
+	}
+	return nil
+}
+
+// printBrief prints what one brief of a run did.
+func (a *app) printBrief(v briefView, f briefFlags) {
 	say := a.out
 	if f.print {
 		say = a.errf
 	}
-	if v.Skipped {
-		say("No brief this time: %s.\n", strings.TrimSuffix(v.Reason, "."))
-		return nil
+	name := "brief"
+	if v.Rhythm != "" {
+		name = rhythmTitle(v)
 	}
-	what := "Wrote the brief"
+	switch {
+	case v.Problem != "":
+		say("The %s was not written: %s\n", name, v.Problem)
+		return
+	case v.Skipped && v.Rhythm != "":
+		say("No %s this time: %s.\n", name, strings.TrimSuffix(v.Reason, "."))
+		return
+	case v.Skipped:
+		say("No brief this time: %s.\n", strings.TrimSuffix(v.Reason, "."))
+		return
+	}
+	what := "Wrote the " + name
 	switch {
 	case v.Preview:
 		what = "Wrote a preview from the made-up mailbox"
 	case v.DryRun:
-		what = "Wrote the brief as a dry run (nothing was noted, so the next brief covers the same mail)"
+		what = "Wrote the " + name + " as a dry run (nothing was noted, so the next one covers the same mail)"
 	}
 	say("%s: %s.\n", what, briefSpan(v, a.zone))
 	t := newTable(a.stdout)
@@ -377,7 +471,6 @@ func (a *app) briefDone(v briefView, f briefFlags) error {
 	if f.print {
 		a.out("%s\n", strings.TrimRight(v.Markdown, "\n"))
 	}
-	return nil
 }
 
 // briefSpan says which mail a brief covers.
@@ -480,4 +573,22 @@ func briefSections(a *app, asJSON bool) error {
 		a.out("\nThe brief's settings need a fix: %s\n", view.Problem)
 	}
 	return nil
+}
+
+// receiptsPerBrief is the most receipt-like mails one brief reads for amounts before it is written. A
+// window with more (a first monthly brief, a busy week) leaves the rest to `sully extract`, and the
+// Money section says how many.
+const receiptsPerBrief = 60
+
+// readReceipts reads a brief's window's receipts for amounts, and says what it did.
+func readReceipts(ctx context.Context, a *app, x *review.Extractor, start, end time.Time) (brief.ReceiptRun, error) {
+	calls := 0
+	opts := review.ExtractOptions{Start: start, End: end, Limit: receiptsPerBrief, Progress: func(done, total int) {
+		calls = done
+		if done%10 == 0 || done == total {
+			a.errf("receipts for the brief: looked at %d of %d\n", done, total)
+		}
+	}}
+	rep, err := x.Run(ctx, opts)
+	return brief.ReceiptRun{Read: rep.Read, Left: max(rep.Waiting-rep.Read, 0), Calls: calls}, err
 }

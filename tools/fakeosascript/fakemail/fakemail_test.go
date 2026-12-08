@@ -72,14 +72,19 @@ func TestOnlySullysOwnScriptsRun(t *testing.T) {
 	if len(s.Calls) != 0 {
 		t.Errorf("refused runs were recorded: %+v", s.Calls)
 	}
-	// Every embedded script is one it knows how to play.
-	for _, name := range scripts.Names() {
+	// Every embedded script, in either language, is one it knows how to play.
+	all := append(scripts.Names(), scripts.AppleScriptNames()...)
+	for _, name := range all {
 		if _, err := Run(s, scripts.MustSource(name), "{}"); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if len(s.Calls) != len(scripts.Names()) {
-		t.Errorf("%d runs recorded, want %d", len(s.Calls), len(scripts.Names()))
+	if len(s.Calls) != len(all) {
+		t.Errorf("%d runs recorded, want %d", len(s.Calls), len(all))
+	}
+	// An AppleScript marker on a script that is not sully's is refused too.
+	if _, err := Run(s, scripts.AppleScriptMarkerPrefix+scripts.Archive+"\non run argv\nend run\n", "{}"); err == nil {
+		t.Error("a made-up archive script was run")
 	}
 }
 

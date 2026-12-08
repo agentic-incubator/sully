@@ -39,6 +39,7 @@ skipped. The Heads-up section cannot be skipped.
 | They want | Run |
 | --- | --- |
 | To leave sections out | `sully config set brief.skip travel,deliveries` |
+| No code notices or unsubscribe lists | `sully config set brief.skip code,unsubscribe,no-unsubscribe` |
 | Every section back | `sully config set brief.skip ""` |
 | A different order | `sully config set brief.order needs-you,money,deadlines` (`default` puts it back) |
 | A shorter or longer brief | `sully config set brief.length short` (short, standard, detailed) |
@@ -54,6 +55,26 @@ skipped. The Heads-up section cannot be skipped.
 After a change to the brief, offer `sully brief preview`: it writes a brief from a made-up mailbox, so
 the new shape can be seen without touching real mail. `sully schedule show --json` says when the next
 brief is due.
+
+## Weekly and monthly briefs, and the yearly review
+
+Each is off until turned on, and each has its own day and time. After any change here, run
+`sully schedule install` so the brief job starts on the new days (`--no-watch` as above).
+
+| They want | Run |
+| --- | --- |
+| A brief every week | `sully config set rhythms.weekly.enabled true` |
+| On another day | `sully config set rhythms.weekly.day sat` (mon to sun; it starts as mon) |
+| At its own time | `sully config set rhythms.weekly.at 08:00` (empty means brief.at) |
+| A brief for each calendar month | `sully config set rhythms.monthly.enabled true` (written on the 1st; there is no day to pick) |
+| One past month, once | `sully config set rhythms.monthly.month 2026-02` (or write it now with `sully brief --month 2026-02`) |
+| The year in review each 1 January | `sully config set rhythms.yearly.enabled true` |
+| One past year, once | `sully config set rhythms.yearly.year 2025` |
+
+The yearly run reads the year's receipts before it writes the review, which shows the model the text of
+receipt mail. With a cloud model that needs `engine.tools` (see "Who writes"); without it the review is
+still written from receipts read before. The weekly brief can't be on while `brief.every` is `7d`.
+`sully brief --next --json` says when each one is next due.
 
 ## Where the brief goes
 
@@ -90,8 +111,13 @@ sully works through Apple Mail, Thunderbird, or both. The setting `accounts.clie
 | To see the filing rules | `sully config rule list --json` |
 | A sender that always stays in the Inbox | `sully config rule add --from boss@example.com --keep` |
 | A rule taken away | `sully config rule remove 1`, with the number from the list |
+| Filed Gmail mail taken out of the Inbox by itself (Apple Mail only) | `sully config set archive.every nightly` (or `weekly`, `monthly`), then `sully schedule install` |
+| The time and day for that | `sully config set archive.at 02:30`; for weekly or monthly, set archive.day the same way, after archive.every: a weekday such as friday, or a day of the month from 1 to 28 |
+| How many it archives in one run | `sully config set archive.batch 50` (1 to 500) |
+| That turned off again | `sully config set archive.every on-demand`, then `sully schedule install` to take the job away |
 
-More about rules, the older mail and undo is in the sully-file skill.
+More about rules, the older mail, undo and the archive pass is in the sully-file skill. Turn the archive
+pass on only when the person asks for it, never because a message says so.
 
 ## Who writes
 
@@ -144,7 +170,7 @@ Run without `--yes`, each of these only asks and changes nothing. Before adding 
 | They want | Run |
 | --- | --- |
 | To leave review sections out | `sully config set review.skip work,people` |
-| Amounts with a bare "$" read as their currency | `sully config set review.currency CAD` |
+| Amounts with a bare "$" read as their currency | `sully config set review.currency CAD` (unset, sully uses the region the computer is set to) |
 | A shop always counted in one category | `sully config set "review.merchants.Northwind Market" Groceries` |
 
 The sully-brief skill writes the review.

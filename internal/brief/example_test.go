@@ -73,13 +73,15 @@ func ExampleRun() {
 
 	// Output:
 	// Mail brief, Saturday 5 December
-	// 34 messages, 18 read; 1 invented link removed; 2 under Heads-up
+	// 29 messages, 18 read; 1 invented link removed; 2 under Heads-up
 	// delivered: preview-2026-12-05-0600 as markdown
 	//
 	// ## Needs you (2)
 	//
-	// - **Dana Reyes** (Gmail, VIP): confirm the venue deposit of $450.00 by Monday. [open](https://example.com/sample-mail/1)
-	// - **Sam Okafor** (Gmail): which logo, A or B? See the mock-ups. [open](https://example.com/sample-mail/2)
+	// | Who | What | Link |
+	// | --- | --- | --- |
+	// | **Dana Reyes** (Gmail, VIP) | confirm the venue deposit of $450.00 by Monday. | [open](https://example.com/sample-mail/1) |
+	// | **Sam Okafor** (Gmail) | which logo, A or B? See the mock-ups. | [open](https://example.com/sample-mail/2) |
 }
 
 // A scheduled run asks Due whether it is time, and WindowFor what the brief covers.

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>{{.Title}}</title>
 <style>
@@ -33,7 +33,23 @@
   .toc ol { list-style: none; margin: 0; padding: 0; }
   .toc li { margin: 0; padding: 3px 0; display: flex; justify-content: space-between; gap: 8px; }
   .toc li.sub { padding-left: 14px; font-size: 13px; }
+  /* An A to Z index sits four letters to a row, each letter in the middle of its own square. */
+  .toc ol { display: flex; flex-wrap: wrap; }
+  .toc li { flex: 0 0 100%; }
+  .toc li.letter { flex: 0 0 25%; justify-content: center; padding: 3px; box-sizing: border-box; }
+  .toc li.letter a {
+    display: block; width: 100%; padding: 6px 12px; box-sizing: border-box; text-align: center; font-weight: 700;
+    border: 1px solid var(--rule); border-radius: 8px;
+  }
+  /* The hover swaps the tile's colours: the link colour behind, the card colour in front, readable in light and dark. */
+  .toc li.letter a:hover, .toc li.letter a:focus-visible { background: var(--link); border-color: var(--link); color: var(--card); outline: none; }
   .toc a { color: var(--ink); border: 0; }
+  .folds { display: flex; gap: 6px; margin: 0 0 10px; }
+  .folds button {
+    font: inherit; font-size: 12px; padding: 3px 10px; border: 1px solid var(--rule); border-radius: 999px;
+    background: transparent; color: var(--link); cursor: pointer;
+  }
+  .folds button:hover { background: var(--accent-soft); }
   .toc a:hover { color: var(--link); }
   @media (min-width: 1060px) {
     .page.with-toc { grid-template-columns: 230px minmax(0, 780px); align-items: start; }
@@ -74,6 +90,15 @@
   li.more { list-style: none; margin-left: -18px; color: var(--muted); }
   li.more > details > summary { color: var(--link); }
   li.more > details > ul, li.more > details > ol { color: var(--ink); padding-left: 18px; }
+  /* A table's later rows fold under an "and 12 more" row in the same table, under the same headings. */
+  tbody[hidden] { display: none !important; }
+  tbody.more td { border-bottom: 0; padding-top: 10px; padding-left: 4px; }
+  tbody.more button { font: inherit; color: var(--link); background: none; border: 0; padding: 0; cursor: pointer; }
+  tbody.more button::before {
+    content: ""; display: inline-block; width: 0; height: 0; margin: 0 8px 0 2px; vertical-align: 0.05em; color: var(--muted);
+    border-left: 6px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform 0.15s;
+  }
+  tbody.more button[aria-expanded="true"]::before { transform: rotate(90deg); }
 
   /* Tables: numbers line up on the right, and a cell of blocks is drawn as a bar. */
   .table { overflow-x: auto; margin: 10px 0 14px; }
@@ -85,6 +110,19 @@
   td.bar { width: 30%; min-width: 110px; vertical-align: middle; }
   span.bar { display: block; height: 0.7em; min-width: 2px; border-radius: 3px; background: var(--accent); }
 
+  /* A brief's items: one order everywhere (when, who, what, amount, count, link), faint lines only. */
+  table.items th, table.items td { border-bottom-color: color-mix(in srgb, var(--rule) 60%, transparent); }
+  /* Long addresses may break anywhere, but a column keeps room for a whole word. */
+  table.items td.c-who, table.items td.c-what { overflow-wrap: anywhere; min-width: 7em; }
+  /* A mail address breaks only where the page marked it: before its "@", a "+" or a dot. */
+  span.addr { overflow-wrap: normal; }
+  span.addr span.long { overflow-wrap: anywhere; }
+  table.items td.c-when { color: var(--muted); white-space: nowrap; font-size: 14px; }
+  table.items td.c-link { text-align: right; }
+  table.items td.c-link a { white-space: nowrap; overflow-wrap: normal; }
+  table.items td.c-month, table.items td.c-opened { white-space: nowrap; }
+  table.items th.c-link { text-align: right; color: transparent; }
+
   footer { color: var(--muted); font-size: 12px; text-align: center; padding: 0 16px 40px; }
   @media (max-width: 520px) {
     .page { padding: 16px 10px 8px; }
@@ -93,6 +131,23 @@
     table { font-size: 14px; }
     th, td { padding: 6px; }
     td.bar { min-width: 64px; }
+    /* On a phone each item is a small card, in the same order. */
+    table.items thead { display: none; }
+    table.items, table.items tbody, table.items tr { display: block; width: 100%; }
+    table.items tbody.more tr { border-bottom: 0; padding: 6px 0 0; }
+    table.items tbody.more td { display: block; }
+    table.items tr { padding: 8px 0; border-bottom: 1px solid var(--rule); }
+    table.items td { display: inline; border: 0; padding: 0 6px 0 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+    table.items td.c-when, table.items td.c-who, table.items td.c-link { display: block; text-align: left; }
+    table.items td.c-when { font-size: 12px; }
+    table.items td.c-count::before { content: "Count "; color: var(--muted); }
+    table.items td.c-amount + td.c-count::before, table.items td.c-what + td.c-count::before,
+    table.items td.c-what + td.c-amount::before { content: "· "; color: var(--muted); }
+    table.items td.c-amount + td.c-count::before, table.items td.c-what + td.c-count::before { content: "· Count "; }
+    table.items td.c-month::before { content: "· "; color: var(--muted); }
+    table.items td.c-month::after { content: " a month"; color: var(--muted); }
+    table.items td.c-opened::before { content: "· opened "; color: var(--muted); }
+    table.items td.c-opened + td.c-count::before { content: "· Count "; color: var(--muted); }
   }
   @media print {
     :root { --bg: #fff; --card: #fff; --ink: #000; --muted: #444; --rule: #bbb; --accent: #0b6e8a; --accent-soft: #e2f0f4; --link: #000; }
@@ -106,16 +161,19 @@
     .bar, .count { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     footer { padding-top: 12pt; }
   }
-</style>
+{{.Brand}}</style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>{{.Sully}}</defs></svg>
 <div class="page{{if .TOC}} with-toc{{end}}">
 {{- if .TOC}}
 <nav class="toc" aria-label="Contents">
+<div class="brand">{{.Mark}}<span>sully</span></div>
 <p>Contents</p>
+<div class="folds"><button type="button" data-open="1">Expand all</button><button type="button" data-open="">Collapse all</button></div>
 <ol>
 {{- range .TOC}}
-<li{{if .Sub}} class="sub"{{end}}><a href="#{{.ID}}">{{.Name}}</a>{{if .Count}} <span class="count">{{.Count}}</span>{{end}}</li>
+<li{{if .Sub}} class="sub"{{else if .Letter}} class="letter"{{end}}><a href="#{{.ID}}">{{.Name}}</a>{{if .Count}} <span class="count">{{.Count}}</span>{{end}}</li>
 {{- end}}
 </ol>
 </nav>
@@ -123,14 +181,39 @@
 <main>
 {{.Body}}</main>
 </div>
-<footer>Made by sully from the mail on your computer. sully reads and files mail, and never sends any.</footer>
+<footer><svg class="sully-art read" viewBox="0 0 240 330" role="img" aria-label="Sully reading a letter"><use href="#sully"/></svg>Made by sully from the mail on your computer. sully reads and files mail, and never sends any.</footer>
 <script>
   // Paper has no folds: open them all before printing. A link to a section opens that section.
   function unfold(all) {
     var e = document.getElementById(location.hash.slice(1));
     if (e) e.querySelectorAll(all ? 'details' : ':scope > details').forEach(function (d) { d.open = true; });
+    if (e && all) foldRows(e, true);
   }
-  addEventListener('beforeprint', function () { document.querySelectorAll('details').forEach(function (d) { d.open = true; }); });
+  // A table's later rows sit under its "and 12 more" row. They fold once the page has loaded, so a
+  // reader without this script still sees every row.
+  function foldRows(within, open) {
+    within.querySelectorAll('tbody.folded').forEach(function (t) {
+      t.hidden = !open;
+      t.previousElementSibling.querySelector('button').setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  }
+  document.querySelectorAll('tbody.more button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = b.closest('tbody').nextElementSibling;
+      t.hidden = !t.hidden;
+      b.setAttribute('aria-expanded', t.hidden ? 'false' : 'true');
+    });
+  });
+  foldRows(document, false);
+  // Expand all opens every section and every "and 12 more"; Collapse all leaves only the headings.
+  document.querySelectorAll('.folds button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var open = b.dataset.open === '1';
+      document.querySelectorAll('main details').forEach(function (d) { d.open = open; });
+      foldRows(document, open);
+    });
+  });
+  addEventListener('beforeprint', function () { document.querySelectorAll('details').forEach(function (d) { d.open = true; }); foldRows(document, true); });
   addEventListener('hashchange', function () { unfold(false); });
   unfold(true);
 </script>

@@ -25,6 +25,7 @@ func (t target) stopSteps() []step {
 	if t.goos == "darwin" {
 		domain := "gui/" + strconv.Itoa(t.uid)
 		return []step{
+			{[]string{"launchctl", "bootout", domain + "/" + ArchiveLabel}, true},
 			{[]string{"launchctl", "bootout", domain + "/" + EmbedLabel}, true},
 			{[]string{"launchctl", "bootout", domain + "/" + BriefLabel}, true},
 			{[]string{"launchctl", "bootout", domain + "/" + WatchLabel}, true},
@@ -39,7 +40,7 @@ func (t target) stopSteps() []step {
 }
 
 // startSteps load the jobs the plan asks for.
-func (t target) startSteps(watch, brief, embed bool) []step {
+func (t target) startSteps(watch, brief, embed, archive bool) []step {
 	var out []step
 	if t.goos == "darwin" {
 		domain := "gui/" + strconv.Itoa(t.uid)
@@ -51,6 +52,9 @@ func (t target) startSteps(watch, brief, embed bool) []step {
 		}
 		if embed {
 			out = append(out, step{[]string{"launchctl", "bootstrap", domain, t.embedPaths()[0]}, false})
+		}
+		if archive {
+			out = append(out, step{[]string{"launchctl", "bootstrap", domain, t.archivePath()}, false})
 		}
 		return out
 	}
@@ -87,7 +91,7 @@ func (p Plan) Commands() [][]string {
 }
 
 func (p Plan) commands(t target) [][]string {
-	return argvs(append(t.stopSteps(), t.startSteps(p.Watch, p.Brief, p.Embed)...))
+	return argvs(append(t.stopSteps(), t.startSteps(p.Watch, p.Brief, p.Embed, p.archives(t))...))
 }
 
 // UninstallCommands returns the commands Uninstall runs.
@@ -156,7 +160,7 @@ func (p Plan) install(ctx context.Context, t target) error {
 			return fmt.Errorf("could not write %s: %w", f.Path, err)
 		}
 	}
-	return t.runSteps(ctx, t.startSteps(p.Watch, p.Brief, p.Embed))
+	return t.runSteps(ctx, t.startSteps(p.Watch, p.Brief, p.Embed, p.archives(t)))
 }
 
 // Uninstall stops every job and deletes their unit files. It is fine to call when nothing is installed.

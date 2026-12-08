@@ -35,6 +35,7 @@ func TestCatalogMatchesDesign(t *testing.T) {
 		{"at-a-glance", "At a glance", "on", nil},
 		{"needs-you", "Needs you", "on", []string{"vip", "include_cc"}},
 		{"deadlines", "Dates and deadlines", "on", []string{"horizon"}},
+		{"calendar", "Calendar", "on", nil},
 		{"waiting-on", "Waiting on", "on", []string{"after"}},
 		{"money", "Money", "on", []string{"min_amount", "totals"}},
 		{"subscriptions", "Subscriptions", "on", []string{"renewals_within"}},
@@ -44,7 +45,10 @@ func TestCatalogMatchesDesign(t *testing.T) {
 		{"deliveries", "Deliveries", "on", nil},
 		{"attachments", "Attachments", "on", []string{"types"}},
 		{"newsletters", "Newsletters", "on, as headlines", []string{"mode"}},
+		{"code", "Code", "on", nil},
 		{"security", "Security", "on", nil},
+		{"unsubscribe", "Unsubscribe", "on", nil},
+		{"no-unsubscribe", "Can't unsubscribe", "on", nil},
 		{"filed", "Filed", "on", nil},
 		{"suggested-replies", "Suggested replies", "coming later", []string{"tone"}},
 		{"heads-up", "Heads-up", "always on", nil},
@@ -90,8 +94,8 @@ func TestCatalogMatchesDesign(t *testing.T) {
 		}
 	}
 	// A caller that changes what Sections returned does not change the catalog.
-	got[11].Options[0].Allowed[0] = "changed"
-	if Sections()[11].Options[0].Allowed[0] != ModeHeadlines {
+	got[12].Options[0].Allowed[0] = "changed"
+	if Sections()[12].Options[0].Allowed[0] != ModeHeadlines {
 		t.Error("Sections() must return a copy")
 	}
 }
@@ -102,8 +106,8 @@ func TestDefaultRecipe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"at-a-glance", "needs-you", "deadlines", "waiting-on", "money", "subscriptions", "threads", "people",
-		"travel", "deliveries", "attachments", "newsletters", "security", "filed", "heads-up"}
+	want := []string{"at-a-glance", "needs-you", "deadlines", "calendar", "waiting-on", "money", "subscriptions", "threads", "people",
+		"travel", "deliveries", "attachments", "newsletters", "code", "security", "unsubscribe", "no-unsubscribe", "filed", "heads-up"}
 	if !reflect.DeepEqual(names(r), want) {
 		t.Errorf("sections = %v\nwant       %v", names(r), want)
 	}
@@ -125,11 +129,17 @@ func TestDefaultRecipe(t *testing.T) {
 		}
 	}
 	money, _ := r.Section(Money)
-	if !money.Bool("totals") || money.Number("min_amount") != 0 {
+	if !money.Bool("totals") || money.Number("min_amount") != 0 || money.WrittenBy != BySully || money.Show != 5 {
 		t.Errorf("money = %+v", money)
 	}
+	// The lists sully writes line by line fold like the model's.
+	for _, name := range []string{Money, Attachments, Newsletters, Code, Unsubscribe} {
+		if s, _ := r.Section(name); s.WrittenBy != BySully || s.Show != 5 || s.Write != 10 {
+			t.Errorf("%s = %+v", name, s)
+		}
+	}
 	news, _ := r.Section(Newsletters)
-	if news.Text("mode") != ModeHeadlines || news.WrittenBy != ByModel || news.Limited() {
+	if news.Text("mode") != ModeHeadlines {
 		t.Errorf("newsletters = %+v", news)
 	}
 	for _, name := range []string{Filed, HeadsUp} {
@@ -141,7 +151,7 @@ func TestDefaultRecipe(t *testing.T) {
 	for _, s := range r.ModelSections() {
 		model = append(model, s.Name)
 	}
-	if len(model) != 13 || model[0] != AtAGlance || model[12] != Security {
+	if len(model) != 10 || model[0] != AtAGlance || model[9] != Security {
 		t.Errorf("the model writes %v", model)
 	}
 }
@@ -162,6 +172,42 @@ func TestLength(t *testing.T) {
 	}
 }
 
+// A weekly or monthly brief shows as many items as the daily one before its folds, and lets the model
+// write more under them. Sections sully writes, and the person's own max, are left as they are.
+func TestForRhythm(t *testing.T) {
+	r, err := FromConfig(brief(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rhythm, times := range map[string]int{config.RhythmWeekly: 2, config.RhythmMonthly: 3, config.RhythmYearly: 1} {
+		got := r.ForRhythm(rhythm)
+		for i, s := range got.Sections {
+			was := r.Sections[i]
+			want := was.Write
+			if s.WrittenBy == ByModel {
+				want = was.Write * times
+			}
+			wantLines := r.Lines
+			if times > 1 {
+				wantLines = 0
+			}
+			if s.Show != was.Show || s.Write != want || got.Lines != wantLines {
+				t.Errorf("%s %s: show %d write %d, want show %d write %d", rhythm, s.Name, s.Show, s.Write, was.Show, want)
+			}
+		}
+	}
+	if s, _ := r.Section(Threads); s.Write != 10 {
+		t.Errorf("ForRhythm changed the daily recipe: threads write %d", s.Write)
+	}
+	mine, err := FromConfig(brief(func(b *config.Brief) { b.Sections = config.Sections{Threads: {"max": int64(4)}} }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := mine.ForRhythm(config.RhythmMonthly).Section(Threads); s.Write != 4 {
+		t.Errorf("the person's own max must hold in a monthly brief: write %d", s.Write)
+	}
+}
+
 func TestSkipAndOrder(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -172,23 +218,23 @@ func TestSkipAndOrder(t *testing.T) {
 	}{
 		{name: "skip leaves sections out",
 			skip: []string{"travel", "deliveries", "attachments", "security", "people", "subscriptions", "money", "waiting-on"},
-			want: []string{"at-a-glance", "needs-you", "deadlines", "threads", "newsletters", "filed", "heads-up"}},
+			want: []string{"at-a-glance", "needs-you", "deadlines", "calendar", "threads", "newsletters", "code", "unsubscribe", "no-unsubscribe", "filed", "heads-up"}},
 		{name: "listed sections come first, the rest keep their order",
 			order: []string{"money", "needs-you"},
-			want: []string{"at-a-glance", "money", "needs-you", "deadlines", "waiting-on", "subscriptions", "threads", "people",
-				"travel", "deliveries", "attachments", "newsletters", "security", "filed", "heads-up"}},
+			want: []string{"at-a-glance", "money", "needs-you", "deadlines", "calendar", "waiting-on", "subscriptions", "threads", "people",
+				"travel", "deliveries", "attachments", "newsletters", "code", "security", "unsubscribe", "no-unsubscribe", "filed", "heads-up"}},
 		{name: "at-a-glance, filed and heads-up keep their places",
 			order: []string{"filed", "security", "at-a-glance", "heads-up"},
-			skip:  []string{"needs-you", "deadlines", "waiting-on", "money", "subscriptions", "threads", "people", "travel", "deliveries", "attachments"},
+			skip:  []string{"needs-you", "deadlines", "calendar", "waiting-on", "money", "subscriptions", "threads", "people", "travel", "deliveries", "attachments", "code", "unsubscribe", "no-unsubscribe"},
 			want:  []string{"at-a-glance", "security", "newsletters", "filed", "heads-up"}},
 		{name: "a skipped section may still be in the order",
 			order: []string{"travel", "money"}, skip: []string{"travel", "at-a-glance", "filed"},
-			want: []string{"money", "needs-you", "deadlines", "waiting-on", "subscriptions", "threads", "people",
-				"deliveries", "attachments", "newsletters", "security", "heads-up"}},
+			want: []string{"money", "needs-you", "deadlines", "calendar", "waiting-on", "subscriptions", "threads", "people",
+				"deliveries", "attachments", "newsletters", "code", "security", "unsubscribe", "no-unsubscribe", "heads-up"}},
 		{name: "skipping the one that has not shipped is harmless",
 			skip: []string{"suggested-replies", "travel"},
-			want: []string{"at-a-glance", "needs-you", "deadlines", "waiting-on", "money", "subscriptions", "threads", "people",
-				"deliveries", "attachments", "newsletters", "security", "filed", "heads-up"}},
+			want: []string{"at-a-glance", "needs-you", "deadlines", "calendar", "waiting-on", "money", "subscriptions", "threads", "people",
+				"deliveries", "attachments", "newsletters", "code", "security", "unsubscribe", "no-unsubscribe", "filed", "heads-up"}},
 		{name: "unknown name in skip", skip: []string{"pets"}, err: `brief.skip has "pets"`},
 		{name: "heads-up in skip", skip: []string{"heads-up"}, err: "brief.skip can't include heads-up"},
 		{name: "twice in skip", skip: []string{"money", "money"}, err: `brief.skip lists "money" twice`},

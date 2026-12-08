@@ -22,8 +22,10 @@ func (c Config) Validate() error {
 		c.File.Validate,
 		c.Watch.validate,
 		c.Brief.validate,
+		func() error { return c.Rhythms.validate(c.Brief) },
 		c.Engine.Validate,
 		c.validateEmbed,
+		c.Archive.validate,
 		c.Review.validate,
 		c.Tools.validate,
 	}

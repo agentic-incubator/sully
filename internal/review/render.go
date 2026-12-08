@@ -374,28 +374,25 @@ func unitOf(code string) int64 {
 }
 
 func (p *page) merchants(c CurrencyTotals, _ bool) string {
-	var b strings.Builder
+	var rows []item
 	for _, m := range c.Merchants {
-		fmt.Fprintf(&b, "- **%s** %s (%s)\n", safe(m.Merchant), p.money(m.Spent, c.Currency), plural(m.Orders, "order", "orders"))
+		rows = append(rows, item{colWho: cellText(safe(m.Merchant)), colAmount: p.money(m.Spent, c.Currency), colCount: num(m.Orders)})
 	}
-	return b.String()
+	return foldTable(rows)
 }
 
 func (p *page) biggest(c CurrencyTotals, _ bool) string {
-	var b strings.Builder
-	for i, r := range c.Biggest {
-		fmt.Fprintf(&b, "%d. %s\n", i+1, p.purchase(r))
+	var rows []item
+	for _, r := range c.Biggest {
+		rows = append(rows, p.purchase(r))
 	}
-	return b.String()
+	return foldTable(rows)
 }
 
-// purchase is one row on one line: who, what, how much, when, and a link to the mail.
-func (p *page) purchase(r Row) string {
-	line := "**" + safe(r.Merchant) + "**"
-	if d := what(r.Description); d != "" {
-		line += ": " + d
-	}
-	return line + ", " + p.money(r.AmountMinor, r.Currency) + ", " + day(r.Date) + link("receipt", r.ClientLink, r.WebLink)
+// purchase is one row: when, who, what, how much, and a link to the mail.
+func (p *page) purchase(r Row) item {
+	return item{colWhen: day(r.Date), colWho: cellText(safe(r.Merchant)), colWhat: cellText(what(r.Description)),
+		colAmount: p.money(r.AmountMinor, r.Currency), colLink: strings.TrimSpace(link("receipt", r.ClientLink, r.WebLink))}
 }
 
 func (p *page) refunds() string {
@@ -407,26 +404,23 @@ func (p *page) refunds() string {
 		if b.Len() > 0 {
 			b.WriteString("\n")
 		}
-		fmt.Fprintf(&b, "%s, **%s** back.", plural(c.RefundCount, "refund", "refunds"), p.money(c.Refunded, c.Currency))
-		if n := len(c.Refunds); n > topBiggest {
-			b.WriteString(" The largest:")
+		fmt.Fprintf(&b, "%s, **%s** back.\n", plural(c.RefundCount, "refund", "refunds"), p.money(c.Refunded, c.Currency))
+		var rows []item
+		for _, r := range c.Refunds {
+			rows = append(rows, p.purchase(r))
 		}
-		b.WriteString("\n")
-		for i, r := range c.Refunds {
-			if i == topBiggest {
-				break
-			}
-			b.WriteString("- " + p.purchase(r) + "\n")
-		}
+		b.WriteString(foldTable(rows))
 	}
 	if open := p.t.Deliveries.NoRefund; len(open) > 0 {
 		if b.Len() > 0 {
 			b.WriteString("\n")
 		}
 		fmt.Fprintf(&b, "%s started and no refund has arrived since:\n", pluralVerb(len(open), "return was", "returns were"))
+		var rows []item
 		for _, o := range open {
-			fmt.Fprintf(&b, "- **%s**, %s%s\n", safe(o.Sender), day(o.Started), link("open", o.ClientLink, ""))
+			rows = append(rows, item{colWhen: day(o.Started), colWho: cellText(safe(o.Sender)), colLink: strings.TrimSpace(link("open", o.ClientLink, ""))})
 		}
+		b.WriteString(foldTable(rows))
 	}
 	if b.Len() == 0 {
 		return ""
@@ -434,11 +428,18 @@ func (p *page) refunds() string {
 	return "\n### Refunds and returns\n" + b.String()
 }
 
-// Limits on the lists in the sections below.
-const (
-	maxNamed = 8 // names in one line before "and 12 more"
-	maxRises = 3
-)
+// group writes a short table under a label of its own, "**Started (3)**", folded past foldAt. The
+// label keeps each table apart, so that one table's fold never takes in the next.
+func group(b *strings.Builder, label string, rows []item) {
+	if len(rows) == 0 {
+		return
+	}
+	if b.Len() > 0 {
+		b.WriteString("\n")
+	}
+	fmt.Fprintf(b, "**%s (%d)**\n\n", label, len(rows))
+	b.WriteString(foldTable(rows))
+}
 
 var cadenceWords = map[string]string{Weekly: "a week", Monthly: "a month", Quarterly: "a quarter", Yearly: "a year"}
 
@@ -460,31 +461,31 @@ func (p *page) subscriptions() string {
 			costs[i] = "**" + p.money(a.Minor, a.Currency) + "**"
 		}
 		fmt.Fprintf(&b, "%d active %s, costing %s a year at today's prices.\n", len(s.Active), when, listOf(costs))
-		var names []string
+		var rows []item
 		for _, sub := range s.Active {
-			names = append(names, fmt.Sprintf("%s %s %s", safe(sub.Merchant), p.money(sub.LastAmount, sub.Currency), cadenceWords[sub.Cadence]))
+			rows = append(rows, item{colWhen: day(sub.Last), colWho: cellText(safe(sub.Merchant)), colWhat: cadenceWords[sub.Cadence],
+				colAmount: p.money(sub.LastAmount, sub.Currency)})
 		}
-		b.WriteString("- Active: " + andMore(names, maxNamed) + "\n")
+		group(&b, "Active", rows)
 	}
 	named := func(label string, list []Subscription) {
-		if len(list) == 0 {
-			return
-		}
-		names := make([]string, len(list))
+		rows := make([]item, len(list))
 		for i, sub := range list {
-			names[i] = safe(sub.Merchant)
+			rows[i] = item{colWhen: day(sub.First), colWho: cellText(safe(sub.Merchant))}
+			if label == "Cancelled" {
+				rows[i][colWhen] = day(sub.Last)
+			}
 		}
-		fmt.Fprintf(&b, "- %s: %d (%s)\n", label, len(list), andMore(names, maxNamed))
+		group(&b, label, rows)
 	}
 	named("Started", s.Started)
 	named("Cancelled", s.Cancelled)
-	if len(s.Rises) > 0 {
-		var rises []string
-		for _, r := range s.Rises {
-			rises = append(rises, fmt.Sprintf("%s %s to %s (%s)", safe(r.Merchant), p.money(r.From, r.Currency), p.money(r.To, r.Currency), r.When.Month().String()[:3]))
-		}
-		b.WriteString("- Price rises: " + andMore(rises, maxRises) + "\n")
+	var rises []item
+	for _, r := range s.Rises {
+		rises = append(rises, item{colWhen: day(r.When), colWho: cellText(safe(r.Merchant)), colWhat: "up from " + p.money(r.From, r.Currency),
+			colAmount: p.money(r.To, r.Currency)})
 	}
+	group(&b, "Price rises", rises)
 	return b.String()
 }
 
@@ -502,6 +503,7 @@ func (p *page) travel() string {
 	}
 	var b strings.Builder
 	b.WriteString(strings.Join(parts, ", ") + ".\n")
+	var rows []item
 	for _, trip := range tr.Trips {
 		name := safe(trip.Place)
 		if name == "" {
@@ -511,8 +513,9 @@ func (p *page) travel() string {
 		if !trip.From.IsZero() {
 			when = span(trip.From, trip.To)
 		}
-		fmt.Fprintf(&b, "- **%s**, %s: %s, %s\n", name, when, plural(trip.Bookings, "booking", "bookings"), p.sums(trip.Cost))
+		rows = append(rows, item{colWhen: when, colWho: cellText(name), colAmount: p.sums(trip.Cost), colCount: num(trip.Bookings)})
 	}
+	b.WriteString("\n" + foldTable(rows))
 	return b.String()
 }
 
@@ -634,16 +637,20 @@ func (p *page) inbox() string {
 		fmt.Fprintf(&b, "- %s was bulk: newsletters, offers and notifications from %s\n",
 			share(int(divRound(int64(in.Bulk)*1000, int64(in.Received)))), plural(in.BulkSenders, "sender", "senders"))
 	}
-	if n := len(in.NeverOpened); n > 0 {
-		names := make([]string, n)
-		for i, s := range in.NeverOpened {
-			names[i] = safe(s.Name)
-		}
-		fmt.Fprintf(&b, "- %s never opened all year: %s. Unsubscribing would cut about %s.\n",
-			pluralVerb(n, "newsletter was", "newsletters were"), andMore(names, 3), plural(in.NeverOpenedOf, "email", "emails"))
-	}
 	if in.Days > 0 {
 		fmt.Fprintf(&b, "- Filing kept the Inbox under %d messages on %s of %s days\n", in.SmallLimit, num(in.SmallDays), num(in.Days))
+	}
+	if n := len(in.NeverOpened); n > 0 {
+		names := make([]item, n)
+		for i, s := range in.NeverOpened {
+			names[i] = item{colWho: cellText(safe(s.Name))}
+		}
+		if b.Len() > 0 {
+			b.WriteString("\n")
+		}
+		fmt.Fprintf(&b, "%s never opened all year. Unsubscribing would cut about %s.\n",
+			pluralVerb(n, "newsletter was", "newsletters were"), plural(in.NeverOpenedOf, "email", "emails"))
+		b.WriteString("\n" + foldTable(names))
 	}
 	return b.String()
 }
@@ -668,16 +675,20 @@ func (p *page) accountant() string {
 func (p *page) nextYear() string {
 	n := p.t.NextYear
 	var b strings.Builder
-	if len(n.Renewals) > 0 {
-		fmt.Fprintf(&b, "- %s expected between January and March, %s in total last time\n",
-			plural(len(n.Renewals), "renewal", "renewals"), p.sums(n.Total))
-		for _, r := range n.Renewals {
-			fmt.Fprintf(&b, "- **%s** around %s (last time %s)\n", safe(r.Merchant), day(r.Due), p.money(r.LastAmount, r.Currency))
-		}
-	}
 	if n.Continuing > 0 {
 		fmt.Fprintf(&b, "- %s more often than once a year and carry on, about %s a month\n",
 			pluralVerb(n.Continuing, "subscription charges", "subscriptions charge"), p.sums(n.MonthlyCost))
+	}
+	if len(n.Renewals) > 0 {
+		// The renewals come last, so that their fold takes in nothing else.
+		fmt.Fprintf(&b, "- %s expected between January and March, %s in total last time\n",
+			plural(len(n.Renewals), "renewal", "renewals"), p.sums(n.Total))
+		var rows []item
+		for _, r := range n.Renewals {
+			rows = append(rows, item{colWhen: "around " + day(r.Due), colWho: cellText(safe(r.Merchant)), colWhat: "last time",
+				colAmount: p.money(r.LastAmount, r.Currency)})
+		}
+		b.WriteString("\n" + foldTable(rows))
 	}
 	return b.String()
 }
@@ -793,13 +804,8 @@ func listOf(items []string) string {
 	return strings.Join(items[:len(items)-1], ", ") + " and " + items[len(items)-1]
 }
 
-// andMore joins up to limit items with commas and counts the rest: "a, b, and 3 more".
-func andMore(items []string, limit int) string {
-	if len(items) <= limit {
-		return strings.Join(items, ", ")
-	}
-	return strings.Join(items[:limit], ", ") + ", and " + num(len(items)-limit) + " more"
-}
+// foldAt is how many items a list shows before the rest fold under "and 12 more", as in the brief.
+const foldAt = 5
 
 // day prints a date without its year: "2 Feb".
 func day(t time.Time) string { return t.Format("2 Jan") }

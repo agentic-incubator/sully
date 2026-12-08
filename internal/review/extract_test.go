@@ -201,6 +201,60 @@ func TestExtractIsIdempotentAndResumable(t *testing.T) {
 	}
 }
 
+// --again reads mail read before a moment a second time, replaces what it found, and goes on where it
+// stopped when it is run again with the same moment.
+func TestExtractAgain(t *testing.T) {
+	w := newWorld(t)
+	var ids []int64
+	for i := range 3 {
+		ids = append(ids, w.deliver(letter{From: northwind, Subject: fmt.Sprintf("Your receipt NW-%d", i), At: on(2025, time.March, 1+i),
+			Body: fmt.Sprintf("Order NW-%d\nTotal: USD %d.00", i, 10+i)}))
+	}
+	answer := func(category string) *scriptedModel {
+		m := &scriptedModel{answers: map[string]string{}}
+		for i := range 3 {
+			m.answers[fmt.Sprintf("Your receipt NW-%d", i)] = fmt.Sprintf(
+				`{"purchases": [{"merchant": "Northwind Market", "amount": "%d.00", "currency": "USD", "category": %q}]}`, 10+i, category)
+		}
+		return m
+	}
+	ctx := context.Background()
+	if _, err := w.extractor(answer("Groceries")).Run(ctx, ExtractOptions{Year: 2025}); err != nil {
+		t.Fatal(err)
+	}
+	// Without ReadBefore, nothing is read twice.
+	m := answer("Shopping")
+	if rep, err := w.extractor(m).Run(ctx, ExtractOptions{Year: 2025}); err != nil || rep.Waiting != 0 || m.calls() != 0 {
+		t.Fatalf("a plain run = %+v, %v, %d calls", rep, err, m.calls())
+	}
+
+	// The same day, seconds later: a cutoff is a moment, not a day.
+	before := testNow.Add(time.Second)
+	later := testNow.Add(2 * time.Second)
+	x := w.extractor(m)
+	x.Now = func() time.Time { return later }
+	rep, err := x.Run(ctx, ExtractOptions{Year: 2025, ReadBefore: before, Limit: 2})
+	if err != nil || rep.Waiting != 3 || rep.Read != 2 {
+		t.Fatalf("first run again = %+v, %v", rep, err)
+	}
+	rep, err = x.Run(ctx, ExtractOptions{Year: 2025, ReadBefore: before})
+	if err != nil || rep.Waiting != 1 || rep.Read != 1 || m.calls() != 3 {
+		t.Fatalf("second run again = %+v, %v, %d calls", rep, err, m.calls())
+	}
+	got := w.purchases()
+	if len(got) != 3 {
+		t.Fatalf("%d purchases, want 3: the second reading takes the place of the first", len(got))
+	}
+	for _, p := range got {
+		if p.Category != "Shopping" {
+			t.Errorf("message %d kept %q from the first reading", p.MessageID, p.Category)
+		}
+	}
+	if w.extractedAt(ids[0]) != later.Unix() {
+		t.Errorf("extracted_at = %d, want %d", w.extractedAt(ids[0]), later.Unix())
+	}
+}
+
 type bodyFunc func(ctx context.Context, ref bridge.MessageRef, maxChars int) (bridge.Body, error)
 
 func (f bodyFunc) Body(ctx context.Context, ref bridge.MessageRef, maxChars int) (bridge.Body, error) {

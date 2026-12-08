@@ -10,12 +10,15 @@
 //   - Plain "function" syntax only: no arrow functions, template strings, regular expressions,
 //     ternaries or computed property names, so the checker can read every script completely.
 //
-// One is AppleScript (*.applescript): new_mailbox creates ONE folder level on an Exchange account
+// Three are AppleScript (*.applescript). new_mailbox creates ONE folder level on an Exchange account
 // (Outlook.com, Hotmail, Microsoft 365) through Mail's own Mailbox > New Mailbox command, because a
-// folder Mail's scripting creates there stays on the Mac and never reaches the server. It keeps the
-// same JSON in and out, its first line is "-- sully-script: <name>", and TestMenuScripts holds it to
-// its own, narrower rules: the only menu item it may reach is New Mailbox, and the only things it
-// may click are that item and the dialog's OK and Cancel buttons.
+// folder Mail's scripting creates there stays on the Mac and never reaches the server. For the archive
+// pass, archive takes ONE Gmail message sully filed out of the Inbox through Mail's own Archive
+// command, and archive_check only looks whether sully may use that command (JXA can't set which
+// message Mail shows). They keep the same JSON in and out, their first line is
+// "-- sully-script: <name>", and TestMenuScripts and TestArchiveScripts hold them to their own,
+// narrower rules: new_mailbox may reach only New Mailbox and click only it and the dialog's OK and
+// Cancel; archive's one click is on the menu item named exactly "Archive".
 //
 // None of these scripts has been run against Mail by the tests; see the UNVERIFIED notes in each file.
 package scripts
@@ -38,8 +41,10 @@ const (
 	EnsureMailbox = "ensure_mailbox"
 	Move          = "move"
 	Body          = "body"
-	// NewMailbox is the AppleScript one.
-	NewMailbox = "new_mailbox"
+	// NewMailbox, Archive and ArchiveCheck are the AppleScript ones.
+	NewMailbox   = "new_mailbox"
+	Archive      = "archive"
+	ArchiveCheck = "archive_check"
 )
 
 // The languages osascript runs the scripts in (its -l option).

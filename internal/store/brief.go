@@ -13,25 +13,73 @@ import (
 // window starts, and when the last scheduled one ran) and the purchases of a span of time. All of it is
 // read on the read-only handle.
 
-const briefColumns = `id, recipe, window_start, window_end, engine, model, path, created_at, scheduled`
+const briefColumns = `id, recipe, window_start, window_end, engine, model, path, created_at, scheduled, rhythm`
 
-// LastBrief returns the brief whose window ends latest (the newest row among equals): the next brief's
-// window starts where it ended. ErrNotFound when no brief was ever recorded.
-func (d *DB) LastBrief(ctx context.Context) (BriefRecord, error) {
-	return scanBrief(d.ro.QueryRowContext(ctx, `SELECT `+briefColumns+` FROM brief ORDER BY window_end DESC, id DESC LIMIT 1`))
+// olderBriefColumns stand in for briefColumns on an index made before the rhythm column was added, where
+// every brief is a main brief.
+const olderBriefColumns = `id, recipe, window_start, window_end, engine, model, path, created_at, scheduled, '' AS rhythm`
+
+// hasRhythm reports whether the brief table has its rhythm column. A command that only reads opens the
+// index read-only, which adds no column (see addColumns), so an index an older sully wrote may lack it
+// until something opens it for writing.
+func (d *DB) hasRhythm(ctx context.Context) (bool, error) {
+	var n int
+	err := d.ro.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info('brief') WHERE name = 'rhythm'`).Scan(&n)
+	return n > 0, err
 }
 
-// LastScheduledBrief is LastBrief among the briefs that ran on the schedule (BriefRecord.Scheduled). A
-// brief written by hand in between does not count, so it cannot shift the day the next scheduled one
+// LastBrief returns the main brief whose window ends latest (the newest row among equals): the next main
+// brief's window starts where it ended. Briefs of the extra rhythms (weekly, monthly, yearly) do not
+// count. ErrNotFound when no main brief was ever recorded.
+func (d *DB) LastBrief(ctx context.Context) (BriefRecord, error) {
+	has, err := d.hasRhythm(ctx)
+	if err != nil {
+		return BriefRecord{}, err
+	}
+	if !has {
+		return scanBrief(d.ro.QueryRowContext(ctx, `SELECT `+olderBriefColumns+` FROM brief ORDER BY window_end DESC, id DESC LIMIT 1`))
+	}
+	return scanBrief(d.ro.QueryRowContext(ctx, `SELECT `+briefColumns+` FROM brief WHERE rhythm = '' ORDER BY window_end DESC, id DESC LIMIT 1`))
+}
+
+// LastScheduledBrief is LastBrief among the main briefs that ran on the schedule (BriefRecord.Scheduled).
+// A brief written by hand in between does not count, so it cannot shift the day the next scheduled one
 // is due. ErrNotFound when no scheduled brief was ever recorded.
 func (d *DB) LastScheduledBrief(ctx context.Context) (BriefRecord, error) {
-	return scanBrief(d.ro.QueryRowContext(ctx, `SELECT `+briefColumns+` FROM brief WHERE scheduled = 1 ORDER BY window_end DESC, id DESC LIMIT 1`))
+	return d.LastRhythmBrief(ctx, "")
+}
+
+// LastRhythmBrief returns the brief of one rhythm ("" for the main brief) that ran on the schedule and
+// whose window ends latest. ErrNotFound when there is none.
+func (d *DB) LastRhythmBrief(ctx context.Context, rhythm string) (BriefRecord, error) {
+	has, err := d.hasRhythm(ctx)
+	if err != nil {
+		return BriefRecord{}, err
+	}
+	if !has {
+		if rhythm != "" {
+			return BriefRecord{}, ErrNotFound
+		}
+		return scanBrief(d.ro.QueryRowContext(ctx, `SELECT `+olderBriefColumns+` FROM brief WHERE scheduled = 1 ORDER BY window_end DESC, id DESC LIMIT 1`))
+	}
+	return scanBrief(d.ro.QueryRowContext(ctx, `SELECT `+briefColumns+` FROM brief WHERE scheduled = 1 AND rhythm = ? ORDER BY window_end DESC, id DESC LIMIT 1`, rhythm))
+}
+
+// HasRhythmBrief reports whether a brief of one rhythm that covers exactly the window starting at start
+// ran on the schedule: a monthly brief of a month, or the yearly review of a year.
+func (d *DB) HasRhythmBrief(ctx context.Context, rhythm string, start time.Time) (bool, error) {
+	if has, err := d.hasRhythm(ctx); err != nil || !has {
+		return false, err // an older index holds main briefs only
+	}
+	var n int
+	err := d.ro.QueryRowContext(ctx, `SELECT count(*) FROM brief WHERE scheduled = 1 AND rhythm = ? AND window_start = ?`, rhythm, unix(start)).Scan(&n)
+	return n > 0, err
 }
 
 func scanBrief(row *sql.Row) (BriefRecord, error) {
 	var b BriefRecord
 	var start, end, created int64
-	err := row.Scan(&b.ID, &b.Recipe, &start, &end, &b.Engine, &b.Model, &b.Path, &created, &b.Scheduled)
+	err := row.Scan(&b.ID, &b.Recipe, &start, &end, &b.Engine, &b.Model, &b.Path, &created, &b.Scheduled, &b.Rhythm)
 	if errors.Is(err, sql.ErrNoRows) {
 		return BriefRecord{}, ErrNotFound
 	}

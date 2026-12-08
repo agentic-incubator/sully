@@ -46,6 +46,45 @@ holds both sides of a conversation. Nothing is deleted, and one command moves it
 
 Filing runs from fixed rules, never from a model, and never from anything a message says.
 
+## Gmail in Apple Mail: the archive pass
+
+On Gmail, Apple Mail's scripting can only add a label. When sully files a Gmail message through Apple
+Mail, the message gets its month label (`2026/12`) and also stays in the Inbox. sully notes that in
+its filing log and does not ask again.
+
+The archive pass finishes the job, and only when you turn it on. For each message sully filed that is
+still in a Gmail Inbox, it opens the message in Mail and uses Mail's own **Message > Archive**. That
+takes the Inbox label off and keeps the month label, exactly as if you had pressed the Archive button.
+
+```sh
+sully archive --dry-run        # list what would be archived; nothing changes
+sully archive                  # archive it now, up to 50 messages (archive.batch)
+sully archive --limit 10       # at most 10 this time
+```
+
+To run it by itself, pick when, then set up the background job:
+
+```sh
+sully config set archive.every nightly    # or weekly, monthly; on-demand turns it off (the default)
+sully config set archive.at 02:30         # the time of day
+sully config set archive.day friday       # weekly: the day of the week; monthly: 1 to 28
+sully schedule install                    # writes the job (Mac only)
+```
+
+It is careful on purpose:
+
+- It only touches mail sully filed, in Gmail accounts, and only while Mail's own index shows the
+  message in the Inbox with its month label.
+- It goes one message at a time, and after each one checks that only that message left the Inbox.
+- It stops at the first thing that does not go as planned, and says what happened.
+- It never runs while the watcher or `sully file` is moving mail, and they wait for it.
+- It needs Mail open, and two macOS permissions: Automation for System Events, and Accessibility.
+  `sully doctor` checks both and says where to switch them on.
+
+Archived mail is not gone. Find it in Mail by searching **All Mailboxes**, with `sully find`, or by
+searching on the Gmail website. Outlook mail needs no archive pass (its moves are real moves), and
+neither does Thunderbird, which moves Gmail mail out of the Inbox itself.
+
 ## Before anything moves
 
 `sully file --dry-run` shows what would be filed, and nothing moves. Mail that was already in your
@@ -110,6 +149,7 @@ Mail you move back stays where you put it: sully does not file it again unless y
 
 ## What filing never does
 
-The only changes sully asks your mail program for are "create this folder" and "move this message".
-It never sends, replies, forwards, deletes, flags or marks mail as read. How each mail program is
+The only changes sully asks your mail program for are "create this folder" and "move this message",
+and, only if you turned the archive pass on, "archive this message sully filed" for Gmail in Apple
+Mail. It never sends, replies, forwards, deletes, flags or marks mail as read. How each mail program is
 asked, and what each one needs, is in [bridges.md](bridges.md).

@@ -29,6 +29,9 @@ register `sully mcp` for sully's read-only lookups; the brief itself is always w
    | To look without it counting | Add `--dry-run`: the brief is written to the brief folder only and not noted, so the next brief covers the same mail |
    | The brief itself in the answer | Add `--print`: the brief is printed as well as saved |
    | A sample, without real mail | `sully brief preview` (written from a made-up mailbox that ships with sully) |
+   | "My week", a weekly brief | `sully brief --rhythm weekly` (the mail since the last weekly brief, or the last 7 days) |
+   | "Last month", a monthly brief | `sully brief --rhythm monthly` (the calendar month just ended) |
+   | A named past month | `sully brief --month 2026-02` with the real month |
 
    A brief first reads what is new in the mail app, so it is up to date. It is saved where the person
    chose: a Markdown file, a page, an Obsidian note or a Notion page.
@@ -40,7 +43,9 @@ register `sully mcp` for sully's read-only lookups; the brief itself is always w
 5. If the command says the brief could be delivered nowhere, nothing was noted and the next brief covers
    the same mail. Offer the sully-doctor skill.
 
-`sully schedule show --json` says when the next scheduled brief is due.
+`sully brief --next --json` says when each brief (the main one, weekly, monthly and the yearly review) is
+next due and what it will cover. A weekly or monthly brief written by hand moves no schedule. To have
+them written by themselves, offer the sully-config skill.
 
 ## A whole year
 

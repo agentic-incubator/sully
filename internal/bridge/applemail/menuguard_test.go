@@ -390,14 +390,21 @@ func contains(list []string, s string) bool {
 	return false
 }
 
+// checkAppleScriptNames fails unless the embedded AppleScript scripts are exactly the ones a guard
+// test covers: TestMenuScripts (new_mailbox) and TestArchiveScripts (archive, archive_check).
+func checkAppleScriptNames(t *testing.T) {
+	t.Helper()
+	names := scripts.AppleScriptNames()
+	want := []string{scripts.Archive, scripts.ArchiveCheck, scripts.NewMailbox}
+	if strings.Join(names, ",") != strings.Join(want, ",") {
+		t.Fatalf("embedded AppleScript scripts are %v, want exactly %v: a new one must be added to a guard test on purpose", names, want)
+	}
+}
+
 // TestMenuScripts is the guard for new_mailbox: it may only create one folder, through Mail's New
 // Mailbox menu item and the dialog's OK button.
 func TestMenuScripts(t *testing.T) {
-	names := scripts.AppleScriptNames()
-	want := []string{scripts.NewMailbox}
-	if strings.Join(names, ",") != strings.Join(want, ",") {
-		t.Fatalf("embedded AppleScript scripts are %v, want exactly %v: a new one must be added here on purpose", names, want)
-	}
+	checkAppleScriptNames(t)
 	src := scripts.MustSource(scripts.NewMailbox)
 	for _, problem := range checkMenuScript(scripts.NewMailbox, src) {
 		t.Errorf("new_mailbox.applescript: %s", problem)

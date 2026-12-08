@@ -65,8 +65,10 @@ type Config struct {
 	File     File     `toml:"file"`
 	Watch    Watch    `toml:"watch"`
 	Brief    Brief    `toml:"brief"`
+	Rhythms  Rhythms  `toml:"rhythms"`
 	Engine   Engine   `toml:"engine"`
 	Embed    Embed    `toml:"embed"`
+	Archive  Archive  `toml:"archive"`
 	Review   Review   `toml:"review"`
 	Tools    Tools    `toml:"tools"`
 	Obsidian Obsidian `toml:"obsidian"`
@@ -246,6 +248,8 @@ func Default() Config {
 			At:       "02:00",
 			Until:    "06:00",
 		},
+		Rhythms:  Rhythms{Weekly: Weekly{Day: "mon"}},
+		Archive:  Archive{Every: ArchiveOnDemand, At: "02:30", Batch: 50},
 		Review:   Review{Skip: []string{}},
 		Tools:    Tools{MaxCalls: 12, ReadMaxChars: 8000, ResultLimit: 20},
 		Obsidian: Obsidian{Folder: "Mail Briefs"},
