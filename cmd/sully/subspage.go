@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -16,25 +18,53 @@ import (
 
 // sendersPageView is `sully subs --page --json`.
 type sendersPageView struct {
-	Since   *time.Time         `json:"since"` // null: everything in sully's index
+	Since *time.Time `json:"since"` // null: everything in sully's index
+	// Min is the fewest mails a sender sent in that time to be listed.
+	Min     int                `json:"min"`
 	Files   []string           `json:"files"`
 	Senders []query.ListSender `json:"senders"`
 	// NoLink is the senders of list mail that never gave a way to unsubscribe, A to Z.
 	NoLink []query.ListSender `json:"no_link"`
 }
 
-// runSendersPage writes every sender of list or automated mail that gave a way to unsubscribe, A to Z,
-// with that link, to a Markdown file and a page in brief.output_dir. It reads sully's index only.
-func runSendersPage(ctx context.Context, a *app, l *lookup, since string, asJSON bool) error {
+// pageSpan is what `sully subs --page` was asked to cover.
+type pageSpan struct {
+	since string // a date or a length of time; "" for the default
+	min   int    // the fewest mails; 0 for the default
+	all   bool   // every sender, from all of sully's mail
+}
+
+// The senders page's defaults: the last two years, and senders that wrote at least twice in them.
+const (
+	pageYears = 2
+	pageMin   = 2
+	// quietAfter is how long without mail makes a sender "gone quiet".
+	quietAfter = 90 * 24 * time.Hour
+	// loudestShown is how many senders "Loudest you never open" lists.
+	loudestShown = 10
+)
+
+// runSendersPage writes the senders of list or automated mail, grouped by company and A to Z, with the
+// way out each gave, to a Markdown file and a page in brief.output_dir. It reads sully's index only.
+func runSendersPage(ctx context.Context, a *app, l *lookup, span pageSpan, asJSON bool) error {
 	now := a.now()
-	start := time.Unix(0, 0).UTC()
-	var from *time.Time
-	if strings.TrimSpace(since) != "" {
-		at, err := config.ParseSince(since, now, a.zone)
+	start, minimum := now.AddDate(-pageYears, 0, 0), pageMin
+	switch {
+	case span.all:
+		start, minimum = time.Unix(0, 0).UTC(), 1
+	case strings.TrimSpace(span.since) != "":
+		at, err := config.ParseSince(span.since, now, a.zone)
 		if err != nil {
-			return usagef("--since takes a date like 2026-01-01, or a length of time like 90d; got %q", since)
+			return usagef("--since takes a date like 2026-01-01, or a length of time like 90d; got %q", span.since)
 		}
-		start, from = at, &at
+		start = at
+	}
+	if span.min > 0 {
+		minimum = span.min
+	}
+	var from *time.Time
+	if !span.all {
+		from = &start
 	}
 	senders, err := l.q.ListSenders(ctx, start, now.Add(time.Minute))
 	if err != nil {
@@ -42,17 +72,19 @@ func runSendersPage(ctx context.Context, a *app, l *lookup, since string, asJSON
 	}
 	withLink, noLink := []query.ListSender{}, []query.ListSender{}
 	for _, s := range senders {
-		if pageLink(s.UnsubscribeLink) != "" {
+		switch {
+		case s.Count < minimum:
+		case pageLink(s.UnsubscribeLink) != "":
 			withLink = append(withLink, s)
-		} else {
+		default:
 			noLink = append(noLink, s)
 		}
 	}
 	senders = withLink
-	md := sendersPage(senders, noLink, from, now, a.zone)
+	md := sendersPage(senders, noLink, from, minimum, now, a.zone)
 	name := "senders-" + now.In(a.zone).Format("2006-01-02")
 	page := deliver.Brief{Title: render.Title(md), Markdown: md, Date: now, File: name}
-	view := sendersPageView{Since: from, Files: []string{}, Senders: senders, NoLink: noLink}
+	view := sendersPageView{Since: from, Min: minimum, Files: []string{}, Senders: senders, NoLink: noLink}
 	for _, format := range []string{config.FormatMarkdown, config.FormatHTML} {
 		where, err := deliver.One(ctx, l.cfg, format, page)
 		if err != nil {
@@ -75,84 +107,297 @@ func runSendersPage(ctx context.Context, a *app, l *lookup, since string, asJSON
 	return nil
 }
 
-// sendersPage is the Markdown of the senders page: a heading for each first letter, one line a sender.
-func sendersPage(senders, noLink []query.ListSender, since *time.Time, now time.Time, zone *time.Location) string {
+// company is one company's senders on the page: every address it wrote from, as one row.
+type company struct {
+	name     string
+	senders  []query.ListSender
+	count    int
+	opened   int
+	first    time.Time
+	last     time.Time
+	needed   string
+	accounts []string
+}
+
+// companies groups senders by the company their domain names, keeping the order of their first
+// sender. An address at a free mail domain is a company of its own.
+func companies(senders []query.ListSender) []*company {
+	var out []*company
+	byKey := map[string]*company{}
+	for _, s := range senders {
+		key := query.CompanyDomain(domainOf(s.Email))
+		if key == "" {
+			key = strings.ToLower(s.Email)
+		}
+		c := byKey[key]
+		if c == nil {
+			c = &company{}
+			byKey[key] = c
+			out = append(out, c)
+		}
+		c.senders = append(c.senders, s)
+		c.count += s.Count
+		c.opened += s.Opened
+		if c.first.IsZero() || (!s.FirstSeen.IsZero() && s.FirstSeen.Before(c.first)) {
+			c.first = s.FirstSeen
+		}
+		if s.LastSeen.After(c.last) {
+			c.last = s.LastSeen
+		}
+		if s.Needed != "" && (c.needed == "" || neededBefore(s.Needed, c.needed)) {
+			c.needed = s.Needed
+		}
+		for _, a := range s.Accounts {
+			if !slices.Contains(c.accounts, a) {
+				c.accounts = append(c.accounts, a)
+			}
+		}
+	}
+	for _, c := range out {
+		// The company is named by its busiest sender.
+		busiest := c.senders[0]
+		for _, s := range c.senders[1:] {
+			if s.Count > busiest.Count {
+				busiest = s
+			}
+		}
+		c.name = strings.TrimSpace(busiest.Name)
+		if c.name == "" {
+			c.name = busiest.Email
+		}
+	}
+	// A to Z by the name the row shows, which may not be the name its first sender gave.
+	// Names that start with no letter come first, under one "#".
+	key := func(c *company) string {
+		if firstLetter(c.name) == "#" {
+			return "0" + strings.ToLower(c.name)
+		}
+		return "1" + strings.ToLower(c.name)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return key(out[i]) < key(out[j]) })
+	return out
+}
+
+// neededBefore reports whether kind a matters more than kind b.
+func neededBefore(a, b string) bool {
+	order := []string{query.NeededSecurity, query.NeededReceipts, query.NeededDeliveries, query.NeededTravel}
+	return slices.Index(order, a) < slices.Index(order, b)
+}
+
+// domainOf is the domain of an address.
+func domainOf(email string) string {
+	if at := strings.LastIndex(email, "@"); at >= 0 {
+		return email[at+1:]
+	}
+	return ""
+}
+
+// perMonth is how many mails a month a company sent from its first mail in the span to now, or from
+// the span's start, whichever is later. A span shorter than a month counts as a month.
+func (c *company) perMonth(now time.Time) float64 {
+	months := now.Sub(c.first).Hours() / 24 / 30.44
+	if months < 1 {
+		months = 1
+	}
+	return float64(c.count) / months
+}
+
+// sendersPage is the Markdown of the senders page: the loudest senders never opened, then a heading for
+// each first letter with one row a company, then the companies gone quiet, then the senders that gave
+// no way out.
+func sendersPage(senders, noLink []query.ListSender, since *time.Time, minimum int, now time.Time, zone *time.Location) string {
 	var b strings.Builder
 	b.WriteString("# Senders A to Z, " + now.In(zone).Format("Monday 2 January 2006") + "\n\n")
 	span := "everything in sully's index"
 	if since != nil {
 		span = "mail since " + since.In(zone).Format("Mon 2 Jan 2006")
 	}
-	b.WriteString("Newsletters, shops and services that wrote to you, from " + span + ". " +
-		"Each row gives the way out the sender's newest mail offered; those that gave none are listed apart at the end. " +
-		"sully shows these links and never opens them.\n")
+	at := "with any mail"
+	if minimum > 1 {
+		at = "with at least " + count(minimum, "mail")
+	}
+	b.WriteString("Newsletters, shops and services that wrote to you, from " + span + ", " + at + ". " +
+		"Addresses of one company share a row. A month is how many mails a month they sent; Opened is how much of it you opened. " +
+		"\"Careful\" marks a sender of receipts, delivery notices, travel plans or security alerts: unsubscribing may cost you mail you need. " +
+		"Those that gave no way out are listed apart at the end. sully shows these links and never opens them.\n")
 	if len(senders) == 0 && len(noLink) == 0 {
 		b.WriteString("\nNo sender of list mail yet.\n")
 		return b.String()
 	}
-	// Name the accounts when the senders between them wrote to more than one.
 	several := manyListAccounts(senders, noLink)
-	to := func(s query.ListSender) []string {
-		if !several || len(s.Accounts) == 0 {
-			return nil
+	all := companies(senders)
+	var active, quiet []*company
+	never := 0
+	for _, c := range all {
+		if c.opened == 0 {
+			never++
 		}
-		return []string{"to " + pageText(accountList(s.Accounts))}
-	}
-	who := func(s query.ListSender) string {
-		if strings.TrimSpace(s.Name) == "" {
-			return "**" + pageText(s.Email) + "**"
+		if now.Sub(c.last) > quietAfter {
+			quiet = append(quiet, c)
+		} else {
+			active = append(active, c)
 		}
-		return "**" + pageText(s.Name) + "** (" + pageText(s.Email) + ")"
 	}
-	letter := ""
+	companiesText := strconv.Itoa(len(all)) + " companies"
+	if len(all) == 1 {
+		companiesText = "1 company"
+	}
+	b.WriteString("\n" + companiesText + " gave a way out. You never opened mail from " + strconv.Itoa(never) +
+		" of them, and " + strconv.Itoa(len(quiet)) + " sent nothing in the last 90 days.\n")
+
+	row := func(c *company, withLink bool) senderRow {
+		r := senderRow{when: c.last.In(zone).Format("2 Jan 2006"), who: companyWho(c), count: c.count,
+			month: monthText(c.perMonth(now)), opened: openedText(c.opened, c.count)}
+		if several && len(c.accounts) > 0 {
+			r.what = append(r.what, "to "+pageText(accountList(c.accounts)))
+		}
+		if withLink {
+			oneClick := true
+			for _, s := range c.senders {
+				oneClick = oneClick && s.UnsubscribeOneClick
+			}
+			if oneClick {
+				r.what = append(r.what, "one click")
+			}
+			r.link = companyLinks(c)
+		}
+		for _, s := range c.senders {
+			if g := query.GuessLabel(s.Guess); g != "" && !slices.Contains(r.what, g) {
+				r.what = append(r.what, g)
+			}
+		}
+		if c.needed != "" {
+			r.what = append(r.what, "**careful**: "+query.NeededLabel(c.needed))
+		}
+		return r
+	}
+
+	// The loudest companies whose mail was never opened: the easiest to let go.
+	var loud []*company
+	for _, c := range active {
+		if c.opened == 0 {
+			loud = append(loud, c)
+		}
+	}
+	sort.SliceStable(loud, func(i, j int) bool { return loud[i].perMonth(now) > loud[j].perMonth(now) })
+	if len(loud) > loudestShown {
+		loud = loud[:loudestShown]
+	}
 	var rows []senderRow
-	flush := func() {
+	if len(loud) > 0 {
+		b.WriteString("\n## Loudest you never open\n\n")
+		for _, c := range loud {
+			rows = append(rows, row(c, true))
+		}
 		writeSenderTable(&b, rows)
 		rows = nil
 	}
-	for _, s := range senders {
-		label := strings.TrimSpace(s.Name)
-		if label == "" {
-			label = s.Email
-		}
-		if l := firstLetter(label); l != letter {
-			flush()
+
+	letter := ""
+	for _, c := range active {
+		if l := firstLetter(c.name); l != letter {
+			writeSenderTable(&b, rows)
+			rows = nil
 			letter = l
 			b.WriteString("\n## " + letter + "\n\n")
 		}
-		r := senderRow{when: s.LastSeen.In(zone).Format("Mon 2 Jan 2006"), who: who(s), count: s.Count, what: to(s),
-			link: "[unsubscribe](" + pageLink(s.UnsubscribeLink) + ")"}
-		if s.UnsubscribeOneClick {
-			r.what = append(r.what, "one click")
-		}
-		rows = append(rows, r)
+		rows = append(rows, row(c, true))
 	}
-	flush()
+	writeSenderTable(&b, rows)
+	rows = nil
+	if len(quiet) > 0 {
+		b.WriteString("\n## Gone quiet (" + strconv.Itoa(len(quiet)) + ")\n\n")
+		b.WriteString("These sent nothing in the last 90 days. They may have stopped already, so unsubscribing does little.\n\n")
+		for _, c := range quiet {
+			rows = append(rows, row(c, true))
+		}
+		writeSenderTable(&b, rows)
+		rows = nil
+	}
 	if len(noLink) > 0 {
-		b.WriteString("\n## Can't unsubscribe (" + strconv.Itoa(len(noLink)) + ")\n\n")
+		none := companies(noLink)
+		b.WriteString("\n## Can't unsubscribe (" + strconv.Itoa(len(none)) + ")\n\n")
 		b.WriteString("These sent list, automated or vendor mail and never gave a way to unsubscribe. " +
 			"\"Probably a vendor\" and \"probably a business or organization\" are guesses: you never wrote to them, " +
 			"and their subjects look like receipts or their domain also sends list mail. A vendor sends receipts from " +
 			"its own domain; a school, a government office or a non-profit is never called one. " +
 			"Your mail app's block or filter rules are the way to stop them.\n\n")
-		for _, s := range noLink {
-			r := senderRow{when: s.LastSeen.In(zone).Format("Mon 2 Jan 2006"), who: who(s), count: s.Count, what: to(s)}
-			if g := query.GuessLabel(s.Guess); g != "" {
-				r.what = append(r.what, g)
-			}
-			rows = append(rows, r)
+		for _, c := range none {
+			rows = append(rows, row(c, false))
 		}
-		flush()
+		writeSenderTable(&b, rows)
 	}
 	return b.String()
 }
 
-// senderRow is one sender on the page, in the columns every brief uses: when their newest mail came,
-// who, what (the accounts, one click, a guess), how many mails, and the way out.
+// companyWho is the Who cell of a company: its name in bold, and its addresses. When more than one of
+// them gave a way out, each is numbered, and the Link cell's links carry the same numbers.
+func companyWho(c *company) string {
+	numbered := len(c.senders) > 1 && companyLinks(c) != "" && strings.Count(companyLinks(c), "](") > 1
+	var emails []string
+	n := 0
+	for _, s := range c.senders {
+		e := pageText(s.Email)
+		if numbered && pageLink(s.UnsubscribeLink) != "" {
+			n++
+			e = strconv.Itoa(n) + " " + e
+		}
+		emails = append(emails, e)
+	}
+	if len(c.senders) == 1 && strings.TrimSpace(c.senders[0].Name) == "" {
+		return "**" + emails[0] + "**"
+	}
+	return "**" + pageText(c.name) + "** (" + strings.Join(emails, ", ") + ")"
+}
+
+// companyLinks is the Link cell of a company: one unsubscribe link, or one for each of its addresses
+// that gave one, numbered as the Who cell numbers them.
+func companyLinks(c *company) string {
+	var links []string
+	for _, s := range c.senders {
+		if link := pageLink(s.UnsubscribeLink); link != "" {
+			links = append(links, link)
+		}
+	}
+	if len(links) == 1 {
+		return "[unsubscribe](" + links[0] + ")"
+	}
+	for i, link := range links {
+		links[i] = "[unsubscribe " + strconv.Itoa(i+1) + "](" + link + ")"
+	}
+	return strings.Join(links, " ")
+}
+
+// monthText writes mails a month: one decimal below 10, none above.
+func monthText(n float64) string {
+	if n >= 10 {
+		return strconv.FormatFloat(n, 'f', 0, 64)
+	}
+	return strconv.FormatFloat(n, 'f', 1, 64)
+}
+
+// openedText writes how much of a sender's mail was opened: "never", "all" or a percentage.
+func openedText(opened, total int) string {
+	switch {
+	case total <= 0 || opened <= 0:
+		return "never"
+	case opened >= total:
+		return "all"
+	}
+	p := opened * 100 / total
+	if p < 1 {
+		p = 1
+	}
+	return strconv.Itoa(p) + "%"
+}
+
+// senderRow is one company on the page, in the columns every brief uses: when their newest mail came,
+// who, what (the accounts, one click, a guess, a warning), mails a month, how much was opened, how many
+// mails, and the way out.
 type senderRow struct {
-	when, who, link string
-	what            []string
-	count           int
+	when, who, link, month, opened string
+	what                           []string
+	count                          int
 }
 
 // writeSenderTable writes senders as a table. What and Link show only when a row has one.
@@ -169,7 +414,7 @@ func writeSenderTable(b *strings.Builder, rows []senderRow) {
 	if what {
 		head, rule = head+" What |", rule+" --- |"
 	}
-	head, rule = head+" Count |", rule+" ---: |"
+	head, rule = head+" A month | Opened | Count |", rule+" ---: | ---: | ---: |"
 	if link {
 		head, rule = head+" Link |", rule+" --- |"
 	}
@@ -179,7 +424,7 @@ func writeSenderTable(b *strings.Builder, rows []senderRow) {
 		if what {
 			line += " " + strings.Join(r.what, " · ") + " |"
 		}
-		line += " " + strconv.Itoa(r.count) + " |"
+		line += " " + r.month + " | " + r.opened + " | " + strconv.Itoa(r.count) + " |"
 		if link {
 			line += " " + r.link + " |"
 		}

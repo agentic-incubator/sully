@@ -36,6 +36,75 @@ type ListSender struct {
 	// a government office or a non-profit by its domain (.edu, .gov, .org, k12 and the like). A guess,
 	// and shown as one. Empty for list mail, which needs no guess.
 	Guess string `json:"guess,omitempty"`
+	// Opened is how many of their mails in the span the person opened.
+	Opened int `json:"opened"`
+	// FirstSeen is when their oldest mail in the span arrived.
+	FirstSeen time.Time `json:"first_seen"`
+	// Needed says the sender sends mail a person may need, so unsubscribing could cost them something:
+	// NeededSecurity, NeededReceipts, NeededDeliveries or NeededTravel, by their subjects or address.
+	// Empty when none of their mail looked like that.
+	Needed string `json:"needed,omitempty"`
+}
+
+// The kinds of mail a person may need from a sender, most important first.
+const (
+	NeededSecurity   = "security"
+	NeededReceipts   = "receipts"
+	NeededDeliveries = "deliveries"
+	NeededTravel     = "travel"
+)
+
+// neededKinds are the signals behind each kind, in the order a sender's kind is picked.
+var neededKinds = [...]struct {
+	kind string
+	sig  signal
+}{
+	{NeededSecurity, securitySignal}, {NeededReceipts, receiptSignal},
+	{NeededDeliveries, deliverySignal}, {NeededTravel, travelSignal},
+}
+
+// neededShare: a sender is marked for a kind of mail when at least one of their mails in this many
+// looked like it.
+const neededShare = 5
+
+// addressSays stands for "every mail": the sender's address says what kind of mail it sends.
+const addressSays = 1 << 30
+
+// NeededLabel is how a kind reads on the senders page: "sends security alerts".
+func NeededLabel(kind string) string {
+	switch kind {
+	case NeededSecurity:
+		return "sends security alerts"
+	case NeededReceipts:
+		return "sends receipts"
+	case NeededDeliveries:
+		return "sends delivery notices"
+	case NeededTravel:
+		return "sends travel plans"
+	}
+	return ""
+}
+
+// CompanyDomain is the part of a domain that names the company: "news.shop.example.com" and
+// "mail.example.com" are both "example.com", and "mail.shop.co.uk" is "shop.co.uk". A free mail domain
+// names no company, and gives "".
+func CompanyDomain(domain string) string {
+	d := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(domain), "."))
+	if freeMailDomain(d) {
+		return ""
+	}
+	labels := strings.Split(d, ".")
+	keep := 2
+	if n := len(labels); n >= 3 && len(labels[n-1]) == 2 {
+		switch labels[n-2] {
+		case "co", "com", "org", "net", "ac", "gov", "edu", "ne", "or":
+			keep = 3
+		}
+	}
+	if len(labels) <= keep {
+		return d
+	}
+	return strings.Join(labels[len(labels)-keep:], ".")
 }
 
 // The guesses about a sender of mail with no list header.
@@ -71,12 +140,13 @@ func (e *Engine) ListSenders(ctx context.Context, start, end time.Time) ([]ListS
 		receipt    bool // a subject looks like a receipt, an invoice or a renewal
 		person     bool // the person answered their mail, or they share a domain with the person's account
 		perAccount map[string]int
+		needed     [len(neededKinds)]int // for each of neededKinds, how many of their subjects looked like it
 	}
 	byEmail := map[string]*seen{}
 	var order []string
 	err := e.each(ctx, schema.Lines(`
 		SELECT m.id, m.received_at, ac.email, m.subject, coalesce(fa.id, 0), coalesce(fa.email, ''), coalesce(fa.display_name, ''),
-		  lower(coalesce(fa.domain, '')),`, bulkExpr, `, m.list_unsubscribe, m.list_unsubscribe_post, m.answered,
+		  lower(coalesce(fa.domain, '')),`, bulkExpr, `, m.list_unsubscribe, m.list_unsubscribe_post, m.answered, m.seen,
 		  lower(substr(ac.email, instr(ac.email, '@') + 1))`,
 		messageFrom, `
 		WHERE`, visible, `AND coalesce(fa.is_me, 0) = 0 AND f.role NOT IN ('trash', 'junk', 'drafts', 'sent')
@@ -87,10 +157,10 @@ func (e *Engine) ListSenders(ctx context.Context, start, end time.Time) ([]ListS
 				id, at, addressID           int64
 				account, subject            string
 				email, name, domain, header string
-				bulk, post, answered        bool
+				bulk, post, answered, read  bool
 				ownDomain                   string
 			)
-			if err := scan(&id, &at, &account, &subject, &addressID, &email, &name, &domain, &bulk, &header, &post, &answered, &ownDomain); err != nil {
+			if err := scan(&id, &at, &account, &subject, &addressID, &email, &name, &domain, &bulk, &header, &post, &answered, &read, &ownDomain); err != nil {
 				return err
 			}
 			key := strings.ToLower(strings.TrimSpace(email))
@@ -106,6 +176,18 @@ func (e *Engine) ListSenders(ctx context.Context, start, end time.Time) ([]ListS
 				order = append(order, key)
 			}
 			s.Count++
+			s.FirstSeen = time.Unix(at, 0).UTC() // rows come newest first: the last one is the oldest
+			if read {
+				s.Opened++
+			}
+			for i, k := range neededKinds {
+				switch {
+				case k.sig.matchSender(email):
+					s.needed[i] = addressSays // billing@, receipts@: the address says so
+				case k.sig.matchSubject(subject):
+					s.needed[i]++
+				}
+			}
 			s.perAccount[account]++
 			if s.Name == "" {
 				s.Name = name
@@ -187,6 +269,14 @@ func (e *Engine) ListSenders(ctx context.Context, start, end time.Time) ([]ListS
 			}
 		}
 		ls := s.ListSender
+		// A kind counts when the address says so, or when at least one mail in five looked like it:
+		// a shop's "order now" offer now and then makes no sender of receipts.
+		for i, k := range neededKinds {
+			if n := s.needed[i]; n > 0 && n*neededShare >= s.Count {
+				ls.Needed = k.kind
+				break
+			}
+		}
 		ls.Accounts = make([]string, 0, len(s.perAccount))
 		for account := range s.perAccount {
 			ls.Accounts = append(ls.Accounts, account)

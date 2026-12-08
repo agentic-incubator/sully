@@ -25,6 +25,10 @@ func TestListSenders(t *testing.T) {
 		deals.LatestID != mb.id("deals00@shop.example") {
 		t.Errorf("deals = %+v", deals)
 	}
+	// Five days of deals: the first came four days before the last, and no more were opened than came.
+	if gap := deals.LastSeen.Sub(deals.FirstSeen); gap < 3*day || gap > 5*day || deals.Opened < 0 || deals.Opened > deals.Count || deals.Needed != "" {
+		t.Errorf("deals first, last, opened, needed = %v, %v, %d, %q", deals.FirstSeen, deals.LastSeen, deals.Opened, deals.Needed)
+	}
 	// A web link beats the mailto in the same header, and one-click comes with it.
 	digest := by["digest@godigest.example"]
 	if !slices.Equal(digest.Accounts, []string{meGmail}) {
@@ -53,6 +57,16 @@ func TestListSenders(t *testing.T) {
 	i := slices.IndexFunc(got, func(s ListSender) bool { return s.Email == "news@climate.example" })
 	if i < 0 || got[i].Count != 1 || got[i].UnsubscribeLink != "mailto:leave@climate.example?subject=unsubscribe" || got[i].UnsubscribeOneClick {
 		t.Errorf("climate span = %+v", got)
+	}
+
+	// A sender of receipts is marked: unsubscribing may cost the person mail they need.
+	got, err = e.ListSenders(ctx, ago(400*day), fixedNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i = slices.IndexFunc(got, func(s ListSender) bool { return s.Email == "billing@streamco.example" })
+	if i < 0 || got[i].Needed != NeededReceipts {
+		t.Errorf("streamco = %+v", got)
 	}
 
 	if _, err := e.ListSenders(ctx, fixedNow, ago(day)); err == nil {
@@ -188,6 +202,22 @@ func TestGuessLabelAndOrganizationDomain(t *testing.T) {
 	} {
 		if got := organizationDomain(domain); got != want {
 			t.Errorf("organizationDomain(%q) = %v, want %v", domain, got, want)
+		}
+	}
+}
+
+// One company's addresses share a domain, whatever the subdomain; a free mail domain names no company.
+func TestCompanyDomain(t *testing.T) {
+	for in, want := range map[string]string{
+		"news.shop.example.com": "example.com",
+		"example.com":           "example.com",
+		"mail.shop.co.uk":       "shop.co.uk",
+		"Shop.CO.UK.":           "shop.co.uk",
+		"gmail.com":             "",
+		"localhost":             "localhost",
+	} {
+		if got := CompanyDomain(in); got != want {
+			t.Errorf("CompanyDomain(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

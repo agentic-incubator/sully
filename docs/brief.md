@@ -91,7 +91,7 @@ for you to check, and sully adds up the totals itself.
   pull request was opened or merged but not whether it is still open now.
 - **Unsubscribe** lists only senders that mailed you inside the brief's span: a daily brief shows the
   last day's lists, a weekly one the week's. With more than one account, each line says which account
-  the sender wrote to. For every sender sully has seen, run `sully subs --page`. sully shows these links
+  the sender wrote to. For the senders of the last two years, one row a company, with how often each writes and how much of it you open, run `sully subs --page` (`--all` for every sender sully has seen). sully shows these links
   and never opens them.
 - **Can't unsubscribe** lists the senders of list or automated mail in the same span that gave no way
   out. Your mail app's block or filter rules are the way to stop them. It also lists senders that are

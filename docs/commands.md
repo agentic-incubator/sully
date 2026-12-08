@@ -46,7 +46,7 @@ archive pass, and how to schedule it with `archive.every`, `archive.at` and `arc
 | `sully find --thread ID` | the whole conversation a message belongs to |
 | `sully ask "question"` | ask about your mail in your own words |
 | `sully subs` | newsletters, shops and services that keep writing to you |
-| `sully subs --page` | every sender of list mail, A to Z, with unsubscribe links, as a page in your brief folder |
+| `sully subs --page` | senders of list mail from the last 2 years with at least 2 mails, one row a company, A to Z, with unsubscribe links, mails a month, how much you opened and a warning on senders of mail you may need, as a page in your brief folder (`--since`, `--min N`, `--all` change what it covers) |
 | `sully open <id>` | open one message in your mail app |
 | `sully embed` | prepare mail for search by meaning (catch up) |
 | `sully embed --scheduled` | the nightly job: prepare what waits, until embed.until |

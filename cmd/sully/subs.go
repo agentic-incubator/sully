@@ -14,7 +14,7 @@ var subsCommand = command{
 	name: "subs",
 	usage: []usageLine{
 		{"subs [--renewals] [--limit N] [--json]", "newsletters, shops and services that keep writing to you"},
-		{"subs --page [--since DATE] [--json]", "every list sender, A to Z, with unsubscribe links"},
+		{"subs --page [--since DATE] [--min N] [--all] [--json]", "list senders, A to Z, with unsubscribe links"},
 	},
 	notes: "For each sender that keeps writing and gave a way to unsubscribe, sully shows how often they write,\n" +
 		"when they last did, how much of their mail you never opened, and that unsubscribe link. Senders that\n" +
@@ -25,9 +25,14 @@ var subsCommand = command{
 		"  --renewals   only the ones that look about to charge again in the next 30 days. The dates are\n" +
 		"               guesses from the rhythm of past receipts, not from what any mail says.\n" +
 		"  --limit N    how many senders to show (50 unless you say otherwise)\n" +
-		"  --page       write every sender of newsletters and other list mail, A to Z, with the unsubscribe\n" +
-		"               link each one gave, to a Markdown file and a page in brief.output_dir\n" +
-		"  --since DATE with --page: only mail since then, like 2026-01-01 or 90d (all of it otherwise)\n\n" +
+		"  --page       write the senders of newsletters and other list mail, A to Z, grouped by company,\n" +
+		"               with the unsubscribe link each gave, how often they write, how much you opened,\n" +
+		"               and a warning for those that send receipts, deliveries, travel or security mail,\n" +
+		"               to a Markdown file and a page in brief.output_dir. By default it covers the last\n" +
+		"               2 years and senders with at least 2 mails in that time\n" +
+		"  --since DATE with --page: only mail since then, like 2026-01-01 or 90d (2 years otherwise)\n" +
+		"  --min N      with --page: only senders with at least N mails in that time (2 otherwise)\n" +
+		"  --all        with --page: every sender sully has seen, from all its mail\n\n" +
 		"sully works this list out from its index after each `sully sync`. Nothing is changed.\n",
 	run: runSubs,
 }
@@ -71,11 +76,19 @@ func runSubs(ctx context.Context, a *app, args []string) error {
 	asJSON := fs.Bool("json", false, "")
 	page := fs.Bool("page", false, "")
 	since := fs.String("since", "", "")
+	minimum := fs.Int("min", 0, "")
+	all := fs.Bool("all", false, "")
 	if err := noWords(a.parse(fs, args)); err != nil {
 		return err
 	}
-	if *since != "" && !*page {
-		return usagef("--since goes with --page")
+	if (*since != "" || *minimum != 0 || *all) && !*page {
+		return usagef("--since, --min and --all go with --page")
+	}
+	if *all && (*since != "" || *minimum != 0) {
+		return usagef("--all lists every sender; leave out --since and --min")
+	}
+	if *minimum < 0 {
+		return usagef("--min takes a number of mails, like 2")
 	}
 	if *page && *renewals {
 		return usagef("--page lists every sender; --renewals is for the plain list")
@@ -88,7 +101,7 @@ func runSubs(ctx context.Context, a *app, args []string) error {
 		return err
 	}
 	if *page {
-		return runSendersPage(ctx, a, l, *since, *asJSON)
+		return runSendersPage(ctx, a, l, pageSpan{since: *since, min: *minimum, all: *all}, *asJSON)
 	}
 	subs, err := l.q.Subscriptions(ctx, query.SubFilters{Limit: *limit, WithLink: true})
 	if err != nil {
