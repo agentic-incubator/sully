@@ -25,6 +25,8 @@ So we measure first, change one thing at a time, and measure again with the same
   (`--since <date>`), and one calendar month (`--rhythm monthly --month <YYYY-MM>`). With the frozen index,
   a window never gains mail between runs.
 - **The settings.** One settings file per run (`SULLY_CONFIG`), changed only in what that run tests.
+- **The year.** The 2026 review (`sully review --year 2026 --out <folder>`), written from the same frozen
+  index.
 - **The machine.** One model at a time, unloaded before the next, so no run is slowed by another.
 
 Real briefs, the index copy and every result stay on the computer they were made on. Nothing from a
@@ -44,6 +46,18 @@ For every run, every section:
 4. **Left out:** a section with candidates but no rows, or missing from the brief.
 5. **Time, and memory:** time per brief, the model server's peak memory, and tokens read and written
    (from the server's answer).
+
+For the yearly review, where sully adds up every number itself and the model only writes a few words:
+
+6. **Receipts read.** The review is only as good as the purchase rows behind it, and reading receipts is
+   the model's job (`sully extract`). On a fixed sample of receipt mails (about 100, from the frozen index),
+   each model's rows are compared with the reference's, field by field: kind, merchant, amount, currency
+   and date. A row counts as matched when kind, amount and currency agree. The scorer reports matched,
+   missed, extra, and how many mails each model could not read ("amount could not be read").
+7. **Words kept.** How many of the model's sentences sully had to take out because they named an amount
+   it did not add up, and whether every section that has numbers got its sentence.
+
+The receipt test runs on its own copy of the index, so the rows each model writes never mix.
 
 The scorer writes one CSV and one short Markdown summary per bench run.
 
@@ -67,6 +81,8 @@ The scorer writes one CSV and one short Markdown summary per bench run.
 | C | Qwen4 35B-A3B, 3-bit | on |
 | D | Gemma 4 26B-A4B, MLX | off |
 | E | Gemma 4 12B, MLX | off |
+
+Each run writes the daily, weekly and monthly briefs and the 2026 review, and reads the receipt sample.
 
 A against B answers "how much does thinking matter?". B against D answers "how much does the model
 matter, thinking aside?".
