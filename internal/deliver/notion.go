@@ -127,14 +127,20 @@ var notionTypes = map[string]string{
 }
 
 // NotionBlocks converts Markdown to Notion blocks: headings, paragraphs, lists (a nested item goes
-// under the item above it) and tables.
+// under the item above it) and tables. A list's "and 12 more" line becomes a toggle that holds the rest
+// of the list, the way the page folds it; under the toggle a nested item stands as an item of its own,
+// since Notion takes only two levels in one call. The rows of a folded table stay outside it.
 //
 // UNVERIFIED: the shape of the table and nested-list blocks follows Notion's published API reference
 // (version 2022-06-28) and is checked here only against a local stand-in, never against Notion itself.
 func NotionBlocks(md string) []map[string]any {
 	var out []map[string]any
-	var item map[string]any // the last top-level list item, for nested items to go under
+	var item map[string]any   // the last top-level list item, for nested items to go under
+	var toggle map[string]any // the "and 12 more" toggle the rest of a list goes under
 	for _, bl := range render.Parse(md) {
+		if bl.Kind != render.KindBullet && bl.Kind != render.KindNumber {
+			toggle = nil
+		}
 		switch bl.Kind {
 		case render.KindH1:
 			item = nil // the page title already says it
@@ -149,6 +155,16 @@ func NotionBlocks(md string) []map[string]any {
 			}
 			inner := map[string]any{"rich_text": richText(text)}
 			block := map[string]any{"object": "block", "type": t, t: inner}
+			if _, more := render.More(bl.Text); more && bl.Level == 0 {
+				item, toggle = nil, map[string]any{"rich_text": richText(bl.Text)}
+				out = append(out, map[string]any{"object": "block", "type": "toggle", "toggle": toggle})
+				continue
+			}
+			if toggle != nil {
+				children, _ := toggle["children"].([]map[string]any)
+				toggle["children"] = append(children, block)
+				continue
+			}
 			if bl.Level > 0 && item != nil {
 				children, _ := item["children"].([]map[string]any)
 				item["children"] = append(children, block)

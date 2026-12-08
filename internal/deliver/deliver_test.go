@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -30,6 +31,8 @@ const full = `# Mail brief, Saturday 5 December
 - **Dana Reyes** (Gmail): can you confirm the venue deposit? [open](message://%3Cvenue-1@example.org%3E)
 - **Acme billing** (Outlook): invoice 2291 disputed. [open](https://outlook.example.com/mail/id/AAMk2291)
 - and 2 more
+- **Riley Chen** (Outlook): Q1 plan sign-off. [open](message://%3Cq1@example.org%3E)
+- **Sam Okafor** (Gmail): kitchen quote. [open](message://%3Ckitchen@example.org%3E)
 
 ## Money (1)
 - Paid: Northwind Internet $64.00.
@@ -90,9 +93,8 @@ func TestFiles(t *testing.T) {
 		t.Errorf("the page was changed on the way: %s", gotPage)
 	}
 	gotMD, _ := os.ReadFile(md)
-	want := strings.Replace(full, "- and 2 more", "- [and 2 more](2026-12-05-0600.html#needs-you)", 1)
-	if string(gotMD) != want {
-		t.Errorf("markdown file:\n%s\nwant:\n%s", gotMD, want)
+	if string(gotMD) != full {
+		t.Errorf("the file keeps every item as it is:\n%s\nwant:\n%s", gotMD, full)
 	}
 	left, _ := os.ReadDir(c.Brief.OutputDir)
 	if len(left) != 2 {
@@ -117,7 +119,7 @@ func TestMarkdownAlone(t *testing.T) {
 	}
 	got, _ := os.ReadFile(results[0].Where)
 	if string(got) != full {
-		t.Errorf("with no page to point at, the text is written as it is:\n%s", got)
+		t.Errorf("the text is written as it is:\n%s", got)
 	}
 }
 
@@ -131,9 +133,6 @@ func TestFileName(t *testing.T) {
 	md, page := filepath.Join(c.Brief.OutputDir, "preview-2026-12-05-0600.md"), filepath.Join(c.Brief.OutputDir, "preview-2026-12-05-0600.html")
 	if len(results) != 2 || results[0].Where != md || results[1].Where != page || results[0].Err != nil || results[1].Err != nil {
 		t.Fatalf("results = %+v", results)
-	}
-	if got, _ := os.ReadFile(md); !strings.Contains(string(got), "(preview-2026-12-05-0600.html#needs-you)") {
-		t.Errorf("the fold should point at the preview's own page:\n%s", got)
 	}
 
 	for file, want := range map[string]string{
@@ -176,7 +175,10 @@ func TestObsidian(t *testing.T) {
 		t.Fatalf("results = %+v", results)
 	}
 	got, _ := os.ReadFile(path)
-	want := "---\ndate: 2026-12-05\ntime: \"06:00\"\ntags: [mail, mail-brief]\nsource: sully\n---\n\n" + full
+	want := "---\ndate: 2026-12-05\ntime: \"06:00\"\ntags: [mail, mail-brief]\nsource: sully\n---\n\n" + strings.Replace(full,
+		"- and 2 more\n- **Riley", "\n> [!note]- and 2 more\n> - **Riley", 1)
+	want = strings.Replace(want, "\n- **Sam Okafor** (Gmail): kitchen quote. [open](message://%3Ckitchen@example.org%3E)",
+		"\n> - **Sam Okafor** (Gmail): kitchen quote. [open](message://%3Ckitchen@example.org%3E)", 1)
 	if string(got) != want {
 		t.Errorf("note:\n%s\nwant:\n%s", got, want)
 	}
@@ -526,5 +528,28 @@ func TestNoMailIsSent(t *testing.T) {
 	}
 	if checked < 10 {
 		t.Errorf("only %d files were checked; the folders must have moved", checked)
+	}
+}
+
+// A list's "and 12 more" line becomes a toggle holding the rest of the list; a nested item under it
+// stands as an item of its own, and the toggle ends with the list.
+func TestNotionToggle(t *testing.T) {
+	md := "## Needs you (4)\n- one\n- and 2 more\n- two\n  - under two\n- three\n\nAfter the list.\n"
+	blocks := NotionBlocks(md)
+	types := make([]string, len(blocks))
+	for i, b := range blocks {
+		types[i], _ = b["type"].(string)
+	}
+	if want := []string{"heading_2", "bulleted_list_item", "toggle", "paragraph"}; !slices.Equal(types, want) {
+		t.Fatalf("types = %v, want %v", types, want)
+	}
+	children, _ := blocks[2]["toggle"].(map[string]any)["children"].([]map[string]any)
+	if len(children) != 3 {
+		t.Fatalf("the toggle holds %d items, want 3: %v", len(children), children)
+	}
+	for _, c := range children {
+		if _, nested := c["bulleted_list_item"].(map[string]any)["children"]; nested {
+			t.Errorf("an item under a toggle must not hold items of its own: %v", c)
+		}
 	}
 }

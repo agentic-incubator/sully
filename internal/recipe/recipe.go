@@ -112,6 +112,28 @@ func FromConfig(b config.Brief) (Recipe, error) {
 	return r, nil
 }
 
+// rhythmWrite is how many times the daily share a weekly or monthly brief's model may write in a
+// section: a longer span has more worth listing, and what is past Show folds on the page.
+var rhythmWrite = map[string]int{config.RhythmWeekly: 2, config.RhythmMonthly: 3}
+
+// ForRhythm is the recipe for a weekly or monthly brief: the same sections, shown the same way, with
+// room for the model to write more items under each fold. The person's own max for Threads holds.
+func (r Recipe) ForRhythm(rhythm string) Recipe {
+	times := rhythmWrite[rhythm]
+	if times <= 1 {
+		return r
+	}
+	out := r
+	out.Sections = slices.Clone(r.Sections)
+	for i, s := range out.Sections {
+		if s.WrittenBy != ByModel || s.Write == 0 || (s.Name == Threads && s.Int("max") > 0) {
+			continue
+		}
+		out.Sections[i].Write = s.Write * times
+	}
+	return out
+}
+
 // checkSkip checks brief.skip.
 func checkSkip(list []string) (map[string]bool, error) {
 	skip := map[string]bool{}

@@ -157,3 +157,44 @@ func TestShort(t *testing.T) {
 		t.Error("Short and the page must agree on what is under the fold")
 	}
 }
+
+// A table's rows past its first ones fold under "and 12 more" the same way a list's items do: Short cuts
+// them, the page keeps them under the fold, and a list after the table is not part of the fold.
+func TestTableFold(t *testing.T) {
+	md := "## Money (4)\n\n| Who | Amount |\n|---|---:|\n| A | 1.00 USD |\n| B | 2.00 USD |\n\n- and 2 more\n\n" +
+		"| Who | Amount |\n|---|---:|\n| C | 3.00 USD |\n| D | 4.00 USD |\n\n- a note after the table\n"
+	want := "## Money (4)\n\n| Who | Amount |\n|---|---:|\n| A | 1.00 USD |\n| B | 2.00 USD |\n\n- and 2 more\n\n- a note after the table\n"
+	if got := Short(md); got != want {
+		t.Errorf("Short:\n%s\nwant:\n%s", got, want)
+	}
+	page := HTMLBody(md)
+	fold := strings.Index(page, `<li class="more"><details><summary>and 2 more</summary>`)
+	if fold < 0 || strings.Index(page, "<td>D</td>") < fold || strings.Index(page, "<td>A</td>") > fold ||
+		!strings.Contains(page[strings.Index(page, "</details></li>"):], "a note after the table") {
+		t.Errorf("the page should fold rows C and D, and only them:\n%s", page)
+	}
+}
+
+func TestCallouts(t *testing.T) {
+	md := "## Needs you (4)\n- one\n- two\n- and 2 more\n- three\n  - under three\n- four\n\n## Money (1)\n- a\n"
+	want := "## Needs you (4)\n- one\n- two\n\n> [!note]- and 2 more\n> - three\n>   - under three\n> - four\n\n## Money (1)\n- a\n"
+	if got := Callouts(md); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+	if plain := "- one\n- two\n"; Callouts(plain) != plain {
+		t.Error("a text without a fold must not change")
+	}
+}
+
+func TestPageFoldButtons(t *testing.T) {
+	page, err := Page("# T\n\n## One (1)\n- a\n\n## Two (1)\n- b\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`<button type="button" data-open="1">Expand all</button>`, `<button type="button" data-open="">Collapse all</button>`,
+		"addEventListener('beforeprint'"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %s", want)
+		}
+	}
+}

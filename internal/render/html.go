@@ -42,7 +42,15 @@ func layout(md string) (string, []tocEntry) {
 			for end < len(blocks) && (blocks[end].Kind == KindBullet || blocks[end].Kind == KindNumber) {
 				end++
 			}
-			d.list(blocks[i:end])
+			// A list that ends in "and 12 more" with a table right after it folds the table's rows.
+			if last := blocks[end-1]; end < len(blocks) && blocks[end].Kind == KindTable && last.Level == 0 {
+				if _, more := More(last.Text); more {
+					d.list(blocks[i:end], &blocks[end])
+					i = end
+					continue
+				}
+			}
+			d.list(blocks[i:end], nil)
 			i = end - 1
 		case KindTable:
 			d.table(bl)
@@ -107,8 +115,9 @@ func (d *document) closeSection() {
 }
 
 // list renders a run of list items. An item "and 12 more" folds every item after it, up to the end of
-// the list, under a line the reader can open.
-func (d *document) list(items []Block) {
+// the list, under a line the reader can open. rest, when set, is a table whose rows the list's last
+// item, "and 12 more", folds instead.
+func (d *document) list(items []Block, rest *Block) {
 	// Find the fold: the first top-level "and 12 more" with items after it.
 	fold := -1
 	for i, it := range items {
@@ -117,12 +126,21 @@ func (d *document) list(items []Block) {
 			break
 		}
 	}
+	if rest != nil {
+		fold = len(items) - 1
+	}
 	if fold < 0 {
 		writeList(&d.body, items, "")
 		return
 	}
 	var hidden strings.Builder
-	writeList(&hidden, items[fold+1:], "")
+	if rest != nil {
+		table := &document{ids: d.ids}
+		table.table(*rest)
+		hidden.WriteString(table.body.String())
+	} else {
+		writeList(&hidden, items[fold+1:], "")
+	}
 	more := `<li class="more"><details><summary>` + Inline(items[fold].Text) + "</summary>\n" + hidden.String() + "</details></li>\n"
 	if fold == 0 {
 		tag := listTag(items[0])

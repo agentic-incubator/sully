@@ -31,7 +31,7 @@ type Result struct {
 // Brief is one finished text to deliver: a brief, or an annual review.
 type Brief struct {
 	Title    string    // "Mail brief, Saturday 5 December"
-	Markdown string    // the text for the Markdown file, Obsidian and Notion
+	Markdown string    // the whole text, every item, for the Markdown file, Obsidian and Notion
 	HTML     string    // the whole page, as render.Page wrote it; made from Markdown when empty
 	Date     time.Time // when it was written; files are named after its date and time
 	// File names the files, without an ending, when Name(Date) is not what is wanted: a preview is
@@ -82,12 +82,8 @@ func One(ctx context.Context, c config.Config, format string, b Brief) (string, 
 		if err != nil {
 			return "", err
 		}
-		md := b.Markdown
-		if delivers(c, config.FormatHTML) {
-			// The page keeps what a long list folds away; the file points at it.
-			md = linkFolds(md, name+".html")
-		}
-		return writeFile(filepath.Join(dir, name+".md"), md)
+		// The file keeps every item; an "and 12 more" line is followed by the rest of its list.
+		return writeFile(filepath.Join(dir, name+".md"), b.Markdown)
 	case config.FormatHTML:
 		dir, err := outputDir(c)
 		if err != nil {
@@ -115,15 +111,6 @@ func One(ctx context.Context, c config.Config, format string, b Brief) (string, 
 // ErrNotionNotLocal is why a brief was not sent to Notion while engine.local_only is on.
 var ErrNotionNotLocal = errors.New("the brief was not sent to Notion: Notion is on the internet and engine.local_only is on; " +
 	"take notion out of brief.deliver, or turn engine.local_only off")
-
-func delivers(c config.Config, format string) bool {
-	for _, f := range c.Brief.Deliver {
-		if f == format {
-			return true
-		}
-	}
-	return false
-}
 
 func outputDir(c config.Config) (string, error) {
 	dir := config.Expand(strings.TrimSpace(c.Brief.OutputDir))
@@ -159,7 +146,8 @@ func writeObsidian(o config.Obsidian, name string, b Brief) (string, error) {
 	return writeFile(filepath.Join(vault, filepath.FromSlash(o.Folder), name+".md"), obsidianNote(b))
 }
 
-// obsidianNote puts front matter above the brief, so that the vault can list and filter its briefs.
+// obsidianNote puts front matter above the brief, so that the vault can list and filter its briefs, and
+// folds each long list into a callout that opens, as the page does.
 func obsidianNote(b Brief) string {
 	var fm strings.Builder
 	fm.WriteString("---\n")
@@ -167,26 +155,5 @@ func obsidianNote(b Brief) string {
 	fm.WriteString("time: \"" + b.Date.Format("15:04") + "\"\n")
 	fm.WriteString("tags: [mail, mail-brief]\n")
 	fm.WriteString("source: sully\n---\n\n")
-	return fm.String() + b.Markdown
-}
-
-// linkFolds points every "and 12 more" line of a section at that section of the HTML page, where the
-// rest of the list is.
-func linkFolds(md, page string) string {
-	lines := strings.Split(md, "\n")
-	section := ""
-	for i, line := range lines {
-		if heading, ok := strings.CutPrefix(line, "## "); ok {
-			section = render.Anchor(heading)
-			continue
-		}
-		item, ok := strings.CutPrefix(line, "- ")
-		if !ok || section == "" || strings.Contains(item, "](") {
-			continue
-		}
-		if n, more := render.More(item); more {
-			lines[i] = "- [" + render.MoreLine(n) + "](" + page + "#" + section + ")"
-		}
-	}
-	return strings.Join(lines, "\n")
+	return fm.String() + render.Callouts(b.Markdown)
 }

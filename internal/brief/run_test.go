@@ -840,7 +840,7 @@ func TestPreviewWithDefaultSettings(t *testing.T) {
 	if len(model.calls) < 2 {
 		t.Errorf("model calls = %d, want the sample split into parts for an 8192-token model", len(model.calls))
 	}
-	if len(delivered) != 1 || delivered[0].File != "preview-2026-12-05-0600" || delivered[0].Markdown != res.Markdown || delivered[0].HTML != res.HTML {
+	if len(delivered) != 1 || delivered[0].File != "preview-2026-12-05-0600" || delivered[0].Markdown != res.Full || delivered[0].HTML != res.HTML {
 		t.Errorf("delivered = %d briefs", len(delivered))
 	}
 	for _, want := range []string{"## Needs you (1)", "## Security (1)", "[open](https://example.com/sample-mail/36)", "A busy day."} {

@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -651,3 +652,24 @@ func TestModelRequestCarriesNoTools(t *testing.T) {
 }
 
 func modelMethods() int { return reflect.TypeOf((*Model)(nil)).Elem().NumMethod() }
+
+// A table the model writes shows its first rows; the rest fold under "and N more" and are kept, as a
+// second table with the same header. Nothing the model wrote is cut.
+func TestTableRowsFold(t *testing.T) {
+	r := testRecipe(t, nil)
+	b := testBundle(t, r)
+	var rows strings.Builder
+	for i := 1; i <= 8; i++ {
+		rows.WriteString("| Trip " + strconv.Itoa(i) + " | " + strconv.Itoa(i) + ".00 USD |\n")
+	}
+	text := "## Travel\n| Trip | Cost |\n|---|---:|\n" + rows.String()
+	md := stitch(b, r, []string{text}, testEnd)
+	want := "## Travel (8)\n\n| Trip | Cost |\n|---|---:|\n| Trip 1 | 1.00 USD |\n| Trip 2 | 2.00 USD |\n| Trip 3 | 3.00 USD |\n| Trip 4 | 4.00 USD |\n| Trip 5 | 5.00 USD |\n\n" +
+		"- and 3 more\n\n| Trip | Cost |\n|---|---:|\n| Trip 6 | 6.00 USD |\n| Trip 7 | 7.00 USD |\n| Trip 8 | 8.00 USD |\n"
+	if !strings.Contains(md, want) {
+		t.Errorf("lacks:\n%s\nin:\n%s", want, md)
+	}
+	if short := render.Short(md); strings.Contains(short, "Trip 6") || !strings.Contains(short, "Trip 5") {
+		t.Errorf("the short form should end the table at Trip 5:\n%s", short)
+	}
+}

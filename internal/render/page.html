@@ -34,6 +34,12 @@
   .toc li { margin: 0; padding: 3px 0; display: flex; justify-content: space-between; gap: 8px; }
   .toc li.sub { padding-left: 14px; font-size: 13px; }
   .toc a { color: var(--ink); border: 0; }
+  .folds { display: flex; gap: 6px; margin: 0 0 10px; }
+  .folds button {
+    font: inherit; font-size: 12px; padding: 3px 10px; border: 1px solid var(--rule); border-radius: 999px;
+    background: transparent; color: var(--link); cursor: pointer;
+  }
+  .folds button:hover { background: var(--accent-soft); }
   .toc a:hover { color: var(--link); }
   @media (min-width: 1060px) {
     .page.with-toc { grid-template-columns: 230px minmax(0, 780px); align-items: start; }
@@ -113,6 +119,7 @@
 {{- if .TOC}}
 <nav class="toc" aria-label="Contents">
 <p>Contents</p>
+<div class="folds"><button type="button" data-open="1">Expand all</button><button type="button" data-open="">Collapse all</button></div>
 <ol>
 {{- range .TOC}}
 <li{{if .Sub}} class="sub"{{end}}><a href="#{{.ID}}">{{.Name}}</a>{{if .Count}} <span class="count">{{.Count}}</span>{{end}}</li>
@@ -130,6 +137,13 @@
     var e = document.getElementById(location.hash.slice(1));
     if (e) e.querySelectorAll(all ? 'details' : ':scope > details').forEach(function (d) { d.open = true; });
   }
+  // Expand all opens every section and every "and 12 more"; Collapse all leaves only the headings.
+  document.querySelectorAll('.folds button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var open = b.dataset.open === '1';
+      document.querySelectorAll('main details').forEach(function (d) { d.open = open; });
+    });
+  });
   addEventListener('beforeprint', function () { document.querySelectorAll('details').forEach(function (d) { d.open = true; }); });
   addEventListener('hashchange', function () { unfold(false); });
   unfold(true);

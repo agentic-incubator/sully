@@ -172,6 +172,38 @@ func TestLength(t *testing.T) {
 	}
 }
 
+// A weekly or monthly brief shows as many items as the daily one before its folds, and lets the model
+// write more under them. Sections sully writes, and the person's own max, are left as they are.
+func TestForRhythm(t *testing.T) {
+	r, err := FromConfig(brief(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rhythm, times := range map[string]int{config.RhythmWeekly: 2, config.RhythmMonthly: 3, config.RhythmYearly: 1} {
+		got := r.ForRhythm(rhythm)
+		for i, s := range got.Sections {
+			was := r.Sections[i]
+			want := was.Write
+			if s.WrittenBy == ByModel {
+				want = was.Write * times
+			}
+			if s.Show != was.Show || s.Write != want || got.Lines != r.Lines {
+				t.Errorf("%s %s: show %d write %d, want show %d write %d", rhythm, s.Name, s.Show, s.Write, was.Show, want)
+			}
+		}
+	}
+	if s, _ := r.Section(Threads); s.Write != 10 {
+		t.Errorf("ForRhythm changed the daily recipe: threads write %d", s.Write)
+	}
+	mine, err := FromConfig(brief(func(b *config.Brief) { b.Sections = config.Sections{Threads: {"max": int64(4)}} }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := mine.ForRhythm(config.RhythmMonthly).Section(Threads); s.Write != 4 {
+		t.Errorf("the person's own max must hold in a monthly brief: write %d", s.Write)
+	}
+}
+
 func TestSkipAndOrder(t *testing.T) {
 	cases := []struct {
 		name  string

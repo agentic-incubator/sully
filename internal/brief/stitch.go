@@ -366,30 +366,36 @@ func (st *stitcher) section(s recipe.Section, limit int) (string, int) {
 	n := len(sec.items) + len(sec.rows) + sec.more
 	more := sec.more
 
-	// A table is cut at what the section may write; its rows cannot fold, so the rest is only counted.
-	rows := sec.rows
-	if s.Write > 0 && len(rows) > s.Write {
-		more += len(rows) - s.Write
-		rows = rows[:s.Write]
+	show := s.Show
+	if limit > 0 && show > limit {
+		show = limit
 	}
-	if len(rows) > 0 && sec.header != "" {
+	// A table shows its first rows; the rest fold under "and 12 more", where the page keeps them.
+	if len(sec.rows) > 0 && sec.header != "" {
 		rule := sec.rule
 		if rule == "" {
 			rule = "|" + strings.Repeat("---|", strings.Count(strings.Trim(sec.header, "|"), "|")+1)
 		}
-		out.WriteString(sec.header + "\n" + rule + "\n")
-		for _, row := range rows {
-			out.WriteString(st.expand(row) + "\n")
+		rows, hiddenRows := sec.rows, []string(nil)
+		if show > 0 && len(rows) > show {
+			rows, hiddenRows = rows[:show], rows[show:]
+		}
+		table := func(rows []string) {
+			out.WriteString(sec.header + "\n" + rule + "\n")
+			for _, row := range rows {
+				out.WriteString(st.expand(row) + "\n")
+			}
+		}
+		table(rows)
+		if len(hiddenRows) > 0 {
+			out.WriteString("\n- " + render.MoreLine(len(hiddenRows)) + "\n\n")
+			table(hiddenRows)
 		}
 		if len(sec.items) > 0 || more > 0 {
 			out.WriteString("\n")
 		}
 	}
 
-	show := s.Show
-	if limit > 0 && show > limit {
-		show = limit
-	}
 	items := sec.items
 	var hidden []item
 	if show > 0 && len(items) > show {

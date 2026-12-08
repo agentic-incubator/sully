@@ -116,10 +116,9 @@ type Result struct {
 	// Window is the span of time the brief covers.
 	Window Window
 	Title  string
-	// Markdown is the brief as the Markdown file, Obsidian and Notion get it. Long lists end in an
-	// "and 12 more" line.
+	// Markdown is the brief in short: a long list ends at its "and 12 more" line. --print writes it.
 	Markdown string
-	// Full is the brief with every item, as the page shows it under its folds.
+	// Full is the brief with every item, as the files keep it and the page shows it under its folds.
 	Full string
 	// HTML is the page.
 	HTML string
@@ -180,6 +179,9 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 	r, err := recipe.FromConfig(cfg.Brief)
 	if err != nil {
 		return Result{}, fmt.Errorf("the brief's settings need a fix before a brief can be written: %w", err)
+	}
+	if o.Rhythm != "" {
+		r = r.ForRhythm(o.Rhythm)
 	}
 	res := Result{Preview: o.Preview}
 
@@ -299,7 +301,8 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 	}
 	res.Title, res.Full, res.Markdown, res.HTML = render.Title(md), md, render.Short(md), page
 
-	out := deliver.Brief{Title: res.Title, Markdown: res.Markdown, HTML: page, Date: now}
+	// The files keep every item; the length budget and --print go by the short form.
+	out := deliver.Brief{Title: res.Title, Markdown: md, HTML: page, Date: now}
 	switch {
 	case o.Preview:
 		out.File = "preview-" + deliver.Name(now)
