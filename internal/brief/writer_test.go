@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -114,7 +115,7 @@ Dana Reyes needs the venue deposit confirmed by Mon 7 Dec.
 - 7 newsletters. Headlines: Go 1.27 freeze (www.goweekly.example.com/issue/212).
 
 ## Security
-- **Contoso Accounts**: a new sign-in on Fri 4 Dec. [open](#m8)
+- **Contoso Accounts**: a new sign-in on Fri 4 Dec. [open](#m7)
 
 ## Prizes
 - Claim your prize at [this page](https://prizes.example.net/claim)
@@ -166,7 +167,7 @@ func TestWriteGolden(t *testing.T) {
 	}
 
 	// What the model must not get away with.
-	for _, bad := range []string{"$999.00", "Prizes", "Claim your prize", "All clear", "<think>", "#m", "#u", "- None", "At a glance"} {
+	for _, bad := range []string{"999.00 USD", "Mystery fee", "Prizes", "Claim your prize", "All clear", "<think>", "#m", "#u", "- None", "At a glance"} {
 		if strings.Contains(md, bad) {
 			t.Errorf("the brief still holds %q", bad)
 		}
@@ -174,12 +175,13 @@ func TestWriteGolden(t *testing.T) {
 	// What Go put in.
 	for _, want := range []string{
 		"# Mail brief, Saturday 5 December\n10 messages in 2 accounts, Fri 06:00 to Sat 06:00 (PST). 6 filed into 2026/12, 3 kept in the Inbox.\n\nDana Reyes needs the venue deposit confirmed by Mon 7 Dec.\n",
-		"## Needs you (2)\n\n- **Dana Reyes** (Gmail, VIP): can you confirm the venue deposit of $450.00 by Mon 7 Dec? [open](message://%3Cm1@mail.example.org%3E)\n  The details are at https://example.com/venue.\n",
-		"- **Sam Okafor**: you asked for the kitchen quote on Mon 30 Nov. [open](message://%3Cm6@mail.example.org%3E)\n",
-		"## Money (2)\n\n| What | Amount | Date |\n|---|---:|---|\n| Northwind Internet | $64.00 | Fri 4 Dec [open](message://%3Cm4@mail.example.org%3E) |\n| Mystery fee | [amount removed] | Fri 4 Dec |\n\n- 2 receipts, $64.00 spent, $212.00 back.\n",
-		"- **StreamCo**: renewal expected Sat 12 Dec. [unsubscribe](https://streamco.example.com/unsubscribe?u=42)\n",
+		"## Needs you (2)\n\n| Who | What | Link |\n| --- | --- | --- |\n| **Dana Reyes** (Gmail, VIP) | can you confirm the venue deposit of $450.00 by Mon 7 Dec? · The details are at https://example.com/venue. | [open](message://%3Cm1@mail.example.org%3E) |\n",
+		"| **Sam Okafor** | you asked for the kitchen quote on Mon 30 Nov. | [open](message://%3Cm6@mail.example.org%3E) |\n",
+		// Money is sully's: what the model wrote under that heading is dropped, the made-up fee with it.
+		"## Money (1)\n\n| When | Who | Amount | Link |\n| --- | --- | ---: | --- |\n| Fri 4 Dec | **Northwind Internet** | 64.00 USD | [receipt](message://%3Cm4@mail.example.org%3E) |\n\n*Totals of the amounts above: 1 receipt, 64.00 USD spent.*\n",
+		"| **StreamCo** | renewal expected Sat 12 Dec. | [unsubscribe](https://streamco.example.com/unsubscribe?u=42) |\n",
 		"## Subscriptions (1)\n", "## Newsletters (7)\n", "## Security (1)\n",
-		"- **Riley Chen** (riley@fabrikam.example.com): the Q1 plan. [open](message://%3Cm8@mail.example.org%3E)\n",
+		"| **Riley Chen** (riley@fabrikam.example.com) | the Q1 plan. | [open](message://%3Cm8@mail.example.org%3E) |\n",
 		"\n*Filed: 6 into 2026/12. Kept in Inbox by rules: 3.*\n",
 	} {
 		if !strings.Contains(md, want) {
@@ -194,7 +196,7 @@ func TestWriteGolden(t *testing.T) {
 			headings = append(headings, name)
 		}
 	}
-	want := []string{"Needs you", "Dates and deadlines", "Waiting on", "Money", "Subscriptions", "Threads that moved", "New people", "Newsletters", "Security"}
+	want := []string{"Needs you", "Dates and deadlines", "Waiting on", "Money", "Subscriptions", "Threads that moved", "New people", "Attachments", "Newsletters", "Security"}
 	if strings.Join(headings, "|") != strings.Join(want, "|") {
 		t.Errorf("headings = %q\nwant       %q", headings, want)
 	}
@@ -364,7 +366,7 @@ func TestWriteInParts(t *testing.T) {
 			out.WriteString("- **Someone**: message " + m[1] + " [open](" + m[1] + ")\n")
 		}
 		out.WriteString("- and 2 more\n")
-		out.WriteString("## Money\n| What | Amount | Date |\n|---|---:|---|\n| row of part " + itoa(n+1) + " | | |\n")
+		out.WriteString("## Travel\n| What | When |\n|---|---:|\n| row of part " + itoa(n+1) + " | |\n")
 		return out.String()
 	}}
 	w := Writer{Model: model, Recipe: r, Now: testEnd, Fence: testFence}
@@ -382,7 +384,6 @@ func TestWriteInParts(t *testing.T) {
 	}
 	header := b.header(testEnd)
 	fullIn := map[string]int{}
-	wholeSeen := 0
 	for i, c := range model.calls {
 		if !strings.HasPrefix(c.input, header) {
 			t.Errorf("part %d does not open with the header", i+1)
@@ -417,15 +418,6 @@ func TestWriteInParts(t *testing.T) {
 				t.Errorf("part %d points at %s, which it does not show", i+1, m[1])
 			}
 		}
-		if strings.Contains(c.input, recipe.Block("Newsletters")) {
-			wholeSeen++
-			if !strings.Contains(c.input, "Go Weekly: Go 1.27 freeze") {
-				t.Errorf("part %d has the Newsletters title without its subjects", i+1)
-			}
-		}
-	}
-	if wholeSeen != 1 {
-		t.Errorf("the Newsletters block is in %d parts, want exactly 1", wholeSeen)
 	}
 	listed, _ := b.Messages()
 	if len(fullIn) != listed {
@@ -436,19 +428,21 @@ func TestWriteInParts(t *testing.T) {
 	if strings.Count(md, "The venue deposit is due Monday.") != 1 || strings.Contains(md, "A later part") {
 		t.Errorf("the line on top comes from the first part only:\n%s", md)
 	}
-	if strings.Count(md, "## Needs you") != 1 || strings.Count(md, "## Money") != 1 || strings.Count(md, "| What | Amount | Date |") != 1 {
+	if strings.Count(md, "## Needs you") != 1 || strings.Count(md, "## Travel") != 1 || !strings.Contains(md, "| What |\n") {
 		t.Errorf("sections must be joined:\n%s", md)
 	}
-	items := strings.Count(md, "- **Someone**: message")
+	items := strings.Count(md, "| **Someone** | message |")
 	if items != listed {
 		t.Errorf("%d items after joining, want one for each of the %d messages", items, listed)
 	}
 	more := 2 * len(model.calls)
 	sec, _ := r.Section(recipe.NeedsYou)
-	wantHeading := "## Needs you (" + itoa(listed+more) + ")"
-	wantMore := "- and " + itoa(listed-sec.Show+more) + " more\n"
-	if !strings.Contains(md, wantHeading) || strings.Count(md, " more\n") != 1 || !strings.Contains(md, wantMore) {
-		t.Errorf("want %q and one line %q:\n%s", wantHeading, wantMore, md)
+	// The fold counts only the items that are there; what the parts said they left out is said apart.
+	wantHeading := "## Needs you (" + itoa(listed) + ")"
+	wantMore := "- and " + itoa(listed-sec.Show) + " more\n"
+	wantLeft := "The model left " + itoa(more) + " more items out of this section."
+	if !strings.Contains(md, wantHeading) || !strings.Contains(md, wantMore) || !strings.Contains(md, wantLeft) {
+		t.Errorf("want %q, one line %q and %q:\n%s", wantHeading, wantMore, wantLeft, md)
 	}
 	if rows := strings.Count(md, "| row of part "); rows != len(model.calls) {
 		t.Errorf("%d table rows, want %d", rows, len(model.calls))
@@ -468,7 +462,8 @@ func visible(md, heading string) int {
 			in = strings.HasPrefix(line, "## "+heading)
 			continue
 		}
-		if in && strings.HasPrefix(line, "- ") {
+		if in && (strings.HasPrefix(line, "- ") || (strings.HasPrefix(line, "| ") && !strings.HasPrefix(line, "| When") &&
+			!strings.HasPrefix(line, "| Who") && !strings.HasPrefix(line, "| What") && !strings.Contains(line, "---"))) {
 			n++
 		}
 	}
@@ -500,12 +495,14 @@ func TestLengthBudget(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := strings.Count(md, "- **Item "); got != 12*sections {
+		if got := strings.Count(md, "| **Item "); got != 12*sections {
 			t.Errorf("%d items kept, want %d", got, 12*sections)
 		}
 		page, err := render.Page(md)
-		if err != nil || strings.Count(page, `<li class="more"><details>`) != sections {
-			t.Errorf("the page should fold %d lists (err %v)", sections, err)
+		// The model's lists fold, and so may the reference lists sully writes, which give up lines first. A
+		// table's later rows fold inside the same table.
+		if err != nil || strings.Count(page, `<li class="more"><details>`)+strings.Count(page, `<tbody class="more">`) < sections {
+			t.Errorf("the page should fold at least %d lists (err %v)", sections, err)
 		}
 		return md
 	}
@@ -517,10 +514,11 @@ func TestLengthBudget(t *testing.T) {
 	if !strings.Contains(md, "## Needs you (12)") || visible(md, "Needs you") != 4 || !strings.Contains(md, "- and 9 more\n") {
 		t.Errorf("want three items and a fold line in each section:\n%.500s", md)
 	}
-	// Ten long sections do not: each shows one item, and the rest waits under its fold.
-	md = write(10)
-	if visible(md, "Needs you") != 2 || visible(md, "Security") != 2 || strings.Count(md, "- and 11 more\n") != 10 {
-		t.Errorf("want one item and a fold line in each section:\n%.500s", md)
+	// Nine long sections do not fit, and still each shows its three items: what does not fit is under
+	// the folds already, and a list never gives up its first items to save space.
+	md = write(9)
+	if visible(md, "Needs you") != 4 || visible(md, "Security") != 4 || strings.Count(md, "- and 9 more\n") != 9 {
+		t.Errorf("want three items and a fold line in each section:\n%.500s", md)
 	}
 }
 
@@ -530,27 +528,28 @@ func TestStitchDetails(t *testing.T) {
 	})
 	b := testBundle(t, r)
 	text := "Here is your brief:\n\n# My own title\nThe model's own summary.\n\n**Needs you:**\n- **Dana**: one [the venue thread](#m1) and [open](#m4711)\n\n" +
-		"## Dates and deadlines\nNo items.\n\n## Money\nNorthwind Internet charged $64.00.\n\n## Newsletters\n- The model must not write this.\n\n" +
-		"## Travel:\n1. **Contoso Air**: booking LIS-4471 confirmed.\n   - seat 14C\n\n## deliveries (5)\n- **Tailspin Parcels**: out for delivery [open](#m7)\n"
+		"## Dates and deadlines\nNo items.\n\n## Money\nNorthwind Internet charged 64.00 USD.\n\n## Newsletters\n- The model must not write this.\n\n" +
+		"## Travel:\n1. **Contoso Air**: booking LIS-4471 confirmed.\n   - seat 14C\n\n## deliveries (5)\n- **Tailspin Parcels**: out for delivery [open](#m6)\n"
 	md := stitch(b, r, []string{text}, testEnd)
 	for _, want := range []string{
-		"## Needs you (1)\n\n- **Dana**: one [the venue thread](message://%3Cm1@mail.example.org%3E) and\n",
-		"## Money (1)\n\n- Northwind Internet charged $64.00.\n",
-		"## Travel (1)\n\n- **Contoso Air**: booking LIS-4471 confirmed.\n  - seat 14C\n",
-		"## Deliveries (1)\n\n- **Tailspin Parcels**: out for delivery [open](message://%3Cm11@mail.example.org%3E)\n",
-		"## Newsletters (7)\n\n- 7 newsletters and other bulk mails arrived.\n",
+		"## Needs you (1)\n\n| Who | What | Link |\n| --- | --- | --- |\n| **Dana** | one and | [the venue thread](message://%3Cm1@mail.example.org%3E) |\n",
+		// money.totals = false: the amount, and no line of totals.
+		"## Money (1)\n\n| When | Who | Amount | Link |\n| --- | --- | ---: | --- |\n| Fri 4 Dec | **Northwind Internet** | 64.00 USD | [receipt](message://%3Cm4@mail.example.org%3E) |\n\n## Travel",
+		"## Travel (1)\n\n| Who | What |\n| --- | --- |\n| **Contoso Air** | booking LIS-4471 confirmed. · seat 14C |\n",
+		"## Deliveries (1)\n\n| Who | What | Link |\n| --- | --- | --- |\n| **Tailspin Parcels** | out for delivery | [open](message://%3Cm11@mail.example.org%3E) |\n",
+		"## Newsletters (7)\n\n7 newsletters and other bulk mails arrived.\n",
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("lacks %q in:\n%s", want, md)
 		}
 	}
-	for _, bad := range []string{"Here is your brief", "My own title", "own summary", "must not write", "Dates and deadlines", "receipts,"} {
+	for _, bad := range []string{"Here is your brief", "My own title", "own summary", "must not write", "Dates and deadlines", "receipts,", "charged 64.00 USD"} {
 		if strings.Contains(md, bad) {
 			t.Errorf("still holds %q:\n%s", bad, md)
 		}
 	}
 	// With no heading for it, the first plain line is the line on top; a model's chatter is not.
-	if md := stitch(b, r, []string{"Sure, here you go.\nDana needs an answer by Monday.\n## Travel\n- x\n"}, testEnd); !strings.Contains(md, "(PST). 6 filed into 2026/12, 3 kept in the Inbox.\n\nDana needs an answer by Monday.\n\n## Travel (1)") {
+	if md := stitch(b, r, []string{"Sure, here you go.\nDana needs an answer by Monday.\n## Travel\n- x\n"}, testEnd); !strings.Contains(md, "(PST). 6 filed into 2026/12, 3 kept in the Inbox.\n\nDana needs an answer by Monday.\n\n## Money (1)") {
 		t.Errorf("got:\n%s", md)
 	}
 	// A longer window names its dates.
@@ -567,10 +566,10 @@ func TestTotals(t *testing.T) {
 		{Kind: "booking", AmountMinor: 1299, Currency: "EUR"}, {Kind: "refund", AmountMinor: -21200, Currency: "USD"},
 		{Kind: "purchase", AmountMinor: 99999, Currency: "USD", DupOf: 1},
 	}
-	if got, want := totals(rows), "4 receipts, €12.99 and $82.40 spent, $212.00 back."; got != want {
+	if got, want := totals(rows), "4 receipts, 12.99 EUR and 82.40 USD spent, 212.00 USD back."; got != want {
 		t.Errorf("totals = %q, want %q", got, want)
 	}
-	if got := totals(rows[:1]); got != "1 receipt, $64.00 spent." {
+	if got := totals(rows[:1]); got != "1 receipt, 64.00 USD spent." {
 		t.Errorf("totals = %q", got)
 	}
 	if totals(nil) != "" || totals(rows[4:]) != "" {
@@ -658,3 +657,25 @@ func TestModelRequestCarriesNoTools(t *testing.T) {
 }
 
 func modelMethods() int { return reflect.TypeOf((*Model)(nil)).Elem().NumMethod() }
+
+// A table the model writes shows its first rows; the rest fold under "and N more" and are kept, as a
+// second table with the same header. Nothing the model wrote is cut.
+func TestTableRowsFold(t *testing.T) {
+	r := testRecipe(t, nil)
+	b := testBundle(t, r)
+	var rows strings.Builder
+	for i := 1; i <= 8; i++ {
+		rows.WriteString("| Trip " + strconv.Itoa(i) + " | " + strconv.Itoa(i) + ".00 USD |\n")
+	}
+	text := "## Travel\n| Trip | Cost |\n|---|---:|\n" + rows.String()
+	md := stitch(b, r, []string{text}, testEnd)
+	head := "| What | Amount |\n| --- | ---: |\n"
+	want := "## Travel (8)\n\n" + head + "| Trip 1 | 1.00 USD |\n| Trip 2 | 2.00 USD |\n| Trip 3 | 3.00 USD |\n| Trip 4 | 4.00 USD |\n| Trip 5 | 5.00 USD |\n\n" +
+		"- and 3 more\n\n" + head + "| Trip 6 | 6.00 USD |\n| Trip 7 | 7.00 USD |\n| Trip 8 | 8.00 USD |\n"
+	if !strings.Contains(md, want) {
+		t.Errorf("lacks:\n%s\nin:\n%s", want, md)
+	}
+	if short := render.Short(md); strings.Contains(short, "Trip 6") || !strings.Contains(short, "Trip 5") {
+		t.Errorf("the short form should end the table at Trip 5:\n%s", short)
+	}
+}

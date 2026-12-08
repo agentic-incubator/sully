@@ -1,7 +1,0 @@
-{{template "head" .}} receipts, invoices, charges and refunds, from the block {{blk .Heading}}.
-Copy every amount exactly as the input gives it, with its currency. Never work out an amount yourself and never add amounts up.
-Write a table with the columns What, Amount and Date, the Amount column right-aligned, one row for each receipt, charge or refund;
-write "refund" in the What column for an amount that came back. A receipt whose amount the input does not give
-gets an empty Amount cell.
-{{if gt (.Number "min_amount") 0.0}}Leave out amounts smaller than {{num (.Number "min_amount")}}.
-{{end}}{{if .Bool "totals"}}Write no line of totals: sully adds one.{{else}}Write no totals.{{end}}{{template "limit" .}}

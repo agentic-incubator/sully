@@ -1,6 +1,7 @@
 package render
 
 import (
+	"encoding/base64"
 	"flag"
 	"os"
 	"path/filepath"
@@ -25,6 +26,8 @@ func read(t *testing.T, name string) string {
 func golden(t *testing.T, name, got string) {
 	t.Helper()
 	path := filepath.Join("testdata", name)
+	// The two fonts stand in the golden page as their names: a page's look is checked, not their bytes.
+	got = strings.NewReplacer(base64.StdEncoding.EncodeToString(titanOne), "TITAN-ONE", base64.StdEncoding.EncodeToString(nunito), "NUNITO").Replace(got)
 	if *update {
 		if err := os.WriteFile(path, []byte(got), 0o600); err != nil {
 			t.Fatal(err)
@@ -87,6 +90,11 @@ func TestPageAsksForNothingOutside(t *testing.T) {
 		}
 		// What the mail said can only be in the page as escaped words, so these may appear only there.
 		css := lower[strings.Index(lower, "<style"):strings.Index(lower, "</style>")]
+		// sully's two fonts are the one thing the styles load, and they come inside the page as data.
+		if n := strings.Count(css, "url(data:font/woff2;base64,"); n != 2 {
+			t.Errorf("%s: %d fonts inside the page, want 2", name, n)
+		}
+		css = strings.ReplaceAll(css, "url(data:font/woff2;base64,", "")
 		for _, bad := range []string{"@import", "url(", "http", "expression("} {
 			if strings.Contains(css, bad) {
 				t.Errorf("%s: the styles contain %q", name, bad)
@@ -120,7 +128,7 @@ func mustPage(t *testing.T, md string) string {
 func TestSectionsFoldAndAreListed(t *testing.T) {
 	out := pageOf(t, "brief.md")
 	for _, want := range []string{
-		`<section id="needs-you">` + "\n<details open>\n" + `<summary><h2>Needs you <span class="count">4</span></h2></summary>`,
+		`<section id="needs-you" style="--band: var(--crimson)">` + "\n<details open>\n" + `<summary><h2>Needs you <span class="count">4</span></h2></summary>`,
 		`<li><a href="#needs-you">Needs you</a> <span class="count">4</span></li>`,
 		`<li><a href="#newsletters">Newsletters</a></li>`,
 		`<li><a href="#heads-up">Heads-up</a> <span class="count">1</span></li>`,
@@ -160,7 +168,7 @@ func TestSectionsFoldAndAreListed(t *testing.T) {
 		t.Error("a single section needs no contents list")
 	}
 	// Two headings with the same name get two ids.
-	if twice := mustPage(t, "## Money\n\n- a\n\n## Money\n\n- b\n"); !strings.Contains(twice, `<section id="money">`) || !strings.Contains(twice, `<section id="money-2">`) {
+	if twice := mustPage(t, "## Money\n\n- a\n\n## Money\n\n- b\n"); !strings.Contains(twice, `<section id="money" `) || !strings.Contains(twice, `<section id="money-2" `) {
 		t.Errorf("same-named sections must get their own ids:\n%s", twice)
 	}
 }

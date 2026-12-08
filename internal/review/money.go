@@ -275,25 +275,25 @@ func allDigits(s string) bool {
 	return s != "" && strings.IndexFunc(s, func(r rune) bool { return !isDigit(r) }) < 0
 }
 
-// FormatMoney prints an amount with thousands separators and the currency's own symbol, or its code
-// when it has no symbol of its own: "$1,234.56", "€40.00", "¥12,800", "CHF 12.50", "KWD 1.250". An
-// amount whose currency is unknown is printed bare: "1,234.56". Every amount in a review is printed
-// here and nowhere else.
+// FormatMoney prints an amount with thousands separators and then its currency's code, the same way
+// for every currency: "1,234.56 USD", "40.00 EUR", "12,800 JPY", "1.250 KWD". An amount whose currency
+// is unknown is printed bare: "1,234.56". Every amount in a review is printed here and nowhere else.
 func FormatMoney(minor int64, code string) string {
+	return withCode(minor, decimalsOf(code), code)
+}
+
+// withCode prints a number of smallest units with its decimals and then the currency's code, when the
+// code is one sully knows.
+func withCode(minor int64, decimals int, code string) string {
 	sign := ""
 	if minor < 0 {
 		sign, minor = "-", -minor
 	}
-	number := digitsOf(minor, decimalsOf(code))
-	c, known := currencies[code]
-	switch {
-	case !known:
-		return sign + number
-	case c.symbol != "":
-		return sign + c.symbol + number
-	default:
-		return sign + code + " " + number
+	number := sign + digitsOf(minor, decimals)
+	if _, known := currencies[code]; !known {
+		return number
 	}
+	return number + " " + code
 }
 
 // digitsOf prints a number of smallest units with thousands separators and its decimals: "1,234.56".
@@ -316,7 +316,7 @@ func digitsOf(minor int64, decimals int) string {
 	return b.String()
 }
 
-// formatWhole prints an amount rounded to whole units of its currency: "$1,732". It is for "about"
+// formatWhole prints an amount rounded to whole units of its currency: "1,732 USD". It is for "about"
 // figures only.
 func formatWhole(minor int64, code string) string {
 	unit := int64(1)
@@ -327,11 +327,7 @@ func formatWhole(minor int64, code string) string {
 	if minor < 0 {
 		rounded = -((-minor + unit/2) / unit)
 	}
-	s := FormatMoney(rounded*unit, code)
-	if i := strings.LastIndexByte(s, '.'); i >= 0 && decimalsOf(code) > 0 {
-		s = s[:i]
-	}
-	return s
+	return withCode(rounded, 0, code)
 }
 
 // plainAmount prints an amount for a spreadsheet: no symbol, no thousands separators ("1234.56").

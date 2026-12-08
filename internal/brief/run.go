@@ -53,6 +53,12 @@ type Deps struct {
 	Kept func(ctx context.Context, start, end time.Time) ([]query.KeptCount, error)
 	// Purchases returns the amounts already worked out for a window's receipts. Optional.
 	Purchases func(ctx context.Context, start, end time.Time) ([]store.Purchase, error)
+	// ReadReceipts reads the window's receipt-like mail that has not been read for amounts yet, before
+	// the brief is written, so that the Money section has them. It is called only when Money is on and
+	// the brief is neither a preview nor a dry run (which notes nothing). Optional.
+	ReadReceipts func(ctx context.Context, start, end time.Time) (ReceiptRun, error)
+	// Clock tells the time, to measure how long a brief took. With nil it is time.Now.
+	Clock func() time.Time
 	// Deliver sends the finished brief out. With nil it is deliver.All.
 	Deliver func(ctx context.Context, c config.Config, b deliver.Brief) []deliver.Result
 	// Logf gets a line for each thing that went wrong without stopping the brief. It is never given
@@ -92,6 +98,13 @@ type Options struct {
 	Until time.Time
 }
 
+// ReceiptRun is what reading receipts before a brief did.
+type ReceiptRun struct {
+	Read  int // mails read for amounts
+	Left  int // receipt-like mails of the window still not read: past the limit, not downloaded, or failed
+	Calls int // calls to the model
+}
+
 // Result is what Run did.
 type Result struct {
 	// Skipped is set when a scheduled run wrote nothing. Reason says why.
@@ -103,10 +116,9 @@ type Result struct {
 	// Window is the span of time the brief covers.
 	Window Window
 	Title  string
-	// Markdown is the brief as the Markdown file, Obsidian and Notion get it. Long lists end in an
-	// "and 12 more" line.
+	// Markdown is the brief in short: a long list ends at its "and 12 more" line. --print writes it.
 	Markdown string
-	// Full is the brief with every item, as the page shows it under its folds.
+	// Full is the brief with every item, as the files keep it and the page shows it under its folds.
 	Full string
 	// HTML is the page.
 	HTML string
@@ -117,6 +129,10 @@ type Result struct {
 	Total, Messages, Read, Cut int
 	// Stats says how much was sent to the model: the calls, their size, the message text. Counts only.
 	Stats Stats
+	// Receipts says what reading the window's receipts before the brief did.
+	Receipts ReceiptRun
+	// Took is how long the brief took to write, from the start of Run to the finished page.
+	Took time.Duration
 	// Guard says what was taken out of the model's text and how many messages are under Heads-up.
 	Guard guard.Report
 	// Deliveries says where the brief went, and for each place it did not reach, why.
@@ -154,10 +170,18 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 	if now.IsZero() {
 		now = time.Now()
 	}
+	clock := d.Clock
+	if clock == nil {
+		clock = time.Now
+	}
+	began := clock()
 	cfg := d.Config
 	r, err := recipe.FromConfig(cfg.Brief)
 	if err != nil {
 		return Result{}, fmt.Errorf("the brief's settings need a fix before a brief can be written: %w", err)
+	}
+	if o.Rhythm != "" {
+		r = r.ForRhythm(o.Rhythm)
 	}
 	res := Result{Preview: o.Preview}
 
@@ -217,7 +241,29 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 	writer := Writer{Model: d.Model, Recipe: r, Budget: cfg.Engine.ContextTokens, Now: now, Logf: d.Logf}
 	// How much message text is read depends on how much the model can take in (engine.context_tokens).
 	limits := writer.Limits(r)
-	bundle, err := Collect(ctx, Sources{Recipe: r, Index: d.Index, Mail: d.Mail, Kept: d.Kept, Purchases: d.Purchases, Logf: d.Logf, Limits: limits}, res.Window)
+	if d.ReadReceipts != nil && !o.Preview && !o.DryRun && r.Has(recipe.Money) {
+		// The amounts are read first, so that the Money section lists them with the mail they came from.
+		// A failure leaves the brief without the amounts not read yet; it is still written.
+		rr, err := d.ReadReceipts(ctx, res.Window.Start, res.Window.End)
+		if err != nil {
+			if ctx.Err() != nil {
+				return res, ctx.Err()
+			}
+			if d.Logf != nil {
+				d.Logf("brief: the receipts could not all be read for amounts: %v", err)
+			}
+		}
+		res.Receipts = rr
+	}
+	src := Sources{Recipe: r, Index: d.Index, Mail: d.Mail, Kept: d.Kept, Purchases: d.Purchases, Logf: d.Logf, Limits: limits,
+		ReceiptsLeft: res.Receipts.Left}
+	if o.Rhythm == config.RhythmWeekly && !o.Preview && d.LastBrief != nil {
+		// What the last main brief already told is marked in this one's Needs you.
+		if last, err := d.LastBrief(ctx); err == nil && last.After(res.Window.Start) {
+			src.Earlier = last
+		}
+	}
+	bundle, err := Collect(ctx, src, res.Window)
 	if err != nil {
 		return res, fmt.Errorf("the mail for the brief could not be gathered: %w", err)
 	}
@@ -244,6 +290,8 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 		}
 		md, res.Guard = guard.Apply(md, bundle.Facts())
 	}
+	res.Took = clock().Sub(began)
+	md = strings.TrimRight(md, "\n") + "\n\n" + runDetails(res, cfg.Engine, res.Stats.Calls > 0) + "\n"
 	if o.Preview {
 		md = withNotice(md, previewNotice)
 	}
@@ -253,7 +301,8 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 	}
 	res.Title, res.Full, res.Markdown, res.HTML = render.Title(md), md, render.Short(md), page
 
-	out := deliver.Brief{Title: res.Title, Markdown: res.Markdown, HTML: page, Date: now}
+	// The files keep every item; the length budget and --print go by the short form.
+	out := deliver.Brief{Title: res.Title, Markdown: md, HTML: page, Date: now}
 	switch {
 	case o.Preview:
 		out.File = "preview-" + deliver.Name(now)
@@ -300,6 +349,63 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 	}
 	res.RecordID = id
 	return res, nil
+}
+
+// runDetails is the line at the bottom of every brief: how long it took, which model wrote it, how
+// much went in and came out, and how much mail it was written from. Counts only.
+func runDetails(res Result, e config.Engine, asked bool) string {
+	var parts []string
+	took := "Written in " + duration(res.Took)
+	if asked {
+		model := e.Model
+		if model == "" {
+			model = e.Preset
+		}
+		if model != "" {
+			took += " by " + model
+			if e.Preset != "" && e.Preset != model {
+				took += " (" + e.Preset + ")"
+			}
+		}
+	} else {
+		took += ", without the model"
+	}
+	parts = append(parts, took)
+	if asked {
+		parts = append(parts, fmt.Sprintf("%s, about %s tokens in and %s out", countOf(res.Stats.Calls, "call", "calls"),
+			thousands(res.Stats.PromptTokens()), thousands(res.Stats.AnswerTokens())))
+	}
+	if res.Total > 0 {
+		line := fmt.Sprintf("%s shown to the model, %d with their text", countOf(res.Messages, "message", "messages"), res.Read)
+		if res.Cut > 0 {
+			line += fmt.Sprintf(" (%d cut short)", res.Cut)
+		}
+		parts = append(parts, line)
+	}
+	if rr := res.Receipts; rr.Read > 0 || rr.Left > 0 {
+		parts = append(parts, fmt.Sprintf("receipts: %d read for amounts, %d left", rr.Read, rr.Left))
+	}
+	return "*" + strings.Join(parts, "; ") + ".*"
+}
+
+// duration writes a length of time the way a person says it: "48 s", "3 min 12 s", "1 h 4 min".
+func duration(d time.Duration) string {
+	s := int(d.Round(time.Second) / time.Second)
+	switch {
+	case s < 60:
+		return fmt.Sprintf("%d s", s)
+	case s < 3600:
+		return fmt.Sprintf("%d min %d s", s/60, s%60)
+	}
+	return fmt.Sprintf("%d h %d min", s/3600, (s%3600)/60)
+}
+
+func thousands(n int) string {
+	t := fmt.Sprint(n)
+	for i := len(t) - 3; i > 0; i -= 3 {
+		t = t[:i] + "," + t[i:]
+	}
+	return t
 }
 
 // EmptyMonth is the monthly brief of a calendar month in which no mail came in or went out.

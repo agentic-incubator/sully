@@ -75,6 +75,7 @@ You rarely need these: the skills run them for you.
 | `sully ask "what did the accountant say?"` | ask in your own words, and get links to the messages used |
 | `sully brief` | write a brief of your mail since the last one |
 | `sully subs --renewals` | what looks about to renew |
+| `sully subs --page` | every newsletter and shop that mails you, A to Z, with unsubscribe links |
 | `sully unfile --since 24h` | move what was filed in the last day back where it came from |
 | `sully review --year 2025` | write the year in your mail, money first |
 

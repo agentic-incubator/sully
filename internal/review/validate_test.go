@@ -59,6 +59,7 @@ func TestCheck(t *testing.T) {
 		{"zero", func(r *rawRow, m *mailFacts) { r.Amount = "0.00"; m.Text += " Shipping 0.00" }, reasonAmountUnread, nil},
 		{"words for an amount", func(r *rawRow, _ *mailFacts) { r.Amount = "forty-two" }, reasonAmountUnread, nil},
 		{"an absurd amount", func(r *rawRow, m *mailFacts) { r.Amount = "42,000,000.00"; m.Text += " Reference 42,000,000.00 USD" }, reasonAmountAbsurd, nil},
+		{"a card bill or a loan paid off", func(r *rawRow, _ *mailFacts) { r.Kind = " Payment " }, reasonPayment, nil},
 		{"no merchant", func(r *rawRow, _ *mailFacts) { r.Merchant = "  " }, reasonNoMerchant, nil},
 		{"a merchant the mail never names", func(r *rawRow, _ *mailFacts) { r.Merchant = "Evil Corp" }, reasonMerchantUnknown, nil},
 		{"a merchant named only by the sender's domain", func(r *rawRow, m *mailFacts) { m.FromName = ""; m.Subject = "Thanks" }, "", nil},

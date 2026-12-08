@@ -88,6 +88,8 @@ type sampleMessage struct {
 	NewSender  bool                   `json:"new_sender"`
 	Body       string                 `json:"body"`
 	Links      []string               `json:"links"`
+	// Unsubscribe is the made-up List-Unsubscribe link of a list's mail.
+	Unsubscribe string `json:"unsubscribe"`
 }
 
 type sampleLoop struct {
@@ -158,6 +160,69 @@ func (s *sampleMail) lookup(id int64) (query.MessageSummary, bool) {
 		return query.MessageSummary{}, false
 	}
 	return s.summary(m), true
+}
+
+// inSpan lists the received mail from start up to end, newest first.
+func (s *sampleMail) inSpan(start, end time.Time) []sampleMessage {
+	var out []sampleMessage
+	for _, m := range s.file.Messages {
+		if when := s.date(m); m.Kind != "sent" && !when.Before(start) && when.Before(end) {
+			out = append(out, m)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].MinutesAgo < out[j].MinutesAgo })
+	return out
+}
+
+// ListSenders answers as query.Engine.ListSenders does, from the sample.
+func (s *sampleMail) ListSenders(_ context.Context, start, end time.Time) ([]query.ListSender, error) {
+	byEmail := map[string]*query.ListSender{}
+	var order []string
+	for _, m := range s.inSpan(start, end) {
+		if m.Kind != "bulk" && m.Unsubscribe == "" {
+			continue
+		}
+		key := strings.ToLower(m.From.Email)
+		ls := byEmail[key]
+		if ls == nil {
+			ls = &query.ListSender{Name: m.From.Name, Email: m.From.Email, LatestID: m.ID, LatestSubject: m.Subject}
+			byEmail[key] = ls
+			order = append(order, key)
+		}
+		ls.Count++
+		if ls.UnsubscribeLink == "" {
+			ls.UnsubscribeLink = m.Unsubscribe
+		}
+	}
+	out := make([]query.ListSender, 0, len(order))
+	for _, key := range order {
+		out = append(out, *byEmail[key])
+	}
+	query.SortAToZ(out)
+	return out, nil
+}
+
+// MessagesFrom answers as query.Engine.MessagesFrom does, from the sample.
+func (s *sampleMail) MessagesFrom(_ context.Context, start, end time.Time, domains []string) ([]query.MessageSummary, error) {
+	var out []query.MessageSummary
+	for _, m := range s.inSpan(start, end) {
+		at := strings.LastIndex(m.From.Email, "@")
+		for _, d := range domains {
+			if domain := strings.ToLower(m.From.Email[at+1:]); at >= 0 && (domain == d || strings.HasSuffix(domain, "."+d)) {
+				out = append(out, s.summary(m))
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+// Message answers as query.Engine.Message does, from the sample.
+func (s *sampleMail) Message(_ context.Context, id int64) (query.MessageSummary, error) {
+	if sum, ok := s.lookup(id); ok {
+		return sum, nil
+	}
+	return query.MessageSummary{}, query.ErrNotFound
 }
 
 func tagged(m sampleMessage, tag string) bool {

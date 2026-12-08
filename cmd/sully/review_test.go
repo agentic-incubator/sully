@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -138,14 +139,14 @@ func TestExtractAndReview(t *testing.T) {
 		}
 	}
 	money := path(t, v, "money").([]any)
-	if len(money) != 1 || path(t, money[0], "currency") != "USD" || path(t, money[0], "spent_minor") != float64(18090) || path(t, money[0], "spent") != "$180.90" ||
+	if len(money) != 1 || path(t, money[0], "currency") != "USD" || path(t, money[0], "spent_minor") != float64(18090) || path(t, money[0], "spent") != "180.90 USD" ||
 		path(t, money[0], "purchases") != float64(3) {
 		t.Errorf("the review's money: %v", money)
 	}
 	files := filesIn(t, out)
 	md, page := files["review-2025.md"], files["review-2025.html"]
-	if len(files) != 2 || !strings.Contains(md, "$180.90") || !strings.Contains(md, "Northwind Market") || !strings.Contains(md, "A steady year") ||
-		strings.Contains(md, "9,999") || !strings.Contains(page, "<html") || !strings.Contains(page, "$180.90") {
+	if len(files) != 2 || !strings.Contains(md, "180.90 USD") || !strings.Contains(md, "Northwind Market") || !strings.Contains(md, "A steady year") ||
+		strings.Contains(md, "9,999") || !strings.Contains(page, "<html") || !strings.Contains(page, "180.90 USD") {
 		t.Errorf("the review's files: %v\n%s", len(files), md)
 	}
 	if len(opened) != 1 || opened[0] != filepath.Join(out, "review-2025.html") {
@@ -172,10 +173,10 @@ func TestExtractAndReview(t *testing.T) {
 	other := filepath.Join(t.TempDir(), "elsewhere")
 	res = w.ok("review", "--year", "2025", "--no-model", "--out", other)
 	if !strings.Contains(res.stdout, "Wrote the review of 2025: 3 receipts from 2 merchants.") || !strings.Contains(res.stdout, filepath.Join(other, "review-2025.html")) ||
-		!strings.Contains(res.stdout, "$180.90 spent") {
+		!strings.Contains(res.stdout, "180.90 USD spent") {
 		t.Errorf("review --no-model:\n%s", res.stdout)
 	}
-	if plain := filesIn(t, other)["review-2025.md"]; !strings.Contains(plain, "$180.90") || strings.Contains(plain, "A steady year") {
+	if plain := filesIn(t, other)["review-2025.md"]; !strings.Contains(plain, "180.90 USD") || strings.Contains(plain, "A steady year") {
 		t.Errorf("the review without the model:\n%s", plain)
 	}
 	if _, chats = m.sent(); len(chats) != 4 {
@@ -236,8 +237,16 @@ func TestExtractWhenTheEngineFails(t *testing.T) {
 	res := w.sully("extract", "--year", "2025", "--json")
 	v := w.parse("extract --json", res.stdout)
 	if res.code != exitFailure || path(t, v, "stopped") != true || path(t, v, "purchases") != float64(0) || path(t, v, "unreadable") == float64(0) ||
-		!strings.Contains(res.stderr, "run the same command again") {
+		!strings.Contains(res.stderr, "`sully extract --year 2025` goes on") {
 		t.Errorf("extract with a failing engine: exit %d, %v\n%s", res.code, v, res.stderr)
+	}
+	// Read again, it says the moment to pass back, so the next run goes on where this one stopped.
+	again := w.sully("extract", "--year", "2025", "--again")
+	if again.code != exitFailure || !regexp.MustCompile("`sully extract --year 2025 --again-before \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d` goes on").MatchString(again.stderr) {
+		t.Errorf("extract --again with a failing engine: exit %d\n%s", again.code, again.stderr)
+	}
+	if bad := w.sully("extract", "--year", "2025", "--again-before", "yesterday"); bad.code == 0 {
+		t.Errorf("--again-before yesterday was taken")
 	}
 	if said := res.stdout + res.stderr; strings.Contains(said, canary) || strings.Contains(said, bodySentinel) || strings.Contains(said, "Total: USD") {
 		t.Errorf("extract printed what the engine's server quoted from a mail:\n%s", said)

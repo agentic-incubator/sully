@@ -157,3 +157,75 @@ func TestShort(t *testing.T) {
 		t.Error("Short and the page must agree on what is under the fold")
 	}
 }
+
+// A table's rows past its first ones fold under "and 12 more" the same way a list's items do: Short cuts
+// them, the page keeps them under the fold, and a list after the table is not part of the fold.
+func TestTableFold(t *testing.T) {
+	md := "## Money (4)\n\n| Who | Amount |\n|---|---:|\n| A | 1.00 USD |\n| B | 2.00 USD |\n\n- and 2 more\n\n" +
+		"| Who | Amount |\n|---|---:|\n| C | 3.00 USD |\n| D | 4.00 USD |\n\n- a note after the table\n"
+	want := "## Money (4)\n\n| Who | Amount |\n|---|---:|\n| A | 1.00 USD |\n| B | 2.00 USD |\n\n- and 2 more\n\n- a note after the table\n"
+	if got := Short(md); got != want {
+		t.Errorf("Short:\n%s\nwant:\n%s", got, want)
+	}
+	// On the page the folded rows stay in the same table, under one set of headings.
+	page := HTMLBody(md)
+	fold := strings.Index(page, `<tbody class="more"><tr><td colspan="2"><button type="button" aria-expanded="true">and 2 more</button></td></tr></tbody>`)
+	if fold < 0 || strings.Count(page, "<thead>") != 1 || strings.Count(page, "<table") != 1 ||
+		strings.Index(page, `<td class="c-who">D</td>`) < fold || strings.Index(page, `<td class="c-who">A</td>`) > fold ||
+		!strings.Contains(page[strings.Index(page, "</table>"):], "a note after the table") {
+		t.Errorf("the page should fold rows C and D, and only them, in one table:\n%s", page)
+	}
+	// A list folded away whole is still its "and 12 more" with the table under it.
+	whole := HTMLBody("## Money (2)\n\n- and 2 more\n\n| Who | Amount |\n|---|---:|\n| C | 3.00 USD |\n| D | 4.00 USD |\n")
+	if !strings.Contains(whole, `<li class="more"><details><summary>and 2 more</summary>`) {
+		t.Errorf("a whole fold:\n%s", whole)
+	}
+}
+
+func TestCallouts(t *testing.T) {
+	md := "## Needs you (4)\n- one\n- two\n- and 2 more\n- three\n  - under three\n- four\n\n## Money (1)\n- a\n"
+	want := "## Needs you (4)\n- one\n- two\n\n> [!note]- and 2 more\n> - three\n>   - under three\n> - four\n\n## Money (1)\n- a\n"
+	if got := Callouts(md); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+	if plain := "- one\n- two\n"; Callouts(plain) != plain {
+		t.Error("a text without a fold must not change")
+	}
+}
+
+func TestPageFoldButtons(t *testing.T) {
+	page, err := Page("# T\n\n## One (1)\n- a\n\n## Two (1)\n- b\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`<button type="button" data-open="1">Expand all</button>`, `<button type="button" data-open="">Collapse all</button>`,
+		"addEventListener('beforeprint'"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %s", want)
+		}
+	}
+}
+
+// An A to Z index in the contents list is marked letter by letter, so the page can set it four to a row.
+func TestContentsLetters(t *testing.T) {
+	page, err := Page("# T\n\n## Loudest (2)\n- a\n\n## #\n- 1x\n\n## A\n- a\n\n## Gone quiet (3)\n- b\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`<li class="letter"><a href="#section">#</a></li>`, `<li class="letter"><a href="#a">A</a></li>`,
+		`<li><a href="#loudest">Loudest</a> <span class="count">2</span></li>`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %s", want)
+		}
+	}
+}
+
+// A mail address in the text breaks only before its "@", a "+" or a dot; one inside a link is left alone.
+func TestInlineAddress(t *testing.T) {
+	got := Inline("to store+12@t.shop.example and [write](mailto:dana@example.org), (texasaggiestheofficialshop@a.example)")
+	want := `to <span class="addr">store<wbr>+12<wbr>@t<wbr>.shop<wbr>.example</span> and <a href="mailto:dana@example.org">write</a>, ` +
+		`<span class="addr"><span class="long">(texasaggiestheofficialshop</span><wbr>@a<wbr>.example)</span>`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}

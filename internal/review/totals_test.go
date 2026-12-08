@@ -136,7 +136,7 @@ func checkMoney(t *testing.T, y *year, got Totals) {
 		t.Errorf("only the dollars have a year before to compare with")
 	}
 	// The laptop sent three mails and is one purchase, the largest of the year.
-	if len(usd.Biggest) != 3 || usd.Biggest[0].Description != "Fabrikam laptop" || usd.Biggest[0].AmountMinor != 189999 || usd.Biggest[1].AmountMinor != 142000 {
+	if len(usd.Biggest) != topBiggest || usd.Biggest[0].Description != "Fabrikam laptop" || usd.Biggest[0].AmountMinor != 189999 || usd.Biggest[1].AmountMinor != 142000 {
 		t.Errorf("biggest purchases = %+v", usd.Biggest)
 	}
 	if usd.Biggest[0].ClientLink == "" || usd.Biggest[0].WebLink == "" {
@@ -247,9 +247,9 @@ func checkTravel(t *testing.T, got Totals) {
 		trips = append(trips, fmt.Sprintf("%s %s to %s, %d bookings, %v", trip.Place, trip.From.Format("2 Jan"), trip.To.Format("2 Jan"), trip.Bookings, trip.Cost))
 	}
 	want := []string{
-		"Denver 18 Apr to 21 Apr, 2 bookings, [$960.00]",
-		"Lisbon 8 Jul to 15 Jul, 3 bookings, [€1,400.00 $1,420.00]",
-		"Chicago 2 Oct to 4 Oct, 2 bookings, [$545.00]",
+		"Denver 18 Apr to 21 Apr, 2 bookings, [960.00 USD]",
+		"Lisbon 8 Jul to 15 Jul, 3 bookings, [1,400.00 EUR 1,420.00 USD]",
+		"Chicago 2 Oct to 4 Oct, 2 bookings, [545.00 USD]",
 	}
 	if strings.Join(trips, "\n") != strings.Join(want, "\n") {
 		t.Errorf("trips:\n%s\nwant:\n%s", strings.Join(trips, "\n"), strings.Join(want, "\n"))
@@ -367,9 +367,9 @@ func TestComputeNeverConverts(t *testing.T) {
 		lines = append(lines, fmt.Sprintf("%s spent %s back %s net %s", c.Currency, FormatMoney(c.Spent, c.Currency), FormatMoney(c.Refunded, c.Currency), FormatMoney(c.Net, c.Currency)))
 	}
 	want := []string{
-		"EUR spent €200.00 back €50.00 net €150.00", // the person's own currency first
-		"JPY spent ¥12,800 back ¥0 net ¥12,800",
-		"USD spent $100.00 back $0.00 net $100.00",
+		"EUR spent 200.00 EUR back 50.00 EUR net 150.00 EUR", // the person's own currency first
+		"JPY spent 12,800 JPY back 0 JPY net 12,800 JPY",
+		"USD spent 100.00 USD back 0.00 USD net 100.00 USD",
 		" spent 7.00 back 0.00 net 7.00", // a receipt that never said its currency, last
 	}
 	if strings.Join(lines, "\n") != strings.Join(want, "\n") {

@@ -235,14 +235,15 @@ func numbersOf(md string) string {
 	return strings.Join(out, "\n")
 }
 
-var pageMoney = regexp.MustCompile(`[$€][0-9][0-9,]*(?:\.[0-9]{2})?`)
+var pageMoney = regexp.MustCompile(`[0-9][0-9,]*(?:\.[0-9]{2})? (?:USD|EUR)`)
 
 // checkPage adds the fixture up once more, formats the sums with the fixture's own formatter, and
 // looks for them on the page. It also checks that no amount on the page is one nobody computed.
 func checkPage(t *testing.T, y *year, md string) {
 	t.Helper()
-	usd := func(cents int64) string { return dollars(int(cents)) }
-	eur := func(cents int64) string { return "€" + strings.TrimPrefix(dollars(int(cents)), "$") }
+	// The page writes every amount as the number and then the currency's code: "1,234.56 USD".
+	usd := func(cents int64) string { return strings.TrimPrefix(dollars(int(cents)), "$") + " USD" }
+	eur := func(cents int64) string { return strings.TrimPrefix(dollars(int(cents)), "$") + " EUR" }
 	var spent, back, euros, eurosBack int64
 	var months [12]int64
 	categories := map[string]int64{}
@@ -275,10 +276,10 @@ func checkPage(t *testing.T, y *year, md string) {
 		fmt.Sprintf("%d refunds, **%s** back.", refunds, usd(back)),
 	}
 	for i, sum := range months {
-		wants = append(wants, fmt.Sprintf("| %s   | %9s |", time.Month(i + 1).String()[:3], usd(sum)))
+		wants = append(wants, fmt.Sprintf("| %s   | %12s |", time.Month(i + 1).String()[:3], usd(sum)))
 	}
 	for name, sum := range categories {
-		wants = append(wants, fmt.Sprintf("| %-26s | %9s |", name, usd(sum)))
+		wants = append(wants, fmt.Sprintf("| %-26s | %12s |", name, usd(sum)))
 	}
 	for _, want := range wants {
 		if !strings.Contains(md, want) {

@@ -20,7 +20,7 @@ import (
 var extractCommand = command{
 	name: "extract",
 	usage: []usageLine{
-		{"extract --year Y [--limit N] [--json]", "read a year's receipts, so the review can add them up"},
+		{"extract --year Y [--again] [--limit N] [--json]", "read a year's receipts, so the review can add them up"},
 	},
 	notes: "Receipts, orders, invoices, bookings and refunds are spotted by their sender, their subject and the\n" +
 		"names of attached PDFs. The engine reads each one from your mail app's copy, into memory only, and\n" +
@@ -31,6 +31,9 @@ var extractCommand = command{
 		"sully, or catches up. It can be stopped with Ctrl-C and run again: a mail that was read is not read\n" +
 		"twice, and one that could not be read is tried again next time.\n\n" +
 		"  --year Y    the year to read, for example 2025\n" +
+		"  --again     read the mail that was read before again too, after a newer sully or a better\n" +
+		"              engine; what it finds takes the place of what was found before. Stopped part way,\n" +
+		"              it says the command that goes on where it stopped (with --again-before)\n" +
 		"  --limit N   read at most N mails in this run\n\n" +
 		"This reads the text of mail. So it needs an engine on this computer, or an engine that is not on\n" +
 		"this computer with `engine.tools` turned on (`sully config set engine.tools true`).\n\n" +
@@ -74,7 +77,7 @@ var errEngineMayNotRead = errors.New("reading receipts means showing the engine 
 func reviewDeps(a *app, cfg config.Config, l *lookup, db *store.DB, src review.BodyReader, model review.Model) review.Deps {
 	d := review.Deps{
 		Model: model, ModelName: modelName(cfg.Engine), Source: src, RO: l.db.Reader(), Query: l.q,
-		Merchants: cfg.Review.Merchants, Currency: cfg.Review.Currency,
+		Merchants: cfg.Review.Merchants, Currency: homeCurrency(cfg.Review.Currency),
 		Now: func() time.Time { return a.now().In(a.zone) },
 	}
 	if db != nil {
@@ -94,6 +97,9 @@ func modelName(e config.Engine) string {
 // extractView is `sully extract --json`.
 type extractView struct {
 	Year int `json:"year"`
+	// AgainBefore, for --again, is the moment mail read before was read again: the value of
+	// --again-before that goes on where a run stopped. "" without --again.
+	AgainBefore string `json:"again_before,omitempty"`
 	// Waiting is how many receipt-like mails had not been read when the run began; StillWaiting how
 	// many are left now.
 	Waiting      int `json:"waiting"`
@@ -120,6 +126,8 @@ func runExtract(ctx context.Context, a *app, args []string) error {
 	fs := a.flags()
 	year := fs.Int("year", 0, "")
 	limit := fs.Int("limit", 0, "")
+	again := fs.Bool("again", false, "")
+	againBefore := fs.String("again-before", "", "")
 	asJSON := fs.Bool("json", false, "")
 	if err := noWords(a.parse(fs, args)); err != nil {
 		return err
@@ -130,7 +138,18 @@ func runExtract(ctx context.Context, a *app, args []string) error {
 	case *limit < 0:
 		return usagef("--limit takes a number of mails, like 50")
 	}
-	view, runErr, err := extractYear(ctx, a, *year, *limit)
+	var before time.Time
+	switch {
+	case *againBefore != "":
+		t, err := time.ParseInLocation(againLayout, *againBefore, a.zone)
+		if err != nil {
+			return usagef("--again-before takes the moment a run printed, like %s", a.now().In(a.zone).Format(againLayout))
+		}
+		before = t
+	case *again:
+		before = a.now().In(a.zone).Truncate(time.Second)
+	}
+	view, runErr, err := extractYear(ctx, a, *year, *limit, before)
 	if err != nil {
 		return err
 	}
@@ -142,7 +161,7 @@ func runExtract(ctx context.Context, a *app, args []string) error {
 		printExtract(a, view)
 	}
 	if runErr != nil {
-		a.errf("Stopped: %s. What was read so far is kept; run the same command again to go on.\n", view.Problem)
+		a.errf("Stopped: %s. What was read so far is kept; `%s` goes on.\n", view.Problem, goOn(view))
 		return errReported
 	}
 	return nil
@@ -151,7 +170,21 @@ func runExtract(ctx context.Context, a *app, args []string) error {
 // extractYear reads the receipt-like mail of a year not read yet, and says what it did. err is a
 // problem before any mail was read; runErr one that stopped the reading part way, which view.Problem
 // puts in sully's words.
-func extractYear(ctx context.Context, a *app, year, limit int) (view extractView, runErr, err error) {
+// againLayout is how --again-before is written: a moment in the computer's time zone.
+const againLayout = "2006-01-02T15:04:05"
+
+// goOn is the command that goes on with a run of `sully extract`.
+func goOn(v extractView) string {
+	cmd := fmt.Sprintf("sully extract --year %d", v.Year)
+	if v.AgainBefore != "" {
+		cmd += " --again-before " + v.AgainBefore
+	}
+	return cmd
+}
+
+// extractYear reads the receipt-like mail of a year not read yet, and, when again is set, the mail
+// read before that moment too.
+func extractYear(ctx context.Context, a *app, year, limit int, again time.Time) (view extractView, runErr, err error) {
 	cfg, err := a.config()
 	if err != nil {
 		return view, nil, err
@@ -181,11 +214,15 @@ func extractYear(ctx context.Context, a *app, year, limit int) (view extractView
 			a.errf("looked at %d of %s\n", done, count(total, "receipt-like mail"))
 		}
 	}}
+	opts.ReadBefore = again
 	rep, runErr := review.Extract(ctx, reviewDeps(a, cfg, l, db, mail, model), opts)
 	view = extractView{
 		Year: year, Waiting: rep.Waiting, Read: rep.Read, StillWaiting: max(rep.Waiting-rep.Read, 0), Purchases: rep.Purchases,
 		Rejected: []rejectionView{}, Duplicates: rep.Duplicates, NotDownloaded: rep.NotDownloaded, Unreadable: rep.Unreadable,
 		Instructions: append([]int64{}, rep.Instructions...),
+	}
+	if !again.IsZero() {
+		view.AgainBefore = again.In(a.zone).Format(againLayout)
 	}
 	for _, r := range rep.Rejected {
 		view.Rejected = append(view.Rejected, rejectionView{MessageID: r.MessageID, Reason: r.Reason})
@@ -242,7 +279,7 @@ func printExtract(a *app, v extractView) {
 		a.out("  %s carried text addressed to an AI. That text was cut before the engine read the mail.\n", count(n, "mail"))
 	}
 	if v.StillWaiting > 0 {
-		a.out("%s still waiting: run `sully extract --year %d` again to go on.\n", countAre(v.StillWaiting, "mail"), v.Year)
+		a.out("%s still waiting: `%s` goes on.\n", countAre(v.StillWaiting, "mail"), goOn(v))
 	}
 	a.out("`sully review --year %d` writes the review from what is read so far.\n", v.Year)
 }

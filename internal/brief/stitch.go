@@ -28,14 +28,13 @@ type item struct {
 	detail []string
 }
 
-// sectionText is what the model wrote under one heading, across every call.
+// sectionText is what the model wrote under one heading, across every call: table rows, and the
+// bullets of a model that wrote bullets in place of a table.
 type sectionText struct {
-	items  []item
-	header string   // a table's header line
-	rule   string   // and the line of dashes under it
-	rows   []string // the table's rows
-	more   int      // the sum of the model's own "and 12 more" lines
-	refs   map[string]bool
+	rows  []row
+	items []item
+	more  int // the sum of the model's own "and 12 more" lines
+	refs  map[string]bool
 }
 
 type stitcher struct {
@@ -66,8 +65,8 @@ func stitch(b Bundle, r recipe.Recipe, texts []string, now time.Time) string {
 // read takes one answer of the model apart. part is 0 for the first call.
 func (st *stitcher) read(text string, part int) {
 	const dropped = "-"
-	current := "" // "" before the first heading, a section's name, or dropped
-	started := map[string]bool{}
+	current := ""                        // "" before the first heading, a section's name, or dropped
+	cols := map[string][]int{}           // each section's table heading in this call: the column of each cell
 	seen := map[string]map[string]bool{} // the references earlier calls used, per section
 	for name, sec := range st.sections {
 		seen[name] = map[string]bool{}
@@ -117,28 +116,34 @@ func (st *stitcher) read(text string, part int) {
 		if strings.HasPrefix(trimmed, "|") {
 			switch {
 			case rowRuleRE.MatchString(trimmed):
-				if sec.rule == "" {
-					sec.rule = trimmed
-				}
-			case !started[current]:
-				started[current] = true // each call writes the header again; the first one is kept
-				if sec.header == "" {
-					sec.header = trimmed
-				}
+			case cols[current] == nil:
+				cols[current] = headingColumns(trimmed) // each call writes its own heading
 			default:
-				sec.rows = append(sec.rows, trimmed)
+				r := rowFrom(trimmed, cols[current])
+				if r.empty() || placeholder(strings.Join(r[:], " ")) {
+					continue
+				}
+				if st.seenBefore(seen[current], sec, strings.Join(r[:], " ")) {
+					continue
+				}
+				sec.rows = append(sec.rows, r)
 			}
 			continue
 		}
 		indent := len(line) - len(strings.TrimLeft(line, " "))
 		m := bulletRE.FindStringSubmatch(line)
-		if indent >= 2 && len(sec.items) > 0 {
+		if indent >= 2 && len(sec.rows) > 0 {
+			// A second line under a bullet: it goes with the bullet's What.
 			detail := trimmed
 			if m != nil {
-				detail = "- " + strings.TrimSpace(m[2])
+				detail = strings.TrimSpace(m[2])
 			}
-			last := &sec.items[len(sec.items)-1]
-			last.detail = append(last.detail, detail)
+			last := &sec.rows[len(sec.rows)-1]
+			d := rowFromBullet(detail)
+			last[colWhat] = strings.Trim(last[colWhat]+" · "+strings.TrimSpace(d[colWho]+" "+d[colWhat]), " ·")
+			if d[colLink] != "" {
+				last[colLink] = strings.TrimSpace(last[colLink] + " " + d[colLink])
+			}
 			continue
 		}
 		body := trimmed
@@ -152,20 +157,28 @@ func (st *stitcher) read(text string, part int) {
 			sec.more += n
 			continue
 		}
-		// A message that two calls both saw is listed by the first one only.
-		refs := msgRefRE.FindAllString(body, -1)
-		again := false
-		for _, ref := range refs {
-			again = again || seen[current][ref]
-		}
-		if again {
+		if st.seenBefore(seen[current], sec, body) {
 			continue
 		}
-		for _, ref := range refs {
-			sec.refs[ref] = true
-		}
-		sec.items = append(sec.items, item{text: body})
+		// A bullet the model wrote in place of a row becomes a row, so every section is a table.
+		sec.rows = append(sec.rows, rowFromBullet(body))
 	}
+}
+
+// seenBefore reports whether an earlier call already listed a message this item links to: a message
+// that two calls both saw is listed by the first one only. It notes the item's messages for the calls
+// after this one.
+func (st *stitcher) seenBefore(earlier map[string]bool, sec *sectionText, text string) bool {
+	refs := msgRefRE.FindAllString(text, -1)
+	for _, ref := range refs {
+		if earlier[ref] {
+			return true
+		}
+	}
+	for _, ref := range refs {
+		sec.refs[ref] = true
+	}
+	return false
 }
 
 var placeholders = map[string]bool{
@@ -194,10 +207,11 @@ func chatter(text string) bool {
 	return false
 }
 
-// write lays the brief out, and lowers the number of items each section shows until the whole fits the
-// recipe's length.
+// write lays the brief out. When it is longer than the recipe's length, the reference lists
+// (attachments, newsletters, code, unsubscribe) show fewer items, down to none, with every item still
+// under their folds. The sections about what needs the reader always show their first Show items.
 func (st *stitcher) write() string {
-	text := st.layout(0)
+	text := st.layout(0, 0)
 	if st.r.Lines <= 0 {
 		return text
 	}
@@ -205,25 +219,52 @@ func (st *stitcher) write() string {
 	for _, s := range st.r.Sections {
 		highest = max(highest, s.Show)
 	}
-	for limit := highest - 1; limit >= 1 && visibleLines(text) > st.r.Lines; limit-- {
-		text = st.layout(limit)
+	// The reference lists go down to one item each, then to none: only their lead and "and N more",
+	// with every item still under the fold.
+	ref := highest
+	for ref > foldAll && visibleLines(text) > st.r.Lines {
+		if ref--; ref == 0 {
+			ref = foldAll
+		}
+		text = st.layout(ref, 0)
 	}
+	// The other sections keep showing Show items: what does not fit is behind the folds already.
 	return text
+}
+
+// foldAll, as a reference list's limit, shows none of its items: all of them go under the fold.
+const foldAll = -1
+
+// referenceList reports whether a section is a list to look things up in, which gives up its lines
+// before the sections about what needs the reader.
+func referenceList(name string) bool {
+	switch name {
+	case recipe.Attachments, recipe.Newsletters, recipe.Code, recipe.Unsubscribe, recipe.NoUnsubscribe:
+		return true
+	}
+	return false
 }
 
 // visibleLines counts the lines a reader sees before opening any fold.
 func visibleLines(md string) int {
 	n := 0
-	for _, line := range strings.Split(render.Short(md), "\n") {
-		if strings.TrimSpace(line) != "" {
+	lines := strings.Split(render.Short(md), "\n")
+	for i, line := range lines {
+		t := strings.TrimSpace(line)
+		switch {
+		case t == "", rowRuleRE.MatchString(t):
+		case strings.HasPrefix(t, "|") && i+1 < len(lines) && rowRuleRE.MatchString(strings.TrimSpace(lines[i+1])):
+			// A table's head, like a heading, is not an item to read.
+		default:
 			n++
 		}
 	}
 	return n
 }
 
-// layout writes the whole brief. limit, when above zero, lowers how many items a section shows.
-func (st *stitcher) layout(limit int) string {
+// layout writes the whole brief. ref and limit, when above zero, lower how many items a reference list
+// and any other section show.
+func (st *stitcher) layout(ref, limit int) string {
 	var out strings.Builder
 	out.WriteString("# " + Title(st.now) + "\n")
 	out.WriteString(st.summary() + "\n")
@@ -236,9 +277,20 @@ func (st *stitcher) layout(limit int) string {
 	if st.glance != "" {
 		out.WriteString("\n" + st.expand(st.glance) + "\n")
 	}
+	last := "" // the section written just before
 	for _, s := range st.r.Sections {
-		if body, n := st.section(s, limit); body != "" {
-			out.WriteString("\n## " + recipe.Heading(s.Heading, n) + "\n\n" + body)
+		l := limit
+		if referenceList(s.Name) && ref != 0 {
+			l = ref
+		}
+		if body, n := st.section(s, l); body != "" {
+			// Can't unsubscribe is a part of Unsubscribe when that list is shown right above it.
+			level := "## "
+			if s.Name == recipe.NoUnsubscribe && last == recipe.Unsubscribe {
+				level = "### "
+			}
+			out.WriteString("\n" + level + recipe.Heading(s.Heading, n) + "\n\n" + body)
+			last = s.Name
 		}
 	}
 	if f := st.filed(); f != "" {
@@ -321,75 +373,130 @@ func (st *stitcher) section(s recipe.Section, limit int) (string, int) {
 		return "", 0 // written elsewhere: on top, as the closing line, and by the guard
 	}
 	if s.WrittenBy != recipe.ByModel {
-		if s.Name == recipe.Newsletters && st.b.Data.Bulk.Count > 0 {
-			n := st.b.Data.Bulk.Count
-			return fmt.Sprintf("- %s arrived.\n", countOf(n, "newsletter or other bulk mail", "newsletters and other bulk mails")), n
-		}
-		return "", 0
+		return st.own(s, limit)
 	}
 	sec := st.sections[s.Name]
 	if sec == nil {
 		sec = &sectionText{}
 	}
 	var out strings.Builder
-	n := len(sec.items) + len(sec.rows) + sec.more
-	more := sec.more
-
-	// A table is cut at what the section may write; its rows cannot fold, so the rest is only counted.
-	rows := sec.rows
-	if s.Write > 0 && len(rows) > s.Write {
-		more += len(rows) - s.Write
-		rows = rows[:s.Write]
-	}
-	if len(rows) > 0 && sec.header != "" {
-		rule := sec.rule
-		if rule == "" {
-			rule = "|" + strings.Repeat("---|", strings.Count(strings.Trim(sec.header, "|"), "|")+1)
-		}
-		out.WriteString(sec.header + "\n" + rule + "\n")
-		for _, row := range rows {
-			out.WriteString(st.expand(row) + "\n")
-		}
-		if len(sec.items) > 0 || more > 0 {
-			out.WriteString("\n")
-		}
-	}
+	n := len(sec.items) + len(sec.rows) // the fold counts only items that are there
 
 	show := s.Show
 	if limit > 0 && show > limit {
 		show = limit
 	}
+	// A table shows its first rows; the rest fold under "and 12 more", where the page keeps them.
+	rows := sec.rows
+	if s.Name == recipe.NeedsYou {
+		rows = st.markEarlierRows(rows)
+	}
+	rows = st.cells(rows)
+	writeTable(&out, rows, show)
+	if len(rows) > 0 && len(sec.items) > 0 {
+		out.WriteString("\n")
+	}
+
 	items := sec.items
 	var hidden []item
 	if show > 0 && len(items) > show {
 		items, hidden = items[:show], items[show:]
 	}
+	if s.Name == recipe.NeedsYou {
+		items, hidden = st.markEarlier(items), st.markEarlier(hidden)
+	}
 	for _, it := range items {
 		st.item(&out, it)
 	}
-	if len(hidden)+more > 0 {
-		out.WriteString("- " + render.MoreLine(len(hidden)+more) + "\n")
+	if len(hidden) > 0 {
+		out.WriteString("- " + render.MoreLine(len(hidden)) + "\n")
 		for _, it := range hidden {
 			st.item(&out, it)
 		}
 	}
-	switch s.Name {
-	case recipe.Newsletters:
-		if out.Len() > 0 {
-			n = st.b.Data.Bulk.Count // the heading counts the mail, not the one line about it
+	if sec.more > 0 && out.Len() > 0 {
+		// The model said there were more and did not write them: say so, and count only what is here.
+		out.WriteString("\nThe model left " + count(sec.more, "more item") + " out of this section.\n")
+	}
+	return out.String(), n
+}
+
+// own writes a section sully wrote itself: its line on top, its items folded after Show, and its
+// closing lines.
+func (st *stitcher) own(s recipe.Section, limit int) (string, int) {
+	sec := st.b.own[s.Name]
+	if sec == nil {
+		return "", 0
+	}
+	var out strings.Builder
+	if sec.lead != "" {
+		out.WriteString(st.expand(sec.lead) + "\n")
+		if len(sec.rows) > 0 || len(sec.tail) > 0 {
+			out.WriteString("\n")
 		}
-	case recipe.Money:
-		if total := totals(st.b.Purchases); total != "" && s.Bool("totals") {
-			if out.Len() > 0 && len(sec.items) == 0 && more == 0 {
-				out.WriteString("\n") // straight under a table
-			}
-			out.WriteString("- " + total + "\n")
-			if n == 0 {
-				n = purchaseCount(st.b.Purchases)
+	}
+	show := s.Show
+	if limit > 0 && show > limit {
+		show = limit
+	}
+	if limit == foldAll {
+		show = foldAll
+	}
+	writeTable(&out, st.cells(sec.rows), show)
+	if len(sec.tail) > 0 {
+		if len(sec.rows) > 0 {
+			out.WriteString("\n")
+		}
+		out.WriteString(strings.Join(sec.tail, "\n\n") + "\n")
+	}
+	return out.String(), sec.count
+}
+
+// earlierMark follows an item of a weekly or monthly brief's Needs you that the last main brief
+// already listed.
+const earlierMark = "*(came in before your last brief)*"
+
+// markEarlier adds earlierMark to the items whose messages came in before the last main brief ended.
+func (st *stitcher) markEarlier(items []item) []item {
+	out := make([]item, len(items))
+	for i, it := range items {
+		out[i] = it
+		for _, ref := range msgRefRE.FindAllString(it.text, -1) {
+			n, _ := strconv.Atoi(ref[2:])
+			if n >= 1 && n <= len(st.b.messages) && st.b.messages[n-1].earlier {
+				out[i].text = it.text + " " + earlierMark
+				break
 			}
 		}
 	}
-	return out.String(), n
+	return out
+}
+
+// markEarlierRows is markEarlier for table rows: the mark goes after What.
+func (st *stitcher) markEarlierRows(rows []row) []row {
+	out := make([]row, len(rows))
+	for i, r := range rows {
+		out[i] = r
+		if marked := st.markEarlier([]item{{text: strings.Join(r[:], " ")}}); strings.HasSuffix(marked[0].text, earlierMark) {
+			out[i][colWhat] = strings.TrimSpace(r[colWhat] + " " + earlierMark)
+		}
+	}
+	return out
+}
+
+// cells turns the short references in every cell into real links. A row left with nothing in it is
+// dropped.
+func (st *stitcher) cells(rows []row) []row {
+	var out []row
+	for _, r := range rows {
+		for c := range r {
+			r[c] = st.expand(r[c])
+		}
+		if !r.empty() {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 func (st *stitcher) item(out *strings.Builder, it item) {
@@ -448,17 +555,6 @@ func (st *stitcher) expand(line string) string {
 		line = strings.Replace(line, "\x00"+strconv.Itoa(i)+"\x00", l, 1)
 	}
 	return line
-}
-
-// purchaseCount is how many amounts were worked out, duplicates left out.
-func purchaseCount(rows []store.Purchase) int {
-	n := 0
-	for _, p := range rows {
-		if p.DupOf == 0 {
-			n++
-		}
-	}
-	return n
 }
 
 // totals adds up the amounts sully worked out for the window's receipts, one total for each currency:

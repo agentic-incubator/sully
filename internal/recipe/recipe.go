@@ -91,10 +91,12 @@ func FromConfig(b config.Brief) (Recipe, error) {
 			case ModeOff:
 				continue
 			case ModeCount:
-				s.WrittenBy = BySully // a count needs no model
+				// one line with the count
 			default:
-				s.Write = bud.show // that many headlines, on one line
+				s.Show, s.Write = bud.show, bud.write // a line for each sender; the rest fold
 			}
+		case Money, Attachments, Calendar, Code, Unsubscribe, NoUnsubscribe:
+			s.Show, s.Write = bud.show, bud.write // sully writes every line; past Show they fold
 		case Threads:
 			s.Show, s.Write = bud.show, bud.write
 			if limit := s.Int("max"); limit > 0 {
@@ -108,6 +110,31 @@ func FromConfig(b config.Brief) (Recipe, error) {
 		r.Sections = append(r.Sections, s)
 	}
 	return r, nil
+}
+
+// rhythmWrite is how many times the daily share a weekly or monthly brief's model may write in a
+// section: a longer span has more worth listing, and what is past Show folds on the page.
+var rhythmWrite = map[string]int{config.RhythmWeekly: 2, config.RhythmMonthly: 3}
+
+// ForRhythm is the recipe for a weekly or monthly brief: the same sections, each showing as many
+// items before its fold, with room for the model to write more under each fold. It has no length in
+// lines: a long span is read with the folds, and no list gives up its first items to save space. The
+// person's own max for Threads holds.
+func (r Recipe) ForRhythm(rhythm string) Recipe {
+	times := rhythmWrite[rhythm]
+	if times <= 1 {
+		return r
+	}
+	out := r
+	out.Lines = 0
+	out.Sections = slices.Clone(r.Sections)
+	for i, s := range out.Sections {
+		if s.WrittenBy != ByModel || s.Write == 0 || (s.Name == Threads && s.Int("max") > 0) {
+			continue
+		}
+		out.Sections[i].Write = s.Write * times
+	}
+	return out
 }
 
 // checkSkip checks brief.skip.

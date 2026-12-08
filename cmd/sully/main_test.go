@@ -84,7 +84,8 @@ func testMain(m *testing.M) int {
 	for _, key := range []string{"EDITOR", "VISUAL", "FAKE_MAIL_ERROR", "FAKE_MAIL_ERROR_SCRIPTS", "FAKE_MAIL_DELAY"} {
 		_ = os.Unsetenv(key)
 	}
-	time.Local = time.UTC // month folders and printed times do not depend on where the tests run
+	systemLocale = func() string { return "" } // no test depends on the region the computer is set to
+	time.Local = time.UTC                      // month folders and printed times do not depend on where the tests run
 	return m.Run()
 }
 
