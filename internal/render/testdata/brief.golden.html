@@ -80,6 +80,15 @@
   li.more { list-style: none; margin-left: -18px; color: var(--muted); }
   li.more > details > summary { color: var(--link); }
   li.more > details > ul, li.more > details > ol { color: var(--ink); padding-left: 18px; }
+   
+  tbody[hidden] { display: none !important; }
+  tbody.more td { border-bottom: 0; padding-top: 10px; padding-left: 4px; }
+  tbody.more button { font: inherit; color: var(--link); background: none; border: 0; padding: 0; cursor: pointer; }
+  tbody.more button::before {
+    content: ""; display: inline-block; width: 0; height: 0; margin: 0 8px 0 2px; vertical-align: 0.05em; color: var(--muted);
+    border-left: 6px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform 0.15s;
+  }
+  tbody.more button[aria-expanded="true"]::before { transform: rotate(90deg); }
 
    
   .table { overflow-x: auto; margin: 10px 0 14px; }
@@ -112,6 +121,8 @@
      
     table.items thead { display: none; }
     table.items, table.items tbody, table.items tr { display: block; width: 100%; }
+    table.items tbody.more tr { border-bottom: 0; padding: 6px 0 0; }
+    table.items tbody.more td { display: block; }
     table.items tr { padding: 8px 0; border-bottom: 1px solid var(--rule); }
     table.items td { display: inline; border: 0; padding: 0 6px 0 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
     table.items td.c-when, table.items td.c-who, table.items td.c-link { display: block; text-align: left; }
@@ -232,15 +243,33 @@
   function unfold(all) {
     var e = document.getElementById(location.hash.slice(1));
     if (e) e.querySelectorAll(all ? 'details' : ':scope > details').forEach(function (d) { d.open = true; });
+    if (e && all) foldRows(e, true);
   }
+  
+  
+  function foldRows(within, open) {
+    within.querySelectorAll('tbody.folded').forEach(function (t) {
+      t.hidden = !open;
+      t.previousElementSibling.querySelector('button').setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  }
+  document.querySelectorAll('tbody.more button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = b.closest('tbody').nextElementSibling;
+      t.hidden = !t.hidden;
+      b.setAttribute('aria-expanded', t.hidden ? 'false' : 'true');
+    });
+  });
+  foldRows(document, false);
   
   document.querySelectorAll('.folds button').forEach(function (b) {
     b.addEventListener('click', function () {
       var open = b.dataset.open === '1';
       document.querySelectorAll('main details').forEach(function (d) { d.open = open; });
+      foldRows(document, open);
     });
   });
-  addEventListener('beforeprint', function () { document.querySelectorAll('details').forEach(function (d) { d.open = true; }); });
+  addEventListener('beforeprint', function () { document.querySelectorAll('details').forEach(function (d) { d.open = true; }); foldRows(document, true); });
   addEventListener('hashchange', function () { unfold(false); });
   unfold(true);
 </script>

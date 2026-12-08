@@ -3,6 +3,7 @@ package render
 import (
 	"html"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -53,7 +54,17 @@ func layout(md string) (string, []tocEntry) {
 			d.list(blocks[i:end], nil)
 			i = end - 1
 		case KindTable:
-			d.table(bl)
+			// A table, its "and 12 more", and a second table with the same columns are one table: the
+			// later rows fold under the first ones, and the column headings are not written twice.
+			if i+2 < len(blocks) && blocks[i+1].Kind == KindBullet && blocks[i+1].Level == 0 &&
+				blocks[i+2].Kind == KindTable && slices.Equal(blocks[i+2].Header, bl.Header) {
+				if _, more := More(blocks[i+1].Text); more {
+					d.table(bl, blocks[i+1].Text, blocks[i+2].Rows)
+					i += 2
+					continue
+				}
+			}
+			d.table(bl, "", nil)
 		case KindH1:
 			d.closeSection()
 			d.body.WriteString("<h1>" + Inline(bl.Text) + "</h1>\n")
@@ -136,7 +147,7 @@ func (d *document) list(items []Block, rest *Block) {
 	var hidden strings.Builder
 	if rest != nil {
 		table := &document{ids: d.ids}
-		table.table(*rest)
+		table.table(*rest, "", nil)
 		hidden.WriteString(table.body.String())
 	} else {
 		writeList(&hidden, items[fold+1:], "")
@@ -246,14 +257,18 @@ func itemTable(header []string) (bool, []string) {
 // table renders a table. A column is right-aligned when its alignment marker says so, or when it has
 // no marker and every cell in it is a number. A column of block-character cells is drawn as bars, each
 // as wide as its cell is long compared with the longest cell of the column.
-func (d *document) table(t Block) {
+//
+// fold and hidden are the "and 12 more" line and the rows it folds, written in the same table after a
+// row that opens them; fold is "" for a table with nothing folded.
+func (d *document) table(t Block, fold string, hidden [][]string) {
 	width := len(t.Header)
+	all := append(slices.Clone(t.Rows), hidden...)
 	align := make([]string, width)
 	longest := make([]int, width) // the longest bar of each column; 0 = not a column of bars
 	for c := 0; c < width; c++ {
 		align[c] = t.Align[c]
 		numbers, filled, bars := 0, 0, 0
-		for _, row := range t.Rows {
+		for _, row := range all {
 			if strings.TrimSpace(row[c]) == "" {
 				continue
 			}
@@ -304,19 +319,28 @@ func (d *document) table(t Block) {
 		b.WriteString("<th" + class(c) + ">" + Inline(h) + "</th>")
 	}
 	b.WriteString("</tr></thead>\n<tbody>\n")
-	for _, row := range t.Rows {
-		b.WriteString("<tr>")
-		for c := 0; c < width; c++ {
-			b.WriteString("<td" + class(c) + ">")
-			if n, ok := barLength(row[c]); ok && longest[c] > 0 {
-				percent := max(n*100/longest[c], 1)
-				b.WriteString(`<span class="bar" style="width:` + strconv.Itoa(percent) + `%"></span>`)
-			} else {
-				b.WriteString(Inline(row[c]))
+	writeRows := func(rows [][]string) {
+		for _, row := range rows {
+			b.WriteString("<tr>")
+			for c := 0; c < width; c++ {
+				b.WriteString("<td" + class(c) + ">")
+				if n, ok := barLength(row[c]); ok && longest[c] > 0 {
+					percent := max(n*100/longest[c], 1)
+					b.WriteString(`<span class="bar" style="width:` + strconv.Itoa(percent) + `%"></span>`)
+				} else {
+					b.WriteString(Inline(row[c]))
+				}
+				b.WriteString("</td>")
 			}
-			b.WriteString("</td>")
+			b.WriteString("</tr>\n")
 		}
-		b.WriteString("</tr>\n")
+	}
+	writeRows(t.Rows)
+	if fold != "" && len(hidden) > 0 {
+		// The page's script folds these rows when it loads, so without it every row still shows.
+		b.WriteString("</tbody>\n<tbody class=\"more\"><tr><td colspan=\"" + strconv.Itoa(width) + "\"><button type=\"button\" aria-expanded=\"true\">" +
+			Inline(fold) + "</button></td></tr></tbody>\n<tbody class=\"folded\">\n")
+		writeRows(hidden)
 	}
 	b.WriteString("</tbody>\n</table></div>\n")
 }

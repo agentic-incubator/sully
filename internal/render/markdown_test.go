@@ -167,11 +167,18 @@ func TestTableFold(t *testing.T) {
 	if got := Short(md); got != want {
 		t.Errorf("Short:\n%s\nwant:\n%s", got, want)
 	}
+	// On the page the folded rows stay in the same table, under one set of headings.
 	page := HTMLBody(md)
-	fold := strings.Index(page, `<li class="more"><details><summary>and 2 more</summary>`)
-	if fold < 0 || strings.Index(page, `<td class="c-who">D</td>`) < fold || strings.Index(page, `<td class="c-who">A</td>`) > fold ||
-		!strings.Contains(page[strings.Index(page, "</details></li>"):], "a note after the table") {
-		t.Errorf("the page should fold rows C and D, and only them:\n%s", page)
+	fold := strings.Index(page, `<tbody class="more"><tr><td colspan="2"><button type="button" aria-expanded="true">and 2 more</button></td></tr></tbody>`)
+	if fold < 0 || strings.Count(page, "<thead>") != 1 || strings.Count(page, "<table") != 1 ||
+		strings.Index(page, `<td class="c-who">D</td>`) < fold || strings.Index(page, `<td class="c-who">A</td>`) > fold ||
+		!strings.Contains(page[strings.Index(page, "</table>"):], "a note after the table") {
+		t.Errorf("the page should fold rows C and D, and only them, in one table:\n%s", page)
+	}
+	// A list folded away whole is still its "and 12 more" with the table under it.
+	whole := HTMLBody("## Money (2)\n\n- and 2 more\n\n| Who | Amount |\n|---|---:|\n| C | 3.00 USD |\n| D | 4.00 USD |\n")
+	if !strings.Contains(whole, `<li class="more"><details><summary>and 2 more</summary>`) {
+		t.Errorf("a whole fold:\n%s", whole)
 	}
 }
 
