@@ -1,0 +1,28 @@
+{
+  "sully": "/Users/you/bench/sully",
+  "master": "/Users/you/bench/frozen.db",
+  "base_config": "/Users/you/bench/base.toml",
+  "out": "/Users/you/bench/results-1",
+  "upstream": "http://127.0.0.1:11434",
+  "listen": "127.0.0.1:11555",
+  "unload": ["ollama", "stop", "{model}"],
+  "mem_match": ["ollama runner", "llama-server"],
+  "timeout": "90m",
+  "windows": [
+    {"name": "daily", "args": ["brief", "--since", "2026-12-07"]},
+    {"name": "weekly", "args": ["brief", "--rhythm", "weekly"]},
+    {"name": "monthly", "args": ["brief", "--rhythm", "monthly", "--month", "2026-11"]}
+  ],
+  "review_year": 2026,
+  "receipts": 100,
+  "reference": "A",
+  "runs": [
+    {"name": "A", "model": "qwen4:35b-a3b-q4", "note": "reference, thinking on", "override": {"reasoning_effort": null}},
+    {"name": "A2", "model": "qwen4:35b-a3b-q4", "note": "the reference again: the noise floor", "override": {"reasoning_effort": null}},
+    {"name": "B", "model": "qwen4:35b-a3b-q4", "note": "thinking off", "override": {"reasoning_effort": "none"}},
+    {"name": "D", "model": "gemma4:26b-mlx", "note": "thinking off, Google's sampling",
+     "override": {"reasoning_effort": "none", "temperature": 1.0, "top_p": 0.95, "top_k": 64}},
+    {"name": "E", "model": "gemma4:12b-mlx", "note": "thinking off", "set": {"engine.context_tokens": "65536"},
+     "override": {"reasoning_effort": "none"}}
+  ]
+}

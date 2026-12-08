@@ -1,6 +1,6 @@
 # Model bench: a test plan for brief quality
 
-Status: draft, step 1 not started. Each step starts only after the one before it is reviewed.
+Status: step 1 built (the bench below); step 2 not started. Each step starts only after the one before it is reviewed.
 
 ## Why
 
@@ -59,7 +59,7 @@ For the yearly review, where sully adds up every number itself and the model onl
 
 The receipt test runs on its own copy of the index, so the rows each model writes never mix.
 
-The scorer writes one CSV and one short Markdown summary per bench run.
+The scorer writes two CSV files and one short Markdown summary per bench run.
 
 ## Steps
 
@@ -69,8 +69,8 @@ The scorer writes one CSV and one short Markdown summary per bench run.
   are reported.
 - `tools/modelbench`: a script that takes a list of runs (model, settings), runs each window in turn
   with a frozen index, and records time and peak memory, then scores the briefs as above.
-- A logging proxy is optional: it records how each answer ended (finished, or cut at the limit) and the
-  token counts, never the text.
+- A proxy built into the bench sets each run's model settings (thinking, sampling) and records how each
+  answer ended (finished, or cut at the limit) and the token counts, never the text.
 
 ### Step 2: baselines (about 1.5 hours of machine time)
 
@@ -103,6 +103,45 @@ Behind a setting, so today's way stays the default until the scores say otherwis
 - The same five runs with the new way, scored against the same reference.
 - Each model family gets a profile (thinking, sampling, requests at once) tuned against the scores.
 - The memory tiers in docs/engines.md are set from the results.
+
+## How to run the bench
+
+1. **Freeze the mail once.** Copy the index while nothing writes to it, into a folder outside this
+   repository, and make the copy read-only. The bench never opens it: each run works on its own clone.
+
+   ```sh
+   python3 -c "import sqlite3; sqlite3.connect('file:'+'$HOME/.local/share/sully/sully.db'+'?mode=ro', uri=True).execute(\"VACUUM INTO 'frozen.db'\")"
+   chmod 400 frozen.db
+   ```
+
+2. **Write a plan.** Start from `example-plan.json`: the sully to test, the frozen index, a settings file
+   every run starts from, the windows, and the runs. Keep the real plan next to the frozen index, not here.
+   - `set` holds sully settings for one run (`sully config set` keys).
+   - `override` replaces fields in every request the bench's proxy forwards to the model server, such as
+     `reasoning_effort`, `temperature`, `top_p` and `top_k`. A `null` takes a field out.
+   - Run the reference twice (A and A2): how far A2 is from A is the noise floor, so a smaller gap
+     between two other runs means nothing.
+
+3. **Run it.**
+
+   ```sh
+   go build -o modelbench ./tools/modelbench
+   ./modelbench -plan /path/to/plan.json run            # every run, then the scores
+   ./modelbench -plan /path/to/plan.json run -only D,E  # some runs again
+   ./modelbench -plan /path/to/plan.json score          # the scores again, from what is there
+   ```
+
+   Each run gets a folder in `out`: its settings, its clone of the index, each step's answer from sully
+   (`daily.json`, `review.json`, `receipts.json`) and the briefs. `calls.jsonl` notes every request the
+   proxy forwarded: the settings sent, how the answer ended, and its token counts, never text.
+
+4. **Read the scores.** `summary.md` has a table per window (time, peak memory, requests, answers cut at
+   the limit, rows, recall and precision against the reference, sections left out), then the review and
+   the receipts. `sections.csv` and `steps.csv` have every number.
+
+   "Same mail as ref" must say yes. There is no way to hold sully's clock still, so `--rhythm weekly` and
+   rules like "3 days without an answer" move with the day: run the runs you compare on the same day, and
+   run the reference again when a step starts days later.
 
 ## Done means
 
