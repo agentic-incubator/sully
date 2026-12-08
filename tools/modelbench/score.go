@@ -135,14 +135,20 @@ func modelLinks(secs map[string]*section) map[string]bool {
 	return out
 }
 
-// leftOut lists the sections the model writes that were handed messages but list none.
-func leftOut(cands map[string]int, secs map[string]*section) []string {
+// leftOut lists the sections the model writes that list nothing although they should have: sully
+// handed them messages, or the reference listed some. Deadlines, Travel, Deliveries and At a glance get
+// no messages of their own (the model picks them from all the mail), so only the reference tells.
+func leftOut(cands map[string]int, secs, ref map[string]*section) []string {
 	var out []string
 	for _, name := range recipe.Names() {
-		if cands[name] == 0 || writtenBy(name) != recipe.ByModel {
+		if writtenBy(name) != recipe.ByModel {
 			continue
 		}
-		if s := secs[name]; s == nil || len(s.Links) == 0 {
+		expected := cands[name] > 0
+		if r := ref[name]; r != nil && len(r.Links) > 0 {
+			expected = true
+		}
+		if s := secs[name]; expected && (s == nil || len(s.Links) == 0) {
 			out = append(out, name)
 		}
 	}

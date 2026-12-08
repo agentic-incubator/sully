@@ -46,6 +46,13 @@ type call struct {
 // shaping are the request fields the log records.
 var shaping = []string{"model", "temperature", "top_p", "top_k", "reasoning_effort", "max_tokens", "chat_template_kwargs", "stream"}
 
+// logTo sends the notes of the calls from now on to w: each run keeps its own.
+func (p *proxy) logTo(w io.Writer) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.log = w
+}
+
 func (p *proxy) set(tag callTag, override map[string]any) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

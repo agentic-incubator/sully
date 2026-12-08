@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"debug/buildinfo"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
@@ -51,6 +52,47 @@ func (b briefOut) cands() map[string]int {
 func sameInputs(a, b briefOut) bool {
 	return a.WindowStart == b.WindowStart && a.Messages == b.Messages &&
 		a.MessagesRead == b.MessagesRead && maps.Equal(a.cands(), b.cands())
+}
+
+// buildOf names the commit a Go binary was built from, from the build information Go keeps in it.
+func buildOf(path string) string {
+	info, err := buildinfo.ReadFile(path)
+	if err != nil {
+		return "unknown (" + err.Error() + ")"
+	}
+	rev, dirty := "", false
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+		case "vcs.modified":
+			dirty = s.Value == "true"
+		}
+	}
+	if rev == "" {
+		return "a build with no commit recorded"
+	}
+	if len(rev) > 12 {
+		rev = rev[:12]
+	}
+	if dirty {
+		rev += " with changes not yet committed"
+	}
+	return "commit " + rev
+}
+
+// closeTokens says whether two prompts were about the same size. They are never quite equal: each
+// request wraps mail text in a fresh random fence, and a window given by --since ends at a new time.
+// More than 1% apart means the mail sent was not the same.
+func closeTokens(a, b int) bool {
+	if a == 0 || b == 0 {
+		return true // no call noted, as when the model was not asked
+	}
+	d := a - b
+	if d < 0 {
+		d = -d
+	}
+	return d*100 <= max(a, b)
 }
 
 // reviewOut is the part of `sully review --json` the scorer reads.
@@ -174,10 +216,7 @@ func loadRun(ctx context.Context, p Plan, r Run) (*runData, error) {
 }
 
 func scoreAll(ctx context.Context, p Plan) error {
-	calls, err := readCalls(filepath.Join(p.Out, "calls.jsonl"))
-	if err != nil {
-		return err
-	}
+	calls := map[callTag]callSum{}
 	var runs []*runData
 	for _, r := range p.Runs {
 		d, err := loadRun(ctx, p, r)
@@ -188,6 +227,11 @@ func scoreAll(ctx context.Context, p Plan) error {
 			return fmt.Errorf("run %s: %w", r.Name, err)
 		}
 		runs = append(runs, d)
+		c, err := readCalls(filepath.Join(p.Out, r.Name, "calls.jsonl"))
+		if err != nil {
+			return fmt.Errorf("run %s: %w", r.Name, err)
+		}
+		maps.Copy(calls, c)
 	}
 	if len(runs) == 0 {
 		return errors.New("no run has results yet")
@@ -254,7 +298,11 @@ func writeSections(path string, p Plan, runs []*runData, ref *runData) error {
 			b := d.briefs[win.Name]
 			cands := b.cands()
 			secs := d.sections[win.Name]
-			out := leftOut(cands, secs)
+			var refSecs map[string]*section
+			if ref != nil {
+				refSecs = ref.sections[win.Name]
+			}
+			out := leftOut(cands, secs, refSecs)
 			match := ""
 			if ref != nil {
 				match = strconv.FormatBool(sameInputs(b, ref.briefs[win.Name]))
@@ -328,6 +376,7 @@ func gb(mb int) string {
 func summary(p Plan, runs []*runData, ref *runData, calls map[callTag]callSum) string {
 	var sb strings.Builder
 	sb.WriteString("# Model bench results\n\n")
+	fmt.Fprintf(&sb, "sully under test: %s.\n\n", buildOf(p.Sully))
 	if ref != nil {
 		fmt.Fprintf(&sb, "Reference run: %s. Recall is the share of the reference's linked messages a run also listed, in the sections the model writes; precision the share of a run's that the reference also listed.\n\n", ref.run.Name)
 	}
@@ -354,11 +403,22 @@ func summary(p Plan, runs []*runData, ref *runData, calls map[callTag]callSum) s
 					precision += "%"
 				}
 				match = "yes"
-				if !sameInputs(b, ref.briefs[win.Name]) {
+				rc := calls[callTag{Run: ref.run.Name, Step: win.Name}]
+				rs := ref.steps[win.Name]
+				switch {
+				case rs.Exit != 0 || rs.Problem != "":
+					match = "the reference failed"
+				case !sameInputs(b, ref.briefs[win.Name]):
 					match = "**no**"
+				case !closeTokens(c.Prompt, rc.Prompt):
+					match = fmt.Sprintf("**no**: %d prompt tokens, ref %d", c.Prompt, rc.Prompt)
 				}
 			}
-			out := strings.Join(leftOut(b.cands(), d.sections[win.Name]), ", ")
+			var refSecs map[string]*section
+			if ref != nil {
+				refSecs = ref.sections[win.Name]
+			}
+			out := strings.Join(leftOut(b.cands(), d.sections[win.Name], refSecs), ", ")
 			if s.Exit != 0 || s.Problem != "" {
 				out = strings.TrimSpace(fmt.Sprintf("failed (exit %d) %s", s.Exit, s.Problem))
 			}
@@ -388,7 +448,11 @@ func summary(p Plan, runs []*runData, ref *runData, calls map[callTag]callSum) s
 				if s := d.sections[win.Name][n]; s != nil {
 					rows = len(s.Links)
 				}
-				cell := fmt.Sprintf("%d/%d", rows, d.briefs[win.Name].cands()[n])
+				handed := "–" // a section with no messages of its own: the model picks from all the mail
+				if c, ok := d.briefs[win.Name].cands()[n]; ok {
+					handed = strconv.Itoa(c)
+				}
+				cell := fmt.Sprintf("%d/%s", rows, handed)
 				if ref != nil && ref != d {
 					refLinks := map[string]bool{}
 					if rs := ref.sections[win.Name][n]; rs != nil {

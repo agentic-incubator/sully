@@ -106,14 +106,9 @@ func runAll(ctx context.Context, p Plan, only string) error {
 	if err := checkMaster(p.Out, sum); err != nil {
 		return err
 	}
-	logf, err := os.OpenFile(filepath.Join(p.Out, "calls.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = logf.Close() }()
 	timeout, _ := p.timeout()
 	b := &bench{plan: p, timeout: timeout, mem: &memWatch{match: p.MemMatch},
-		proxy: &proxy{upstream: p.Upstream, client: &http.Client{Timeout: timeout}, log: logf}}
+		proxy: &proxy{upstream: p.Upstream, client: &http.Client{Timeout: timeout}, log: io.Discard}}
 	ln, err := net.Listen("tcp", p.Listen)
 	if err != nil {
 		return fmt.Errorf("the proxy: %w", err)
@@ -160,6 +155,15 @@ func (b *bench) runOne(ctx context.Context, r Run) error {
 	if err := cloneFile(p.Master, filepath.Join(dir, "index.db")); err != nil {
 		return fmt.Errorf("copying the frozen index: %w", err)
 	}
+	logf, err := os.Create(filepath.Join(dir, "calls.jsonl"))
+	if err != nil {
+		return err
+	}
+	b.proxy.logTo(logf)
+	defer func() {
+		b.proxy.logTo(io.Discard)
+		_ = logf.Close()
+	}()
 	if err := cloneFile(p.BaseConfig, filepath.Join(dir, "config.toml")); err != nil {
 		return fmt.Errorf("copying the settings: %w", err)
 	}

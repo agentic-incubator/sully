@@ -72,9 +72,9 @@ func TestParseBrief(t *testing.T) {
 }
 
 func TestAgreementAndLeftOut(t *testing.T) {
-	ref := map[string]bool{"a": true, "b": true, "c": true, "d": true}
+	refLinks := map[string]bool{"a": true, "b": true, "c": true, "d": true}
 	got := map[string]bool{"a": true, "b": true, "x": true}
-	a := agree(ref, got)
+	a := agree(refLinks, got)
 	if a.Both != 2 || a.recall() != 0.5 || a.precision() != 2.0/3 {
 		t.Errorf("agree = %+v, recall %v, precision %v", a, a.recall(), a.precision())
 	}
@@ -83,8 +83,10 @@ func TestAgreementAndLeftOut(t *testing.T) {
 	}
 	secs := parseBrief(madeUpBrief)
 	// Waiting on had candidates and is missing; Needs you listed some; Unsubscribe is sully's own.
-	out := leftOut(map[string]int{"needs-you": 3, "waiting-on": 2, "unsubscribe": 4}, secs)
-	if !slices.Equal(out, []string{"waiting-on"}) {
+	// Deadlines has no messages of its own, but the reference listed some.
+	ref := map[string]*section{"deadlines": {Links: map[string]bool{"message:x": true}}}
+	out := leftOut(map[string]int{"needs-you": 3, "waiting-on": 2, "unsubscribe": 4}, secs, ref)
+	if !slices.Equal(out, []string{"deadlines", "waiting-on"}) {
 		t.Errorf("left out = %v", out)
 	}
 	model := modelLinks(secs)
@@ -203,6 +205,12 @@ func TestProxyOverridesAndKeepsNoText(t *testing.T) {
 	if c.Run != "D" || c.Step != "weekly" || c.Finish != "length" || c.PromptTokens != 120 || c.CompletionTokens != 30 ||
 		c.AnswerChars != len("secret answer text") || c.Sent["reasoning_effort"] != "none" {
 		t.Errorf("logged %+v", c)
+	}
+}
+
+func TestCloseTokens(t *testing.T) {
+	if !closeTokens(21109, 21143) || closeTokens(21109, 19000) || !closeTokens(0, 500) {
+		t.Error("prompts within 1% are the same mail; further apart are not")
 	}
 }
 

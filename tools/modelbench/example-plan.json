@@ -17,8 +17,8 @@
   "receipts": 100,
   "reference": "A",
   "runs": [
-    {"name": "A", "model": "qwen4:35b-a3b-q4", "note": "reference, thinking on", "override": {"reasoning_effort": null}},
-    {"name": "A2", "model": "qwen4:35b-a3b-q4", "note": "the reference again: the noise floor", "override": {"reasoning_effort": null}},
+    {"name": "A", "model": "qwen4:35b-a3b-q4", "note": "reference, thinking on", "override": {}},
+    {"name": "A2", "model": "qwen4:35b-a3b-q4", "note": "the reference again: the noise floor", "override": {}},
     {"name": "B", "model": "qwen4:35b-a3b-q4", "note": "thinking off", "override": {"reasoning_effort": "none"}},
     {"name": "D", "model": "gemma4:26b-mlx", "note": "thinking off, Google's sampling",
      "override": {"reasoning_effort": "none", "temperature": 1.0, "top_p": 0.95, "top_k": 64}},
