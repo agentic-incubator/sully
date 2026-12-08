@@ -58,6 +58,22 @@ var briefCommand = command{
 	run: runBrief,
 }
 
+// candidateView is one section's count of the messages the engine was handed for it.
+type candidateView struct {
+	Section string `json:"section"`
+	Count   int    `json:"count"`
+}
+
+// candidates lists the counts by section name, so the order is the same each run.
+func candidates(by map[string]int) []candidateView {
+	out := make([]candidateView, 0, len(by))
+	for name, n := range by {
+		out = append(out, candidateView{Section: name, Count: n})
+	}
+	slices.SortFunc(out, func(a, b candidateView) int { return strings.Compare(a.Section, b.Section) })
+	return out
+}
+
 // briefView is `sully brief --json` and `sully brief preview --json`.
 type briefView struct {
 	// Written is true when a brief was written and reached at least one place.
@@ -81,6 +97,9 @@ type briefView struct {
 	Messages       int `json:"messages"`
 	MessagesRead   int `json:"messages_read"`
 	MessagesCut    int `json:"messages_cut"`
+	// Candidates counts, for each section the engine writes, the messages it was handed for that
+	// section: a section that lists fewer left some out.
+	Candidates []candidateView `json:"candidates,omitempty"`
 	// ReadsMessageText says whether the engine was allowed to be given the text of messages.
 	ReadsMessageText bool `json:"reads_message_text"`
 	// LinksRemoved counts links the engine wrote that were in none of the mail; Flagged counts the
@@ -388,6 +407,7 @@ func fill(view *briefView, res brief.Result, f briefFlags, zone *time.Location) 
 		view.WindowStart, view.WindowEnd = res.Window.Start.In(zone).Format(time.RFC3339), res.Window.End.In(zone).Format(time.RFC3339)
 	}
 	view.Title, view.WindowMessages, view.Messages, view.MessagesRead, view.MessagesCut = res.Title, res.Total, res.Messages, res.Read, res.Cut
+	view.Candidates = candidates(res.Candidates)
 	view.LinksRemoved, view.Flagged = res.Guard.LinksRemoved, res.Guard.Flagged
 	view.Path, view.Recorded = res.Path, res.RecordID != 0
 	for _, d := range res.Deliveries {

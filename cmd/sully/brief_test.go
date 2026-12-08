@@ -134,6 +134,20 @@ func TestBrief(t *testing.T) {
 		path(t, real, "recorded") != true || path(t, real, "window_start") != "2026-12-05T12:00:00Z" || path(t, dry, "window_start") != path(t, real, "window_start") {
 		t.Errorf("a dry run and the brief after it:\n%v\n%v", dry, real)
 	}
+	// It says how many messages each section the engine writes was handed, as numbers and nothing else.
+	cands, ok := path(t, dry, "candidates").([]any)
+	if !ok || len(cands) == 0 {
+		t.Errorf("a dry run's candidates: %v", path(t, dry, "candidates"))
+	}
+	for _, c := range cands {
+		m, _ := c.(map[string]any)
+		if name, _ := m["section"].(string); name == "" {
+			t.Errorf("a candidate with no section: %v", c)
+		}
+		if v, isNum := m["count"].(float64); !isNum || v < 1 {
+			t.Errorf("candidate %v, want a count of at least 1", c)
+		}
+	}
 
 	// --since covers what it says; --print puts the brief itself on standard output.
 	printed := w.showing(exitOK, "brief", "--since", "7d", "--no-sync", "--print")

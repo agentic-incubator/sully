@@ -127,6 +127,8 @@ type Result struct {
 	// those had their text read, and Cut how many of those texts were cut at the limit. The rest of the
 	// window's mail (most bulk mail, the person's own sent mail) is in the counts only.
 	Total, Messages, Read, Cut int
+	// Candidates counts, for each section the model writes, the messages it was handed for that section.
+	Candidates map[string]int
 	// Stats says how much was sent to the model: the calls, their size, the message text. Counts only.
 	Stats Stats
 	// Receipts says what reading the window's receipts before the brief did.
@@ -268,6 +270,7 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 		return res, fmt.Errorf("the mail for the brief could not be gathered: %w", err)
 	}
 	res.Messages, res.Read = bundle.Messages()
+	res.Candidates = bundle.Candidates()
 	res.Total, res.Cut = bundle.Data.Total, bundle.Cut()
 	var md string
 	switch {
