@@ -5,6 +5,7 @@ import (
 	_ "embed" // for the page template and sully's look
 	"encoding/base64"
 	"html/template"
+	"strings"
 )
 
 //go:embed page.html
@@ -42,10 +43,17 @@ var brandStyle = `@font-face { font-family: "Titan One"; src: url(data:font/woff
 // in print it is plain black on white.
 //
 // The brief and the annual review both use it.
-func Page(md string) (string, error) {
+func Page(md string, opts ...Option) (string, error) {
+	var o pageOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
 	body, toc := layout(md)
 	if len(toc) < 2 {
 		toc = nil // a contents list of one line helps no one
+	}
+	for i := range toc {
+		toc[i].Hint = o.hints[hintKey(toc[i].Name)]
 	}
 	var buf bytes.Buffer
 	err := page.Execute(&buf, struct {
@@ -59,4 +67,27 @@ func Page(md string) (string, error) {
 		template.CSS(brandStyle), template.HTML(sullySymbol), template.HTML(brandMark)}) //nolint:gosec // G203: sully's own files, built in
 
 	return buf.String(), err
+}
+
+// Option changes how Page lays a page out.
+type Option func(*pageOptions)
+
+type pageOptions struct {
+	hints map[string]string
+}
+
+// Hints gives the contents list a line for each heading, by its words, saying what the section holds.
+// The line shows when the pointer rests on the heading's entry.
+func Hints(byHeading map[string]string) Option {
+	return func(o *pageOptions) {
+		o.hints = make(map[string]string, len(byHeading))
+		for h, hint := range byHeading {
+			o.hints[hintKey(h)] = hint
+		}
+	}
+}
+
+// hintKey matches a heading however its apostrophes and capitals were written.
+func hintKey(heading string) string {
+	return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(heading), "\u2019", "'"))
 }

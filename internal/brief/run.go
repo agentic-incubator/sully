@@ -295,7 +295,7 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 	if o.Preview {
 		md = withNotice(md, previewNotice)
 	}
-	page, err := render.Page(md)
+	page, err := render.Page(md, render.Hints(recipe.Hints()))
 	if err != nil {
 		return res, fmt.Errorf("the brief's page could not be made: %w", err)
 	}

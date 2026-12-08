@@ -14,7 +14,8 @@ type tocEntry struct {
 	ID    string
 	Name  string
 	Count int
-	Sub   bool // a "###" heading inside a section
+	Sub   bool   // a "###" heading inside a section
+	Hint  string // what the section holds, shown when the pointer rests on its line
 }
 
 // Letter reports whether the entry is one letter of an A to Z index, such as the senders page's "B".
