@@ -97,15 +97,15 @@ func TestSmallWords(t *testing.T) {
 		plural(1412, "receipt", "receipts"):        "1,412 receipts",
 		listOf([]string{"a"}):                      "a",
 		listOf([]string{"a", "b", "c"}):            "a, b and c",
-		foldList([]string{"a", "b"}):               "- a\n- b\n",
-		foldList([]string{"1", "2", "3", "4", "5", "6", "7"}):                   "- 1\n- 2\n- 3\n- 4\n- 5\n- and 2 more\n- 6\n- 7\n",
-		what("Flight to Lisbon, 2025-07-08 to 2025-07-15"):                      "Flight to Lisbon",
-		what("Hotel in Denver, 3 nights, 2025-04-18 to 2025-04-21"):             "Hotel in Denver, 3 nights",
-		what("Desk | chair [x](https://example.com)"):                           "Desk chair x",
-		link("receipt", "", "https://mail.example/m/1"):                         " [receipt](https://mail.example/m/1)",
-		link("receipt", "message://%3Cm1@mail.example%3E", "https://x.example"): " [receipt](message://%3Cm1@mail.example%3E)",
-		link("receipt", "javascript:alert(1)", "data:text/html,x"):              "",
-		link("receipt", "https://x.example/a) [more](https://evil.example", ""): "",
+		foldTable([]item{{colWho: "a"}, {colWho: "b", colCount: "2"}}):                                                             "| Who | Count |\n| --- | ---: |\n| **a** |  |\n| **b** | 2 |\n",
+		foldTable([]item{{colWho: "1"}, {colWho: "2"}, {colWho: "3"}, {colWho: "4"}, {colWho: "5"}, {colWho: "6"}, {colWho: "7"}}): "| Who |\n| --- |\n| **1** |\n| **2** |\n| **3** |\n| **4** |\n| **5** |\n\n- and 2 more\n\n| Who |\n| --- |\n| **6** |\n| **7** |\n",
+		what("Flight to Lisbon, 2025-07-08 to 2025-07-15"):                                                                         "Flight to Lisbon",
+		what("Hotel in Denver, 3 nights, 2025-04-18 to 2025-04-21"):                                                                "Hotel in Denver, 3 nights",
+		what("Desk | chair [x](https://example.com)"):                                                                              "Desk chair x",
+		link("receipt", "", "https://mail.example/m/1"):                                                                            " [receipt](https://mail.example/m/1)",
+		link("receipt", "message://%3Cm1@mail.example%3E", "https://x.example"):                                                    " [receipt](message://%3Cm1@mail.example%3E)",
+		link("receipt", "javascript:alert(1)", "data:text/html,x"):                                                                 "",
+		link("receipt", "https://x.example/a) [more](https://evil.example", ""):                                                    "",
 	} {
 		if got != want {
 			t.Errorf("got %q, want %q", got, want)
@@ -167,8 +167,8 @@ func TestWriteOtherCurrencies(t *testing.T) {
 		"| Jan   | 1.250 KWD | ████████████████████ | Dates         |",
 		"### By month (no currency named)\n",
 		"| Jan   |  7.00 | ████████████████████ | Corner Shop   |",
-		"- **Sakura Inn**: Hotel in Kyoto, 2 nights deal for [amount removed], 25,600 JPY, 9 Jan [receipt](message://%3Cm1@mail.example%3E)",
-		"- **Souk Al Mubarakiya** 1.250 KWD (1 order)",
+		"| 9 Jan | **Sakura Inn** | Hotel in Kyoto, 2 nights deal for [amount removed] | 25,600 JPY | [receipt](message://%3Cm1@mail.example%3E) |",
+		"| **Souk Al Mubarakiya** | 1.250 KWD | 1 |",
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("the review lacks %q:\n%s", want, md)

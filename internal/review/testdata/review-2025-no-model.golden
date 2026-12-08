@@ -51,101 +51,142 @@ In EUR you spent **1,654.65 EUR**, and got **140.00 EUR** back in 1 refund: **1,
 | Dining and takeout |   254.65 EUR |   15% | ████                 |
 
 ### Where it went
-- **Fabrikam Electronics** 2,698.99 USD (2 orders)
-- **Northwind Market** 2,365.16 USD (48 orders)
-- **Contoso Air** 2,150.00 USD (3 orders)
-- **Litware Home** 951.50 USD (5 orders)
-- **Fabrikam Insurance** 842.00 USD (1 order)
+| Who | Amount | Count |
+| --- | ---: | ---: |
+| **Fabrikam Electronics** | 2,698.99 USD | 2 |
+| **Northwind Market** | 2,365.16 USD | 48 |
+| **Contoso Air** | 2,150.00 USD | 3 |
+| **Litware Home** | 951.50 USD | 5 |
+| **Fabrikam Insurance** | 842.00 USD | 1 |
+
 - and 11 more
-- **Woodgrove Outfitters** 788.00 USD (6 orders)
-- **Tailspin Hotels** 775.00 USD (2 orders)
-- **Northwind Internet** 768.00 USD (12 orders)
-- **Tailspin Pizza** 390.18 USD (12 orders)
-- **Proseware Relief Fund** 350.00 USD (3 orders)
-- **Adatum Dental** 290.00 USD (3 orders)
-- **Contoso Kitchen** 236.00 USD (4 orders)
-- **StreamCo** 181.88 USD (12 orders)
-- **CloudBox** 127.88 USD (12 orders)
-- **Lingo** 71.92 USD (8 orders)
-- **Litware Domains** 18.00 USD (1 order)
+
+| Who | Amount | Count |
+| --- | ---: | ---: |
+| **Woodgrove Outfitters** | 788.00 USD | 6 |
+| **Tailspin Hotels** | 775.00 USD | 2 |
+| **Northwind Internet** | 768.00 USD | 12 |
+| **Tailspin Pizza** | 390.18 USD | 12 |
+| **Proseware Relief Fund** | 350.00 USD | 3 |
+| **Adatum Dental** | 290.00 USD | 3 |
+| **Contoso Kitchen** | 236.00 USD | 4 |
+| **StreamCo** | 181.88 USD | 12 |
+| **CloudBox** | 127.88 USD | 12 |
+| **Lingo** | 71.92 USD | 8 |
+| **Litware Domains** | 18.00 USD | 1 |
 
 ### Where it went (EUR)
-- **Tailspin Hotels** 1,260.00 EUR (1 order)
-- **Tasca Alfama** 254.65 EUR (5 orders)
-- **Lisboa Tours** 140.00 EUR (1 order)
+| Who | Amount | Count |
+| --- | ---: | ---: |
+| **Tailspin Hotels** | 1,260.00 EUR | 1 |
+| **Tasca Alfama** | 254.65 EUR | 5 |
+| **Lisboa Tours** | 140.00 EUR | 1 |
 
 ### Biggest single purchases
-- **Fabrikam Electronics**: Fabrikam laptop, 1,899.99 USD, 28 Nov [receipt](message://%3Cm0123@mail.example%3E)
-- **Contoso Air**: Flight to Lisbon, 1,420.00 USD, 3 Apr [receipt](message://%3Cm0134@mail.example%3E)
-- **Fabrikam Insurance**: Home insurance, 842.00 USD, 14 Mar [receipt](message://%3Cm0110@mail.example%3E)
-- **Fabrikam Electronics**: Phone upgrade, 799.00 USD, 19 Sep [receipt](message://%3Cm0122@mail.example%3E)
-- **Tailspin Hotels**: Hotel in Denver, 3 nights, 540.00 USD, 4 Mar [receipt](message://%3Cm0133@mail.example%3E)
+| When | Who | What | Amount | Link |
+| --- | --- | --- | ---: | --- |
+| 28 Nov | **Fabrikam Electronics** | Fabrikam laptop | 1,899.99 USD | [receipt](message://%3Cm0123@mail.example%3E) |
+| 3 Apr | **Contoso Air** | Flight to Lisbon | 1,420.00 USD | [receipt](message://%3Cm0134@mail.example%3E) |
+| 14 Mar | **Fabrikam Insurance** | Home insurance | 842.00 USD | [receipt](message://%3Cm0110@mail.example%3E) |
+| 19 Sep | **Fabrikam Electronics** | Phone upgrade | 799.00 USD | [receipt](message://%3Cm0122@mail.example%3E) |
+| 4 Mar | **Tailspin Hotels** | Hotel in Denver, 3 nights | 540.00 USD | [receipt](message://%3Cm0133@mail.example%3E) |
+
 - and 15 more
-- **Contoso Air**: Flight to Denver, 420.00 USD, 3 Mar [receipt](message://%3Cm0132@mail.example%3E)
-- **Litware Home**: Desk chair, 389.00 USD, 11 Mar [receipt](message://%3Cm0112@mail.example%3E)
-- **Contoso Air**: Flight to Chicago, 310.00 USD, 15 Sep [receipt](message://%3Cm0137@mail.example%3E)
-- **Tailspin Hotels**: Hotel in Chicago, 2 nights, 235.00 USD, 16 Sep [receipt](message://%3Cm0138@mail.example%3E)
-- **Woodgrove Outfitters**: Back-to-school clothes, 231.00 USD, 16 Aug [receipt](message://%3Cm0119@mail.example%3E)
-- **Litware Home**: Winter coats, 214.00 USD, 9 Jan [receipt](message://%3Cm0111@mail.example%3E)
-- **Woodgrove Outfitters**: Rain jacket, 189.00 USD, 25 Jan [receipt](message://%3Cm0116@mail.example%3E)
-- **Litware Home**: Bookshelf, 158.00 USD, 9 Dec [receipt](message://%3Cm0115@mail.example%3E)
-- **Proseware Relief Fund**: Donation to the relief fund, 150.00 USD, 1 Sep [receipt](message://%3Cm0130@mail.example%3E)
-- **Woodgrove Outfitters**: Gift scarves, 142.50 USD, 13 Dec [receipt](message://%3Cm0121@mail.example%3E)
-- **Litware Home**: Garden supplies, 126.50 USD, 17 May [receipt](message://%3Cm0113@mail.example%3E)
-- **Adatum Dental**: Dental check-up, 120.00 USD, 18 Jun [receipt](message://%3Cm0127@mail.example%3E)
-- **Proseware Relief Fund**: Donation to the relief fund, 100.00 USD, 1 Apr [receipt](message://%3Cm0129@mail.example%3E)
-- **Proseware Relief Fund**: Donation to the relief fund, 100.00 USD, 1 Dec [receipt](message://%3Cm0131@mail.example%3E)
-- **Woodgrove Outfitters**: Wool sweater, 99.00 USD, 29 Nov [receipt](message://%3Cm0120@mail.example%3E)
+
+| When | Who | What | Amount | Link |
+| --- | --- | --- | ---: | --- |
+| 3 Mar | **Contoso Air** | Flight to Denver | 420.00 USD | [receipt](message://%3Cm0132@mail.example%3E) |
+| 11 Mar | **Litware Home** | Desk chair | 389.00 USD | [receipt](message://%3Cm0112@mail.example%3E) |
+| 15 Sep | **Contoso Air** | Flight to Chicago | 310.00 USD | [receipt](message://%3Cm0137@mail.example%3E) |
+| 16 Sep | **Tailspin Hotels** | Hotel in Chicago, 2 nights | 235.00 USD | [receipt](message://%3Cm0138@mail.example%3E) |
+| 16 Aug | **Woodgrove Outfitters** | Back-to-school clothes | 231.00 USD | [receipt](message://%3Cm0119@mail.example%3E) |
+| 9 Jan | **Litware Home** | Winter coats | 214.00 USD | [receipt](message://%3Cm0111@mail.example%3E) |
+| 25 Jan | **Woodgrove Outfitters** | Rain jacket | 189.00 USD | [receipt](message://%3Cm0116@mail.example%3E) |
+| 9 Dec | **Litware Home** | Bookshelf | 158.00 USD | [receipt](message://%3Cm0115@mail.example%3E) |
+| 1 Sep | **Proseware Relief Fund** | Donation to the relief fund | 150.00 USD | [receipt](message://%3Cm0130@mail.example%3E) |
+| 13 Dec | **Woodgrove Outfitters** | Gift scarves | 142.50 USD | [receipt](message://%3Cm0121@mail.example%3E) |
+| 17 May | **Litware Home** | Garden supplies | 126.50 USD | [receipt](message://%3Cm0113@mail.example%3E) |
+| 18 Jun | **Adatum Dental** | Dental check-up | 120.00 USD | [receipt](message://%3Cm0127@mail.example%3E) |
+| 1 Apr | **Proseware Relief Fund** | Donation to the relief fund | 100.00 USD | [receipt](message://%3Cm0129@mail.example%3E) |
+| 1 Dec | **Proseware Relief Fund** | Donation to the relief fund | 100.00 USD | [receipt](message://%3Cm0131@mail.example%3E) |
+| 29 Nov | **Woodgrove Outfitters** | Wool sweater | 99.00 USD | [receipt](message://%3Cm0120@mail.example%3E) |
 
 ### Biggest single purchases (EUR)
-- **Tailspin Hotels**: Hotel in Lisbon, 7 nights, 1,260.00 EUR, 9 Jul [receipt](message://%3Cm0135@mail.example%3E)
-- **Lisboa Tours**: Tour in Lisbon, 140.00 EUR, 9 Jul [receipt](message://%3Cm0136@mail.example%3E)
-- **Tasca Alfama**: Dinner in Alfama, 88.40 EUR, 12 Jul [receipt](message://%3Cm0142@mail.example%3E)
-- **Tasca Alfama**: Dinner in Alfama, 62.00 EUR, 10 Jul [receipt](message://%3Cm0140@mail.example%3E)
-- **Tasca Alfama**: Dinner in Alfama, 41.00 EUR, 13 Jul [receipt](message://%3Cm0143@mail.example%3E)
+| When | Who | What | Amount | Link |
+| --- | --- | --- | ---: | --- |
+| 9 Jul | **Tailspin Hotels** | Hotel in Lisbon, 7 nights | 1,260.00 EUR | [receipt](message://%3Cm0135@mail.example%3E) |
+| 9 Jul | **Lisboa Tours** | Tour in Lisbon | 140.00 EUR | [receipt](message://%3Cm0136@mail.example%3E) |
+| 12 Jul | **Tasca Alfama** | Dinner in Alfama | 88.40 EUR | [receipt](message://%3Cm0142@mail.example%3E) |
+| 10 Jul | **Tasca Alfama** | Dinner in Alfama | 62.00 EUR | [receipt](message://%3Cm0140@mail.example%3E) |
+| 13 Jul | **Tasca Alfama** | Dinner in Alfama | 41.00 EUR | [receipt](message://%3Cm0143@mail.example%3E) |
+
 - and 2 more
-- **Tasca Alfama**: Dinner in Alfama, 38.50 EUR, 9 Jul [receipt](message://%3Cm0139@mail.example%3E)
-- **Tasca Alfama**: Dinner in Alfama, 24.75 EUR, 11 Jul [receipt](message://%3Cm0141@mail.example%3E)
+
+| When | Who | What | Amount | Link |
+| --- | --- | --- | ---: | --- |
+| 9 Jul | **Tasca Alfama** | Dinner in Alfama | 38.50 EUR | [receipt](message://%3Cm0139@mail.example%3E) |
+| 11 Jul | **Tasca Alfama** | Dinner in Alfama | 24.75 EUR | [receipt](message://%3Cm0141@mail.example%3E) |
 
 ### Refunds and returns
 3 refunds, **220.39 USD** back.
-- **Woodgrove Outfitters**: Returned rain jacket, 189.00 USD, 12 Feb [receipt](message://%3Cm0144@mail.example%3E)
-- **Tailspin Pizza**: Late delivery, 18.99 USD, 18 Dec [receipt](message://%3Cm0147@mail.example%3E)
-- **Northwind Market**: Missing item, 12.40 USD, 4 Aug [receipt](message://%3Cm0146@mail.example%3E)
+| When | Who | What | Amount | Link |
+| --- | --- | --- | ---: | --- |
+| 12 Feb | **Woodgrove Outfitters** | Returned rain jacket | 189.00 USD | [receipt](message://%3Cm0144@mail.example%3E) |
+| 18 Dec | **Tailspin Pizza** | Late delivery | 18.99 USD | [receipt](message://%3Cm0147@mail.example%3E) |
+| 4 Aug | **Northwind Market** | Missing item | 12.40 USD | [receipt](message://%3Cm0146@mail.example%3E) |
 
 1 refund, **140.00 EUR** back.
-- **Lisboa Tours**: Cancelled tour, 140.00 EUR, 11 Jul [receipt](message://%3Cm0145@mail.example%3E)
+| When | Who | What | Amount | Link |
+| --- | --- | --- | ---: | --- |
+| 11 Jul | **Lisboa Tours** | Cancelled tour | 140.00 EUR | [receipt](message://%3Cm0145@mail.example%3E) |
 
 1 return was started and no refund has arrived since:
-- **Litware Home**, 12 Sep [open](message://%3Cm0326@mail.example%3E)
+| When | Who | Link |
+| --- | --- | --- |
+| 12 Sep | **Litware Home** | [open](message://%3Cm0326@mail.example%3E) |
 
 ## Subscriptions
 5 active at year end, costing **1,303.64 USD** a year at today's prices.
 
 **Active (5)**
-- Fabrikam Insurance 842.00 USD a year
-- StreamCo 15.99 USD a month
-- CloudBox 11.99 USD a month
-- Lingo 8.99 USD a month
-- Litware Domains 18.00 USD a year
+
+| When | Who | What | Amount |
+| --- | --- | --- | ---: |
+| 14 Mar | **Fabrikam Insurance** | a year | 842.00 USD |
+| 12 Dec | **StreamCo** | a month | 15.99 USD |
+| 15 Dec | **CloudBox** | a month | 11.99 USD |
+| 22 Dec | **Lingo** | a month | 8.99 USD |
+| 2 Feb | **Litware Domains** | a year | 18.00 USD |
 
 **Started (1)**
-- Lingo
+
+| When | Who |
+| --- | --- |
+| 22 May | **Lingo** |
 
 **Cancelled (1)**
-- Contoso Kitchen
+
+| When | Who |
+| --- | --- |
+| 8 Apr | **Contoso Kitchen** |
 
 **Price rises (4)**
-- Litware Domains 17.00 USD to 18.00 USD (Feb)
-- Fabrikam Insurance 790.00 USD to 842.00 USD (Mar)
-- StreamCo 13.99 USD to 15.99 USD (Jun)
-- CloudBox 9.99 USD to 11.99 USD (Sep)
+
+| When | Who | What | Amount |
+| --- | --- | --- | ---: |
+| 2 Feb | **Litware Domains** | up from 17.00 USD | 18.00 USD |
+| 14 Mar | **Fabrikam Insurance** | up from 790.00 USD | 842.00 USD |
+| 12 Jun | **StreamCo** | up from 13.99 USD | 15.99 USD |
+| 15 Sep | **CloudBox** | up from 9.99 USD | 11.99 USD |
 
 ## Travel
 3 trips, 3 flights, 12 hotel nights.
-- **Denver**, 18 to 21 Apr: 2 bookings, 960.00 USD
-- **Lisbon**, 8 to 15 Jul: 3 bookings, 1,420.00 USD and 1,400.00 EUR
-- **Chicago**, 2 to 4 Oct: 2 bookings, 545.00 USD
+
+| When | Who | Amount | Count |
+| --- | --- | ---: | ---: |
+| 18 to 21 Apr | **Denver** | 960.00 USD | 2 |
+| 8 to 15 Jul | **Lisbon** | 1,420.00 USD and 1,400.00 EUR | 3 |
+| 2 to 4 Oct | **Chicago** | 545.00 USD | 2 |
 
 ## Deliveries
 - 6 shipping and delivery notices
@@ -168,7 +209,10 @@ In EUR you spent **1,654.65 EUR**, and got **140.00 EUR** back in 1 refund: **1,
 - Filing kept the Inbox under 20 messages on 334 of 365 days
 
 1 newsletter was never opened all year. Unsubscribing would cut about 48 emails.
-- The Daily Fable
+
+| Who |
+| --- |
+| **The Daily Fable** |
 
 ## For your accountant
 Not tax advice: a list of receipts that may matter.
@@ -180,7 +224,10 @@ Not tax advice: a list of receipts that may matter.
 ## Looking ahead to 2026
 - 3 subscriptions charge more often than once a year and carry on, about 36.97 USD a month
 - 2 renewals expected between January and March, 860.00 USD in total last time
-- **Litware Domains** around 2 Feb (last time 18.00 USD)
-- **Fabrikam Insurance** around 14 Mar (last time 842.00 USD)
+
+| When | Who | What | Amount |
+| --- | --- | --- | ---: |
+| around 2 Feb | **Litware Domains** | last time | 18.00 USD |
+| around 14 Mar | **Fabrikam Insurance** | last time | 842.00 USD |
 
 *Every number here was added up by sully from the receipts it found.*
