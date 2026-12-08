@@ -257,6 +257,16 @@ Models that "think" before they answer are fine. sully drops the thinking and ke
 it reads receipts with Ollama, it asks the model to skip the thinking: filling in a purchase does not
 need it, and on a thinking model it makes reading receipts two to four times faster.
 
+**Gemma 4** gets settings of its own, on Ollama, LM Studio and llama.cpp. Left to think, it can keep
+thinking until it runs out of room and write nothing; with thinking off at sully's usual low temperature,
+it can repeat the same lines without end. So sully asks it not to think (on Ollama and llama.cpp, which
+have a switch for it) and samples it the way Google recommends: temperature 1.0, top_p 0.95, top_k 64.
+In LM Studio, turn its "Enable Thinking" switch off yourself.
+
+Every answer from a model on this computer is capped at 65,536 tokens, thinking included. A brief needs
+far less; the cap only stops a model that is stuck repeating itself within minutes, and sully then says
+the model ran out of room.
+
 ### Give the model enough room
 
 A model can only hold so much text at once. This is its **context**, counted in tokens (a token is

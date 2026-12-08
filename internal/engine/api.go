@@ -56,10 +56,70 @@ type writeRequest struct {
 	Messages    []writeMessage `json:"messages"`
 	Temperature float64        `json:"temperature"`
 	Stream      bool           `json:"stream"`
+	// The fields below tune how the model writes; none of them gives it anything to call or fetch.
+	TopP               float64         `json:"top_p,omitempty"`
+	TopK               int             `json:"top_k,omitempty"`
+	MaxTokens          int             `json:"max_tokens,omitempty"`
+	ReasoningEffort    string          `json:"reasoning_effort,omitempty"`
+	ChatTemplateKwargs map[string]bool `json:"chat_template_kwargs,omitempty"`
 }
 
 // temperature is low so the same mail gives nearly the same brief (willy uses the same value).
 const temperature = 0.3
+
+// maxAnswerTokens caps one answer from a model on this computer. A brief rarely needs a tenth of it,
+// thinking included; the cap is there so a model that keeps repeating itself stops within minutes and
+// says so, instead of holding the computer for an hour.
+const maxAnswerTokens = 65536
+
+// local reports whether the engine is a model server on this computer, which accepts the sampling
+// fields llama.cpp knows (top_k among them).
+func (a API) local() bool {
+	return a.Preset == config.PresetOllama || a.Preset == config.PresetLMStudio || a.Preset == config.PresetLlamaCpp
+}
+
+// gemma4 reports whether the model is Google's Gemma 4, by its name: gemma4:26b-mlx, gemma-4-31b-it ...
+func (a API) gemma4() bool {
+	m := strings.ToLower(a.Model)
+	return strings.Contains(m, "gemma4") || strings.Contains(m, "gemma-4")
+}
+
+// newRequest is the writing request for this engine and model, with no answer shape.
+//
+// Gemma 4 needs its own settings, found on real mail: given room to think it thinks until it runs out
+// of room and writes nothing, and with thinking off at sully's low temperature it can repeat the same
+// lines without end. So it is asked not to think (on Ollama with reasoning_effort, on llama.cpp with
+// the chat template's enable_thinking) and is sampled as Google recommends for every use: temperature
+// 1.0, top_p 0.95, top_k 64.
+func (a API) newRequest(system, instruction, input string) writeRequest {
+	req := writeRequest{
+		Model: a.Model,
+		Messages: []writeMessage{
+			{Role: "system", Content: system},
+			{Role: "user", Content: instruction + "\n\n" + input},
+		},
+		Temperature: temperature,
+	}
+	if !a.local() {
+		return req
+	}
+	req.MaxTokens = maxAnswerTokens
+	if a.gemma4() {
+		req.Temperature, req.TopP, req.TopK = 1.0, 0.95, 64
+		a.noThinking(&req)
+	}
+	return req
+}
+
+// noThinking asks the server to let the model answer without thinking first, where sully knows how.
+func (a API) noThinking(req *writeRequest) {
+	switch a.Preset {
+	case config.PresetOllama:
+		req.ReasoningEffort = "none"
+	case config.PresetLlamaCpp:
+		req.ChatTemplateKwargs = map[string]bool{"enable_thinking": false}
+	}
+}
 
 // serverError reads the "error" field of an answer, which is an object on OpenAI-style servers and
 // plain text on some others. Message is read to tell one kind of failure from another (see refusal) and
@@ -94,16 +154,9 @@ type writeResponse struct {
 }
 
 // Request returns the exact JSON body Complete sends. It is exported so a test can prove the body
-// holds only model, messages, temperature and stream.
+// holds only model, messages, sampling and length settings, and stream.
 func (a API) Request(system, instruction, input string) ([]byte, error) {
-	return json.Marshal(writeRequest{
-		Model: a.Model,
-		Messages: []writeMessage{
-			{Role: "system", Content: system},
-			{Role: "user", Content: instruction + "\n\n" + input},
-		},
-		Temperature: temperature,
-	})
+	return json.Marshal(a.newRequest(system, instruction, input))
 }
 
 // Complete sends the instructions and the text, and returns what the model wrote. The model gets no
@@ -145,8 +198,7 @@ func (a API) post(ctx context.Context, body []byte) (string, error) {
 // for tools or functions either: response_format only says what shape the answer takes.
 type jsonRequest struct {
 	writeRequest
-	ResponseFormat  responseFormat `json:"response_format"`
-	ReasoningEffort string         `json:"reasoning_effort,omitempty"`
+	ResponseFormat responseFormat `json:"response_format"`
 }
 
 type responseFormat struct {
@@ -163,14 +215,7 @@ type jsonSchema struct {
 // JSONRequest returns the exact JSON body CompleteJSON sends.
 func (a API) JSONRequest(system, instruction, input string, schema json.RawMessage) ([]byte, error) {
 	req := jsonRequest{
-		writeRequest: writeRequest{
-			Model: a.Model,
-			Messages: []writeMessage{
-				{Role: "system", Content: system},
-				{Role: "user", Content: instruction + "\n\n" + input},
-			},
-			Temperature: temperature,
-		},
+		writeRequest:   a.newRequest(system, instruction, input),
 		ResponseFormat: responseFormat{Type: "json_schema", JSONSchema: jsonSchema{Name: "answer", Strict: true, Schema: schema}},
 	}
 	// A model that thinks before it answers (qwen, deepseek, gpt-oss) spends most of its time on that
