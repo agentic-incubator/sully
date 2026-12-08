@@ -119,8 +119,14 @@ same way. Where the rest goes depends on the format:
 - **Obsidian:** each fold is a callout that starts closed.
 - **Notion:** each fold is a toggle.
 
+A section never gives up its first items to save space. When a daily brief runs past its length, only
+the reference lists (Attachments, Newsletters, Code, Unsubscribe) show fewer, with every item still under
+their folds. The model is asked to list every item worth listing up to each section's limit, never to cut
+a list short; if it still says it left some out, the section says so in a line of its own.
+
 A weekly brief lets the model write up to twice as many items under the folds as a daily one, and a
-monthly brief three times as many, since a longer span has more worth keeping.
+monthly brief three times as many, since a longer span has more worth keeping. Neither has a length in
+lines.
 
 Every brief ends with a line on how it was made: how long it took, the model, how many calls, about how
 many words (tokens) went in and out, how many messages the model saw, and how many receipts were read.

@@ -187,7 +187,11 @@ func TestForRhythm(t *testing.T) {
 			if s.WrittenBy == ByModel {
 				want = was.Write * times
 			}
-			if s.Show != was.Show || s.Write != want || got.Lines != r.Lines {
+			wantLines := r.Lines
+			if times > 1 {
+				wantLines = 0
+			}
+			if s.Show != was.Show || s.Write != want || got.Lines != wantLines {
 				t.Errorf("%s %s: show %d write %d, want show %d write %d", rhythm, s.Name, s.Show, s.Write, was.Show, want)
 			}
 		}

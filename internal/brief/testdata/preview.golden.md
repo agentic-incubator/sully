@@ -11,14 +11,17 @@ Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venu
 - **Acme billing** (Outlook, VIP): disputes invoice 2291 for $3,400.00 and asks for a call this week. [open](https://example.com/sample-mail/11)
 - **Dana Reyes** (Gmail, VIP): confirm the venue deposit of $450.00 by Monday, or the venue releases the date. [open](https://example.com/sample-mail/1)
 - **Sam Okafor** (Gmail): which logo, A or B? The printer needs to know by Wednesday. [open](https://example.com/sample-mail/2)
-- and 4 more
+- **Priya Nair** (Gmail): dinner on Friday at 19:00? She books if you say yes before Thursday. [open](https://example.com/sample-mail/3)
+- **Riley Chen** (Outlook, cc): wants sign-off on the Q1 plan by Thu 10 Dec, 14:00. [open](https://example.com/sample-mail/12)
+- and 2 more
 
 ## Dates and deadlines (5)
 
 - **Mon 7 Dec**: venue deposit to confirm (Dana Reyes)
 - **Tue 8 Dec**: school trip form due back (Marco Rossi)
 - **Wed 9 Dec**: comments on the offsite agenda (Elena Petrova)
-- and 2 more
+- **Thu 10 Dec, 14:00**: Q1 plan sign-off, and the quarterly review with Acme (Riley Chen, Jordan Lee)
+- **Tue 29 Dec**: cabinets arrive, the garage must be free (Tom Becker)
 
 ## Calendar (1)
 
@@ -33,7 +36,8 @@ Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venu
 - **Litware Home**: 129.00 USD · Sat 5 Dec · order LH-5521 · [receipt](https://example.com/sample-mail/28)
 - **Contoso Air**: 212.00 USD · refund · cancelled seat upgrade · Fri 4 Dec · [receipt](https://example.com/sample-mail/26)
 - **Fable Books**: 18.40 USD · Fri 4 Dec · order 77120 · [receipt](https://example.com/sample-mail/25)
-- and 2 more
+- **Northwind Internet**: 64.00 USD · internet, December · Fri 4 Dec · [receipt](https://example.com/sample-mail/24)
+- **StreamCo**: Your StreamCo price changes from $13.99 to $15.99 on 12 December · no amount read · Fri 4 Dec · [open](https://example.com/sample-mail/27)
 
 *Totals of the amounts above: 4 receipts, 211.40 USD spent, 212.00 USD back.*
 
@@ -106,4 +110,4 @@ These sent list, automated or vendor mail and gave no way to unsubscribe. Your m
 
 *Filed: 39 into 2026/12. Kept in Inbox by rules: 12.*
 
-*Written in 0 s by ollama; 1 call, about 6,433 tokens in and 1,212 out; 29 messages shown to the model, 18 with their text.*
+*Written in 0 s by ollama; 1 call, about 6,453 tokens in and 1,212 out; 29 messages shown to the model, 18 with their text.*

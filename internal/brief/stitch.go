@@ -194,9 +194,9 @@ func chatter(text string) bool {
 	return false
 }
 
-// write lays the brief out, and lowers the number of items each section shows until the whole fits the
-// recipe's length. The reference lists (attachments, newsletters, code, unsubscribe) give up their lines
-// first, down to one item each; only then do the sections about what needs the reader get shorter.
+// write lays the brief out. When it is longer than the recipe's length, the reference lists
+// (attachments, newsletters, code, unsubscribe) show fewer items, down to none, with every item still
+// under their folds. The sections about what needs the reader always show their first Show items.
 func (st *stitcher) write() string {
 	text := st.layout(0, 0)
 	if st.r.Lines <= 0 {
@@ -215,9 +215,7 @@ func (st *stitcher) write() string {
 		}
 		text = st.layout(ref, 0)
 	}
-	for limit := highest - 1; limit >= 1 && visibleLines(text) > st.r.Lines; limit-- {
-		text = st.layout(ref, limit)
-	}
+	// The other sections keep showing Show items: what does not fit is behind the folds already.
 	return text
 }
 
@@ -363,8 +361,8 @@ func (st *stitcher) section(s recipe.Section, limit int) (string, int) {
 		sec = &sectionText{}
 	}
 	var out strings.Builder
-	n := len(sec.items) + len(sec.rows) + sec.more
-	more := sec.more
+	n := len(sec.items) + len(sec.rows)
+	more := 0 // the fold counts only items that are there; a model's own "and 12 more" is said apart
 
 	show := s.Show
 	if limit > 0 && show > limit {
@@ -412,6 +410,10 @@ func (st *stitcher) section(s recipe.Section, limit int) (string, int) {
 		for _, it := range hidden {
 			st.item(&out, it)
 		}
+	}
+	if sec.more > 0 && out.Len() > 0 {
+		// The model said there were more and did not write them: say so, and count only what is here.
+		out.WriteString("\nThe model left " + count(sec.more, "more item") + " out of this section.\n")
 	}
 	return out.String(), n
 }

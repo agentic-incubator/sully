@@ -779,7 +779,7 @@ func TestPreview(t *testing.T) {
 	for _, want := range []string{
 		previewNotice,
 		"60 messages in 2 accounts",
-		"## Needs you (7)", "- and 4 more",
+		"## Needs you (7)", "- and 2 more",
 		"[open](https://example.com/sample-mail/11)", // #m1 is the sample's message 11
 		"[unsubscribe](https://streamco.example.com/unsubscribe?u=42)",
 		"## Heads-up (3)", "Prize desk", "Deals",

@@ -437,10 +437,12 @@ func TestWriteInParts(t *testing.T) {
 	}
 	more := 2 * len(model.calls)
 	sec, _ := r.Section(recipe.NeedsYou)
-	wantHeading := "## Needs you (" + itoa(listed+more) + ")"
-	wantMore := "- and " + itoa(listed-sec.Show+more) + " more\n"
-	if !strings.Contains(md, wantHeading) || strings.Count(md, " more\n") != 1 || !strings.Contains(md, wantMore) {
-		t.Errorf("want %q and one line %q:\n%s", wantHeading, wantMore, md)
+	// The fold counts only the items that are there; what the parts said they left out is said apart.
+	wantHeading := "## Needs you (" + itoa(listed) + ")"
+	wantMore := "- and " + itoa(listed-sec.Show) + " more\n"
+	wantLeft := "The model left " + itoa(more) + " more items out of this section."
+	if !strings.Contains(md, wantHeading) || strings.Count(md, " more\n") != 1 || !strings.Contains(md, wantMore) || !strings.Contains(md, wantLeft) {
+		t.Errorf("want %q, one line %q and %q:\n%s", wantHeading, wantMore, wantLeft, md)
 	}
 	if rows := strings.Count(md, "| row of part "); rows != len(model.calls) {
 		t.Errorf("%d table rows, want %d", rows, len(model.calls))
@@ -510,10 +512,11 @@ func TestLengthBudget(t *testing.T) {
 	if !strings.Contains(md, "## Needs you (12)") || visible(md, "Needs you") != 4 || !strings.Contains(md, "- and 9 more\n") {
 		t.Errorf("want three items and a fold line in each section:\n%.500s", md)
 	}
-	// Nine long sections do not: each shows one item, and the rest waits under its fold.
+	// Nine long sections do not fit, and still each shows its three items: what does not fit is under
+	// the folds already, and a list never gives up its first items to save space.
 	md = write(9)
-	if visible(md, "Needs you") != 2 || visible(md, "Security") != 2 || strings.Count(md, "- and 11 more\n") != 9 {
-		t.Errorf("want one item and a fold line in each section:\n%.500s", md)
+	if visible(md, "Needs you") != 4 || visible(md, "Security") != 4 || strings.Count(md, "- and 9 more\n") != 9 {
+		t.Errorf("want three items and a fold line in each section:\n%.500s", md)
 	}
 }
 
