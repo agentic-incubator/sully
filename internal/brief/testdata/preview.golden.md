@@ -30,12 +30,12 @@ Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venu
 
 ## Money (5)
 
-- **Litware Home**: $129.00 · Sat 5 Dec · order LH-5521 · [receipt](https://example.com/sample-mail/28)
-- **Contoso Air**: $212.00 · refund · cancelled seat upgrade · Fri 4 Dec · [receipt](https://example.com/sample-mail/26)
-- **Fable Books**: $18.40 · Fri 4 Dec · order 77120 · [receipt](https://example.com/sample-mail/25)
+- **Litware Home**: 129.00 USD · Sat 5 Dec · order LH-5521 · [receipt](https://example.com/sample-mail/28)
+- **Contoso Air**: 212.00 USD · refund · cancelled seat upgrade · Fri 4 Dec · [receipt](https://example.com/sample-mail/26)
+- **Fable Books**: 18.40 USD · Fri 4 Dec · order 77120 · [receipt](https://example.com/sample-mail/25)
 - and 2 more
 
-*Totals of the amounts above: 4 receipts, $211.40 spent, $212.00 back.*
+*Totals of the amounts above: 4 receipts, 211.40 USD spent, 212.00 USD back.*
 
 ## Subscriptions (3)
 
@@ -106,4 +106,4 @@ These sent list, automated or vendor mail and gave no way to unsubscribe. Your m
 
 *Filed: 39 into 2026/12. Kept in Inbox by rules: 12.*
 
-*Written in 0 s by ollama; 1 call, about 6,366 tokens in and 1,212 out; 29 messages shown to the model, 18 with their text.*
+*Written in 0 s by ollama; 1 call, about 6,433 tokens in and 1,212 out; 29 messages shown to the model, 18 with their text.*

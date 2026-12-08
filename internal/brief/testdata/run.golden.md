@@ -20,9 +20,9 @@ Dana Reyes needs the venue deposit confirmed by Mon 7 Dec.
 
 ## Money (1)
 
-- **Northwind Internet**: $64.00 · Fri 4 Dec · [receipt](message://%3Cm4@mail.example.org%3E)
+- **Northwind Internet**: 64.00 USD · Fri 4 Dec · [receipt](message://%3Cm4@mail.example.org%3E)
 
-*Totals of the amounts above: 1 receipt, $64.00 spent.*
+*Totals of the amounts above: 1 receipt, 64.00 USD spent.*
 
 ## Subscriptions (1)
 
@@ -58,4 +58,4 @@ Dana Reyes needs the venue deposit confirmed by Mon 7 Dec.
 
 *Filed: 6 into 2026/12. Kept in Inbox by rules: 3.*
 
-*Written in 0 s by test-model (ollama); 1 call, about 3,602 tokens in and 464 out; 9 messages shown to the model, 5 with their text.*
+*Written in 0 s by test-model (ollama); 1 call, about 3,669 tokens in and 464 out; 9 messages shown to the model, 5 with their text.*

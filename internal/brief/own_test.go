@@ -296,13 +296,13 @@ func TestMoneyCitesEachAmount(t *testing.T) {
 	}
 	sec := ownOf(t, b, recipe.Money)
 	want := []string{
-		"**Contoso Air**: $212.00 · refund · Sat 5 Dec · [receipt](#m10)",
-		"**Northwind Internet**: $64.00 · Fri 4 Dec · [receipt](#m11)",
+		"**Contoso Air**: 212.00 USD · refund · Sat 5 Dec · [receipt](#m10)",
+		"**Northwind Internet**: 64.00 USD · Fri 4 Dec · [receipt](#m11)",
 	}
 	if !reflect.DeepEqual(texts(sec), want) {
 		t.Errorf("money = %q\nwant    %q", texts(sec), want)
 	}
-	wantTail := []string{"*Totals of the amounts above: 2 receipts, $64.00 spent, $212.00 back.*", "*3 receipts were not read for amounts yet; `sully extract` reads them.*"}
+	wantTail := []string{"*Totals of the amounts above: 2 receipts, 64.00 USD spent, 212.00 USD back.*", "*3 receipts were not read for amounts yet; `sully extract` reads them.*"}
 	if !reflect.DeepEqual(sec.tail, wantTail) {
 		t.Errorf("tail = %q", sec.tail)
 	}

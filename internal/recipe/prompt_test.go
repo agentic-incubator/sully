@@ -87,7 +87,7 @@ func TestPromptHoldsTheHouseRules(t *testing.T) {
 			"the answer first":             {"The answer first", "most urgent item comes first"},
 			"fixed order and headings":     {"Fixed headings, fixed order", "exact `## ` heading", "sully counts the items and adds it", "Leave out a section with nothing in it"},
 			"one item, one line":           {"One item, one line", "who or what in bold", "ends with the open link", "indented second line", "never in a paragraph"},
-			"numbers in tables":            {"Numbers in tables", "right-aligned", "always shows its currency"},
+			"numbers in tables":            {"Numbers in tables", "right-aligned", "three-letter currency code", "Never a sign"},
 			"real dates":                   {"Real dates", `Never write only "tomorrow"`},
 			"a length budget":              {"A length budget", "and 12 more"},
 			"no noise":                     {"No emoji", "no exclamation marks", "no filler"},

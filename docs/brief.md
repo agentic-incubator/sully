@@ -16,7 +16,7 @@ Dana Reyes needs the venue deposit confirmed by Mon 7 Dec.
 
 ## Needs you (2)
 
-- **Dana Reyes** (Gmail, VIP): can you confirm the venue deposit of $450.00 by Mon 7 Dec? [open](message://...)
+- **Dana Reyes** (Gmail, VIP): can you confirm the venue deposit of 450.00 USD by Mon 7 Dec? [open](message://...)
 - **Riley Chen** (Outlook, cc): wants sign-off on the Q1 plan by Thu 10 Dec, 14:00. [open](message://...)
 
 ## Dates and deadlines (2)
@@ -76,8 +76,8 @@ read from each receipt by your model (as `sully extract` does), so every amount 
 for you to check, and sully adds up the totals itself.
 
 - **Money** reads the receipts in the brief's span for amounts first (at most 60 a brief, and only when
-  your model may read mail text), then lists one purchase a line, newest first. Every amount carries a
-  `receipt` link to the mail it came from, and the totals line adds up only the lines shown. Receipts
+  your model may read mail text), then lists one purchase a line, newest first. Every amount reads the same way,
+  number then currency code (`1,234.56 USD`), and carries a `receipt` link to the mail it came from, and the totals line adds up only the lines shown. Receipts
   not read yet are listed with "no amount read", and a last line says how many are left for
   `sully extract`.
 - **Calendar** lists mail about meetings: subjects that start "Invitation:", "Updated invitation:",

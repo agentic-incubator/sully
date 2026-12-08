@@ -138,14 +138,14 @@ func TestExtractAndReview(t *testing.T) {
 		}
 	}
 	money := path(t, v, "money").([]any)
-	if len(money) != 1 || path(t, money[0], "currency") != "USD" || path(t, money[0], "spent_minor") != float64(18090) || path(t, money[0], "spent") != "$180.90" ||
+	if len(money) != 1 || path(t, money[0], "currency") != "USD" || path(t, money[0], "spent_minor") != float64(18090) || path(t, money[0], "spent") != "180.90 USD" ||
 		path(t, money[0], "purchases") != float64(3) {
 		t.Errorf("the review's money: %v", money)
 	}
 	files := filesIn(t, out)
 	md, page := files["review-2025.md"], files["review-2025.html"]
-	if len(files) != 2 || !strings.Contains(md, "$180.90") || !strings.Contains(md, "Northwind Market") || !strings.Contains(md, "A steady year") ||
-		strings.Contains(md, "9,999") || !strings.Contains(page, "<html") || !strings.Contains(page, "$180.90") {
+	if len(files) != 2 || !strings.Contains(md, "180.90 USD") || !strings.Contains(md, "Northwind Market") || !strings.Contains(md, "A steady year") ||
+		strings.Contains(md, "9,999") || !strings.Contains(page, "<html") || !strings.Contains(page, "180.90 USD") {
 		t.Errorf("the review's files: %v\n%s", len(files), md)
 	}
 	if len(opened) != 1 || opened[0] != filepath.Join(out, "review-2025.html") {
@@ -172,10 +172,10 @@ func TestExtractAndReview(t *testing.T) {
 	other := filepath.Join(t.TempDir(), "elsewhere")
 	res = w.ok("review", "--year", "2025", "--no-model", "--out", other)
 	if !strings.Contains(res.stdout, "Wrote the review of 2025: 3 receipts from 2 merchants.") || !strings.Contains(res.stdout, filepath.Join(other, "review-2025.html")) ||
-		!strings.Contains(res.stdout, "$180.90 spent") {
+		!strings.Contains(res.stdout, "180.90 USD spent") {
 		t.Errorf("review --no-model:\n%s", res.stdout)
 	}
-	if plain := filesIn(t, other)["review-2025.md"]; !strings.Contains(plain, "$180.90") || strings.Contains(plain, "A steady year") {
+	if plain := filesIn(t, other)["review-2025.md"]; !strings.Contains(plain, "180.90 USD") || strings.Contains(plain, "A steady year") {
 		t.Errorf("the review without the model:\n%s", plain)
 	}
 	if _, chats = m.sent(); len(chats) != 4 {

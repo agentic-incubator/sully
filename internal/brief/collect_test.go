@@ -287,8 +287,8 @@ func TestCollectPurchasesAndKept(t *testing.T) {
 	// whose mail sully cannot find is not shown at all. The totals add up what is listed.
 	money := b.own[recipe.Money]
 	if money == nil || len(money.items) != 1 ||
-		money.items[0].text != "**Northwind Internet**: $64.00 · Fri 4 Dec · order NW-2291 · [receipt](#m10)" ||
-		!reflect.DeepEqual(money.tail, []string{"*Totals of the amounts above: 1 receipt, $64.00 spent.*"}) {
+		money.items[0].text != "**Northwind Internet**: 64.00 USD · Fri 4 Dec · order NW-2291 · [receipt](#m10)" ||
+		!reflect.DeepEqual(money.tail, []string{"*Totals of the amounts above: 1 receipt, 64.00 USD spent.*"}) {
 		t.Errorf("money = %+v", money)
 	}
 	if len(logged) != 1 || !strings.Contains(logged[0], "the filer is busy") || b.Data.Kept != nil {
@@ -411,9 +411,9 @@ func TestAmount(t *testing.T) {
 		currency string
 		want     string
 	}{
-		{6400, "USD", "$64.00"}, {123456789, "usd", "$1,234,567.89"}, {5, "USD", "$0.05"}, {-21200, "USD", "-$212.00"},
-		{1299, "EUR", "€12.99"}, {1599, "GBP", "£15.99"}, {1234500, "CAD", "CAD 12,345.00"}, {1500, "JPY", "JPY 1,500"},
-		{12345, "KWD", "KWD 12.345"}, {990, "", "9.90"},
+		{6400, "USD", "64.00 USD"}, {123456789, "usd", "1,234,567.89 USD"}, {5, "USD", "0.05 USD"}, {-21200, "USD", "-212.00 USD"},
+		{1299, "EUR", "12.99 EUR"}, {1599, "GBP", "15.99 GBP"}, {1234500, "CAD", "12,345.00 CAD"}, {1500, "JPY", "1,500 JPY"},
+		{12345, "KWD", "12.345 KWD"}, {990, "", "9.90"},
 	}
 	for _, tc := range cases {
 		if got := amount(tc.minor, tc.currency); got != tc.want {

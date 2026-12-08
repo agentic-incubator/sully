@@ -166,7 +166,7 @@ func TestWriteGolden(t *testing.T) {
 	}
 
 	// What the model must not get away with.
-	for _, bad := range []string{"$999.00", "Mystery fee", "Prizes", "Claim your prize", "All clear", "<think>", "#m", "#u", "- None", "At a glance"} {
+	for _, bad := range []string{"999.00 USD", "Mystery fee", "Prizes", "Claim your prize", "All clear", "<think>", "#m", "#u", "- None", "At a glance"} {
 		if strings.Contains(md, bad) {
 			t.Errorf("the brief still holds %q", bad)
 		}
@@ -177,7 +177,7 @@ func TestWriteGolden(t *testing.T) {
 		"## Needs you (2)\n\n- **Dana Reyes** (Gmail, VIP): can you confirm the venue deposit of $450.00 by Mon 7 Dec? [open](message://%3Cm1@mail.example.org%3E)\n  The details are at https://example.com/venue.\n",
 		"- **Sam Okafor**: you asked for the kitchen quote on Mon 30 Nov. [open](message://%3Cm6@mail.example.org%3E)\n",
 		// Money is sully's: what the model wrote under that heading is dropped, the made-up fee with it.
-		"## Money (1)\n\n- **Northwind Internet**: $64.00 · Fri 4 Dec · [receipt](message://%3Cm4@mail.example.org%3E)\n\n*Totals of the amounts above: 1 receipt, $64.00 spent.*\n",
+		"## Money (1)\n\n- **Northwind Internet**: 64.00 USD · Fri 4 Dec · [receipt](message://%3Cm4@mail.example.org%3E)\n\n*Totals of the amounts above: 1 receipt, 64.00 USD spent.*\n",
 		"- **StreamCo**: renewal expected Sat 12 Dec. [unsubscribe](https://streamco.example.com/unsubscribe?u=42)\n",
 		"## Subscriptions (1)\n", "## Newsletters (7)\n", "## Security (1)\n",
 		"- **Riley Chen** (riley@fabrikam.example.com): the Q1 plan. [open](message://%3Cm8@mail.example.org%3E)\n",
@@ -522,13 +522,13 @@ func TestStitchDetails(t *testing.T) {
 	})
 	b := testBundle(t, r)
 	text := "Here is your brief:\n\n# My own title\nThe model's own summary.\n\n**Needs you:**\n- **Dana**: one [the venue thread](#m1) and [open](#m4711)\n\n" +
-		"## Dates and deadlines\nNo items.\n\n## Money\nNorthwind Internet charged $64.00.\n\n## Newsletters\n- The model must not write this.\n\n" +
+		"## Dates and deadlines\nNo items.\n\n## Money\nNorthwind Internet charged 64.00 USD.\n\n## Newsletters\n- The model must not write this.\n\n" +
 		"## Travel:\n1. **Contoso Air**: booking LIS-4471 confirmed.\n   - seat 14C\n\n## deliveries (5)\n- **Tailspin Parcels**: out for delivery [open](#m6)\n"
 	md := stitch(b, r, []string{text}, testEnd)
 	for _, want := range []string{
 		"## Needs you (1)\n\n- **Dana**: one [the venue thread](message://%3Cm1@mail.example.org%3E) and\n",
 		// money.totals = false: the amount, and no line of totals.
-		"## Money (1)\n\n- **Northwind Internet**: $64.00 · Fri 4 Dec · [receipt](message://%3Cm4@mail.example.org%3E)\n\n## Travel",
+		"## Money (1)\n\n- **Northwind Internet**: 64.00 USD · Fri 4 Dec · [receipt](message://%3Cm4@mail.example.org%3E)\n\n## Travel",
 		"## Travel (1)\n\n- **Contoso Air**: booking LIS-4471 confirmed.\n  - seat 14C\n",
 		"## Deliveries (1)\n\n- **Tailspin Parcels**: out for delivery [open](message://%3Cm11@mail.example.org%3E)\n",
 		"## Newsletters (7)\n\n7 newsletters and other bulk mails arrived.\n",
@@ -537,7 +537,7 @@ func TestStitchDetails(t *testing.T) {
 			t.Errorf("lacks %q in:\n%s", want, md)
 		}
 	}
-	for _, bad := range []string{"Here is your brief", "My own title", "own summary", "must not write", "Dates and deadlines", "receipts,", "charged $64.00"} {
+	for _, bad := range []string{"Here is your brief", "My own title", "own summary", "must not write", "Dates and deadlines", "receipts,", "charged 64.00 USD"} {
 		if strings.Contains(md, bad) {
 			t.Errorf("still holds %q:\n%s", bad, md)
 		}
@@ -560,10 +560,10 @@ func TestTotals(t *testing.T) {
 		{Kind: "booking", AmountMinor: 1299, Currency: "EUR"}, {Kind: "refund", AmountMinor: -21200, Currency: "USD"},
 		{Kind: "purchase", AmountMinor: 99999, Currency: "USD", DupOf: 1},
 	}
-	if got, want := totals(rows), "4 receipts, €12.99 and $82.40 spent, $212.00 back."; got != want {
+	if got, want := totals(rows), "4 receipts, 12.99 EUR and 82.40 USD spent, 212.00 USD back."; got != want {
 		t.Errorf("totals = %q, want %q", got, want)
 	}
-	if got := totals(rows[:1]); got != "1 receipt, $64.00 spent." {
+	if got := totals(rows[:1]); got != "1 receipt, 64.00 USD spent." {
 		t.Errorf("totals = %q", got)
 	}
 	if totals(nil) != "" || totals(rows[4:]) != "" {

@@ -119,14 +119,14 @@ func TestChangeFromLastYear(t *testing.T) {
 		spent, previous int64
 		want            string
 	}{
-		{548000, 357000, "up $1,910"}, {391240, 415240, "down $240"}, {114000, 113500, "flat"},
-		{10000, 0, "new"}, {150, 100, "flat"}, {100000, 50, "up $1,000"},
+		{548000, 357000, "up 1,910 USD"}, {391240, 415240, "down 240 USD"}, {114000, 113500, "flat"},
+		{10000, 0, "new"}, {150, 100, "flat"}, {100000, 50, "up 1,000 USD"},
 	} {
 		if got := p.change(CategoryTotal{Spent: tc.spent, Previous: tc.previous}, "USD"); got != tc.want {
 			t.Errorf("change(%d from %d) = %q, want %q", tc.spent, tc.previous, got, tc.want)
 		}
 	}
-	if !p.allowed["$1,910"] || !p.allowed["$240"] {
+	if !p.allowed["1,910 USD"] || !p.allowed["240 USD"] {
 		t.Errorf("the rounded changes were not remembered for the amount check: %v", p.allowed)
 	}
 }
@@ -135,7 +135,7 @@ func TestChangeFromLastYear(t *testing.T) {
 // model, with text out of mail that tries to be markup.
 func TestWriteOtherCurrencies(t *testing.T) {
 	jan := on(2025, time.January, 9)
-	hotel := Row{Kind: KindBooking, Merchant: "Sakura **Inn**", Description: "Hotel in Kyoto, 2 nights | <b>deal</b> for $50", Date: jan, AmountMinor: 25600, Currency: "JPY",
+	hotel := Row{Kind: KindBooking, Merchant: "Sakura **Inn**", Description: "Hotel in Kyoto, 2 nights | <b>deal</b> for 50 USD", Date: jan, AmountMinor: 25600, Currency: "JPY",
 		ClientLink: "message://%3Cm1@mail.example%3E"}
 	dates := Row{Kind: KindPurchase, Merchant: "Souk Al Mubarakiya", Description: "Dates", Date: jan, AmountMinor: 1250, Currency: "KWD"}
 	months := func(r Row) [12]MonthTotal {
@@ -160,22 +160,22 @@ func TestWriteOtherCurrencies(t *testing.T) {
 	for _, want := range []string{
 		"3 receipts from 3 merchants.\n",
 		"1 more mail looks like a receipt and has not been read yet: `sully extract --year 2025` reads them.",
-		"You spent **¥25,600** that came with an email receipt, about ¥2,133 a month.",
-		"In KWD you spent **KWD 1.250**.",
+		"You spent **25,600 JPY** that came with an email receipt, about 2,133 JPY a month.",
+		"In KWD you spent **1.250 KWD**.",
 		"On receipts that named no currency you spent **7.00**.",
 		"### By month (KWD)\n",
-		"| Jan   | KWD 1.250 | ████████████████████ | Dates         |",
+		"| Jan   | 1.250 KWD | ████████████████████ | Dates         |",
 		"### By month (no currency named)\n",
 		"| Jan   |  7.00 | ████████████████████ | Corner Shop   |",
-		"1. **Sakura Inn**: Hotel in Kyoto, 2 nights deal for [amount removed], ¥25,600, 9 Jan [receipt](message://%3Cm1@mail.example%3E)",
-		"- **Souk Al Mubarakiya** KWD 1.250 (1 order)",
+		"1. **Sakura Inn**: Hotel in Kyoto, 2 nights deal for [amount removed], 25,600 JPY, 9 Jan [receipt](message://%3Cm1@mail.example%3E)",
+		"- **Souk Al Mubarakiya** 1.250 KWD (1 order)",
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("the review lacks %q:\n%s", want, md)
 		}
 	}
-	// The "$50" in the description is not an amount Go computed: it goes, wherever it is printed.
-	if strings.Contains(md, "$50") || strings.Contains(md, "<b>") || strings.Contains(md, "**Inn**") || len(rep.Removed) == 0 {
+	// The "50 USD" in the description is not an amount Go computed: it goes, wherever it is printed.
+	if strings.Contains(md, "50 USD") || strings.Contains(md, "<b>") || strings.Contains(md, "**Inn**") || len(rep.Removed) == 0 {
 		t.Errorf("mail text got through as written (removed %q):\n%s", rep.Removed, md)
 	}
 	if strings.Join(rep.Empty, " ") != "refunds subscriptions travel deliveries people work inbox for-your-accountant next-year" {
@@ -209,8 +209,8 @@ func TestWriteEmptyAndRunningYears(t *testing.T) {
 	}
 	for _, want := range []string{
 		"The year is still running: this covers January to March.",
-		"| Jan   |  $0.00 |                      | No receipts   |",
-		"| Mar   |  $0.00 |",
+		"| Jan   |  0.00 USD |                      | No receipts   |",
+		"| Mar   |  0.00 USD |",
 		"None active now.",
 		"- Still waiting on your reply now: 1 conversation, the oldest from 3 Feb",
 	} {

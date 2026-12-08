@@ -125,7 +125,7 @@ func TestRun(t *testing.T) {
 	// (Heads-up, the invented link gone) and the page.
 	golden(t, "run.golden.md", res.Markdown)
 	for _, want := range []string{"# Mail brief, Saturday 5 December", "## Needs you (2)", "[open](message://%3Cm1@mail.example.org%3E)", "## Heads-up (3)", "Prize desk",
-		"- **Northwind Internet**: $64.00 · Fri 4 Dec · [receipt](message://%3Cm4@mail.example.org%3E)",
+		"- **Northwind Internet**: 64.00 USD · Fri 4 Dec · [receipt](message://%3Cm4@mail.example.org%3E)",
 		"\n*Written in 0 s by test-model (ollama); 1 call, about ",
 	} {
 		if !strings.Contains(res.Markdown, want) {
@@ -784,7 +784,7 @@ func TestPreview(t *testing.T) {
 		"[unsubscribe](https://streamco.example.com/unsubscribe?u=42)",
 		"## Heads-up (3)", "Prize desk", "Deals",
 		"2 links were removed",
-		"4 receipts, $211.40 spent, $212.00 back.",
+		"4 receipts, 211.40 USD spent, 212.00 USD back.",
 	} {
 		if !strings.Contains(res.Markdown, want) {
 			t.Errorf("the preview lacks %q", want)
