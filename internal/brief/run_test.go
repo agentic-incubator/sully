@@ -61,7 +61,7 @@ func newHarness(t *testing.T) *harness {
 	cfg.Engine.Model = "test-model"
 	cfg.Engine.ContextTokens = 0 // one call to the model
 	h.deps = Deps{
-		Config: cfg, Index: h.idx, Mail: h.mail, Model: h.model, Records: h.records,
+		Config: cfg, Index: h.idx, Mail: h.mail, Model: h.model, Records: h.records, Clock: stoppedClock,
 		LastBrief: func(context.Context) (time.Time, error) {
 			h.asked++
 			return h.last, nil
@@ -733,7 +733,7 @@ func TestPreview(t *testing.T) {
 	cfg.Obsidian.Vault = vault
 	cfg.Engine.ContextTokens = 0
 	deps := Deps{
-		Config: cfg, Index: no, Mail: no, Model: model, Records: no,
+		Config: cfg, Index: no, Mail: no, Model: model, Records: no, Clock: stoppedClock,
 		LastBrief: func(context.Context) (time.Time, error) {
 			no.touched("the index (LastBrief)")
 			return time.Time{}, nil
@@ -900,3 +900,7 @@ func TestRunRhythm(t *testing.T) {
 		}
 	})
 }
+
+// stoppedClock is a clock that never moves, so "Written in 0 s" in a golden brief does not depend on
+// how fast the computer running the test is.
+func stoppedClock() time.Time { return testEnd }
