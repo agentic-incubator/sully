@@ -90,7 +90,7 @@ Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venu
 
 ## No unsubscribe link (26)
 
-These sent list or automated mail and gave no way to unsubscribe. Your mail app's block or filter rules can stop them.
+These sent list, automated or vendor mail and gave no way to unsubscribe. Your mail app's block or filter rules can stop them.
 
 - and 26 more
 

@@ -83,8 +83,9 @@ func sendersPage(senders, noLink []query.ListSender, since *time.Time, now time.
 	if since != nil {
 		span = "mail since " + since.In(zone).Format("Mon 2 Jan 2006")
 	}
-	b.WriteString("Newsletters, shops and services that wrote to you and gave a way to unsubscribe, from " + span + ". " +
-		"Each line gives the way out the sender's newest mail offered. sully shows these links and never opens them.\n")
+	b.WriteString("Newsletters, shops and services that wrote to you, from " + span + ". " +
+		"Each line gives the way out the sender's newest mail offered; those that gave none are listed apart at the end. " +
+		"sully shows these links and never opens them.\n")
 	if len(senders) == 0 && len(noLink) == 0 {
 		b.WriteString("\nNo sender of list mail yet.\n")
 		return b.String()
@@ -120,7 +121,9 @@ func sendersPage(senders, noLink []query.ListSender, since *time.Time, now time.
 	}
 	if len(noLink) > 0 {
 		b.WriteString("\n## No unsubscribe link (" + strconv.Itoa(len(noLink)) + ")\n\n")
-		b.WriteString("These sent list or automated mail and never gave a way to unsubscribe. " +
+		b.WriteString("These sent list, automated or vendor mail and never gave a way to unsubscribe. " +
+			"\"Probably a vendor\" is a guess: you never wrote to them, and their subjects look like receipts or their " +
+			"domain also sends list mail. " +
 			"Your mail app's block or filter rules are the way to stop them.\n\n")
 		for _, s := range noLink {
 			label := strings.TrimSpace(s.Name)
@@ -131,7 +134,11 @@ func sendersPage(senders, noLink []query.ListSender, since *time.Time, now time.
 			if strings.TrimSpace(s.Name) != "" {
 				b.WriteString(" (" + pageText(s.Email) + ")")
 			}
-			b.WriteString(": " + count(s.Count, "mail") + ", last " + s.LastSeen.In(zone).Format("Mon 2 Jan 2006") + to(s) + "\n")
+			b.WriteString(": " + count(s.Count, "mail") + ", last " + s.LastSeen.In(zone).Format("Mon 2 Jan 2006") + to(s))
+			if s.Vendor {
+				b.WriteString(" · probably a vendor")
+			}
+			b.WriteString("\n")
 		}
 	}
 	return b.String()

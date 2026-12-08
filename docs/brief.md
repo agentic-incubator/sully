@@ -89,7 +89,10 @@ for you to check, and sully adds up the totals itself.
   the sender wrote to. For every sender sully has seen, run `sully subs --page`. sully shows these links
   and never opens them.
 - **No unsubscribe link** lists the senders of list or automated mail in the same span that gave no way
-  out. Your mail app's block or filter rules are the way to stop them.
+  out. Your mail app's block or filter rules are the way to stop them. It also lists senders marked
+  "probably a vendor": mail with no list headers, from an address you never wrote to and never answered,
+  not at your own account's domain, whose subjects look like receipts or whose domain also sends list
+  mail. That mark is a guess from these signals, and sully says so.
 
 A weekly brief marks a "Needs you" item that came in before your last daily brief with *(came in before
 your last brief)*, so you can skip what you have seen.

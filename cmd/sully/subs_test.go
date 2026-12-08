@@ -105,6 +105,7 @@ func TestSubsPage(t *testing.T) {
 	w.deliver(mail{subject: "hello", from: "riley@fabrikam.example", fromName: "Riley Chen", received: lastNovember})
 	w.deliver(mail{subject: "notice", from: "notices@quarry.example", fromName: "Quarry Notices", received: lastNovember,
 		headers: map[string]string{"List-Id": "<notices.quarry.example>"}}) // list mail with no way out: left out
+	w.deliver(mail{subject: "Invoice 12 for the class", from: "jane@pottery.example", fromName: "Jane Potter", received: lastNovember})
 	w.ok("sync")
 
 	res := w.showing(exitOK, "subs", "--page")
@@ -125,7 +126,7 @@ func TestSubsPage(t *testing.T) {
 	zephyr := strings.Index(text, "## Z\n\n- **Zephyr Deals** (deals@zephyr.example): 2 mails, last Sun 15 Nov 2026 · to "+
 		applemailtest.GmailAddress+" and "+applemailtest.OutlookAddress+" · ")
 	if acorn < 0 || zephyr < acorn || strings.Contains(text, "Riley") ||
-		!strings.Contains(text, "## No unsubscribe link (1)\n") || !strings.Contains(text, "- **Quarry Notices** (notices@quarry.example): 1 mail, last ") ||
+		!strings.Contains(text, "## No unsubscribe link (2)\n") || !strings.Contains(text, "- **Jane Potter** (jane@pottery.example): 1 mail, last Sun 15 Nov 2026 · to "+applemailtest.GmailAddress+" · probably a vendor\n") || !strings.Contains(text, "- **Quarry Notices** (notices@quarry.example): 1 mail, last ") ||
 		strings.Index(text, "Quarry") < zephyr {
 		t.Errorf("the page is not A to Z, or lists a person:\n%s", text)
 	}

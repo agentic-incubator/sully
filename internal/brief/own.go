@@ -557,6 +557,9 @@ func (c *collector) unsubscribeOwn() error {
 			if !okWithout {
 				continue
 			}
+			if ls.Vendor {
+				line += " · probably a vendor"
+			}
 			if sum, ok := c.summary(ls.LatestID); ok {
 				if m := c.number(sum); m != nil {
 					line += " · " + open("newest", m)
@@ -583,7 +586,7 @@ func (c *collector) unsubscribeOwn() error {
 		c.put2(with.Name, linked)
 	}
 	if okWithout && len(unlinked.items) > 0 {
-		unlinked.lead = "These sent list or automated mail and gave no way to unsubscribe. Your mail app's block or filter rules can stop them."
+		unlinked.lead = "These sent list, automated or vendor mail and gave no way to unsubscribe. Your mail app's block or filter rules can stop them."
 		unlinked.count = len(unlinked.items)
 		c.put2(without.Name, unlinked)
 	}

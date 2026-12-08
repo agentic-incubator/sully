@@ -28,39 +28,50 @@ type ListSender struct {
 	UnsubscribeOneClick bool `json:"unsubscribe_one_click"`
 	// Accounts are the person's accounts their mail in the span arrived in, the one with most first.
 	Accounts []string `json:"accounts"`
+	// Vendor is true for a sender whose mail carries no list header and comes from an address a person
+	// could write from, but who is probably a business: the person never wrote to them, and their
+	// subjects look like receipts or their domain also sends list mail. Someone the person answered, or
+	// at the domain of one of their own accounts, is never one. A guess, and shown as one.
+	Vendor bool `json:"vendor"`
 }
 
-// ListSenders lists every sender of list or automated mail received from start (included) to end (not
-// included), and every sender whose mail in that span offered a way to unsubscribe, A to Z by name.
-// Counts cover the whole span: no list limit cuts them.
+// ListSenders lists the senders of list, automated and vendor mail received from start (included) to
+// end (not included), A to Z by name. A sender is listed when their mail's headers or address say a list
+// or a machine sent it, when their mail offered a way to unsubscribe, or when they look like a vendor
+// (see Vendor). Counts cover the whole span: no list limit cuts them.
 func (e *Engine) ListSenders(ctx context.Context, start, end time.Time) ([]ListSender, error) {
 	if start.IsZero() || end.IsZero() || !end.After(start) {
 		return nil, errors.New("a span of time needs a start and a later end")
 	}
-	byEmail := map[string]*ListSender{}
-	perAccount := map[string]map[string]int{}
+	type seen struct {
+		ListSender
+		addressID  int64
+		domain     string
+		list       bool // a header, the address or a way out says list or machine
+		receipt    bool // a subject looks like a receipt, an invoice or a renewal
+		person     bool // the person answered their mail, or they share a domain with the person's account
+		perAccount map[string]int
+	}
+	byEmail := map[string]*seen{}
 	var order []string
 	err := e.each(ctx, schema.Lines(`
-		SELECT m.id, m.received_at, ac.email, m.subject, coalesce(fa.email, ''), coalesce(fa.display_name, ''),`, bulkExpr, `,
-		  m.list_unsubscribe, m.list_unsubscribe_post`,
+		SELECT m.id, m.received_at, ac.email, m.subject, coalesce(fa.id, 0), coalesce(fa.email, ''), coalesce(fa.display_name, ''),
+		  lower(coalesce(fa.domain, '')),`, bulkExpr, `, m.list_unsubscribe, m.list_unsubscribe_post, m.answered,
+		  lower(substr(ac.email, instr(ac.email, '@') + 1))`,
 		messageFrom, `
 		WHERE`, visible, `AND coalesce(fa.is_me, 0) = 0 AND f.role NOT IN ('trash', 'junk', 'drafts', 'sent')
 		  AND m.received_at >= ? AND m.received_at < ?
 		ORDER BY m.received_at DESC, m.id DESC`), []any{start.Unix(), end.Unix()},
 		func(scan func(...any) error) error {
 			var (
-				id, at               int64
-				account              string
-				subject, email, name string
-				bulk, post           bool
-				header               string
+				id, at, addressID           int64
+				account, subject            string
+				email, name, domain, header string
+				bulk, post, answered        bool
+				ownDomain                   string
 			)
-			if err := scan(&id, &at, &account, &subject, &email, &name, &bulk, &header, &post); err != nil {
+			if err := scan(&id, &at, &account, &subject, &addressID, &email, &name, &domain, &bulk, &header, &post, &answered, &ownDomain); err != nil {
 				return err
-			}
-			link := unsubscribeLink(header)
-			if !IsBulk(bulk, email) && link == "" {
-				return nil
 			}
 			key := strings.ToLower(strings.TrimSpace(email))
 			if key == "" {
@@ -69,17 +80,25 @@ func (e *Engine) ListSenders(ctx context.Context, start, end time.Time) ([]ListS
 			s := byEmail[key]
 			if s == nil {
 				// Rows come newest first: the first one is their newest mail.
-				s = &ListSender{Email: email, Name: name, LatestID: id, LatestSubject: subject, LastSeen: time.Unix(at, 0).UTC()}
+				s = &seen{ListSender: ListSender{Email: email, Name: name, LatestID: id, LatestSubject: subject,
+					LastSeen: time.Unix(at, 0).UTC()}, addressID: addressID, domain: domain, perAccount: map[string]int{}}
 				byEmail[key] = s
 				order = append(order, key)
 			}
 			s.Count++
-			if perAccount[key] == nil {
-				perAccount[key] = map[string]int{}
-			}
-			perAccount[key][account]++
+			s.perAccount[account]++
 			if s.Name == "" {
 				s.Name = name
+			}
+			link := unsubscribeLink(header)
+			if IsBulk(bulk, email) || link != "" {
+				s.list = true
+			}
+			if receiptSignal.match(subject, email) {
+				s.receipt = true
+			}
+			if answered || (domain != "" && domain == ownDomain && !freeMailDomain(domain)) {
+				s.person = true
 			}
 			if s.UnsubscribeLink == "" && link != "" {
 				s.UnsubscribeLink = link
@@ -90,25 +109,89 @@ func (e *Engine) ListSenders(ctx context.Context, start, end time.Time) ([]ListS
 	if err != nil {
 		return nil, err
 	}
+
+	// The vendor test needs to know who the person has written to, and which domains send list mail.
+	var doubtful bool
+	listDomains := map[string]bool{}
+	for _, key := range order {
+		if s := byEmail[key]; s.list {
+			listDomains[s.domain] = true
+		} else {
+			doubtful = true
+		}
+	}
+	written := map[int64]bool{}
+	if doubtful {
+		if err := e.each(ctx, `SELECT domain FROM address a JOIN sender_stats s ON s.address_id = a.id
+			WHERE s.bulk = 1 AND a.is_me = 0 GROUP BY domain`, nil, func(scan func(...any) error) error {
+			var d string
+			if err := scan(&d); err != nil {
+				return err
+			}
+			listDomains[strings.ToLower(d)] = true
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+		if err := e.each(ctx, schema.Lines(`
+			SELECT DISTINCT r.address_id FROM message_recipient r
+			JOIN message m ON m.id = r.message_id
+			JOIN address me ON me.id = m.from_address_id
+			WHERE me.is_me = 1 AND r.role IN ('to', 'cc', 'bcc')`), nil, func(scan func(...any) error) error {
+			var id int64
+			if err := scan(&id); err != nil {
+				return err
+			}
+			written[id] = true
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
+
 	out := make([]ListSender, 0, len(order))
 	for _, key := range order {
-		s := *byEmail[key]
-		s.Accounts = make([]string, 0, len(perAccount[key]))
-		for account := range perAccount[key] {
-			s.Accounts = append(s.Accounts, account)
+		s := byEmail[key]
+		if !s.list {
+			// Mail with no list headers from an address a person could write from: a vendor only when
+			// the person never wrote to it or answered it, it is not at the domain of one of the
+			// person's own accounts (a colleague), and its subjects look like receipts or its domain
+			// also sends list mail. A free mail domain says nothing about who owns an address.
+			vendorDomain := listDomains[s.domain] && !freeMailDomain(s.domain)
+			if s.person || written[s.addressID] || (!s.receipt && !vendorDomain) {
+				continue
+			}
+			s.Vendor = true
 		}
-		counts := perAccount[key]
-		sort.Slice(s.Accounts, func(i, j int) bool {
-			a, b := s.Accounts[i], s.Accounts[j]
+		ls := s.ListSender
+		ls.Accounts = make([]string, 0, len(s.perAccount))
+		for account := range s.perAccount {
+			ls.Accounts = append(ls.Accounts, account)
+		}
+		counts := s.perAccount
+		sort.Slice(ls.Accounts, func(i, j int) bool {
+			a, b := ls.Accounts[i], ls.Accounts[j]
 			if counts[a] != counts[b] {
 				return counts[a] > counts[b]
 			}
 			return a < b
 		})
-		out = append(out, s)
+		out = append(out, ls)
 	}
 	SortAToZ(out)
 	return out, nil
+}
+
+// freeMailDomain reports whether anyone can have an address at a domain, so that it says nothing about
+// who owns one: a shop's newsletter from a Gmail address makes no Gmail user a vendor.
+func freeMailDomain(domain string) bool {
+	switch strings.ToLower(domain) {
+	case "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "ymail.com",
+		"icloud.com", "me.com", "mac.com", "aol.com", "proton.me", "protonmail.com", "pm.me", "gmx.com", "gmx.net",
+		"zoho.com", "fastmail.com", "hey.com", "mail.com", "yandex.com", "qq.com", "163.com", "":
+		return true
+	}
+	return false
 }
 
 // SortAToZ puts senders in A to Z order by the name a person reads (their name, or their address

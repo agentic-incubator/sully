@@ -128,3 +128,48 @@ func TestSubscriptionsWithLink(t *testing.T) {
 		t.Errorf("limit 1 with a link = %v, %v", one, err)
 	}
 }
+
+// TestListSendersVendors checks the vendor guess: mail with no list header from an address a person
+// could write from is listed when the person never wrote to it and its subjects look like receipts or
+// its domain also sends list mail. Someone the person wrote to, answered, or works with is not.
+func TestListSendersVendors(t *testing.T) {
+	mb := newMailbox(t)
+	in := func(id string, from bridge.Address, subject string, answered bool) {
+		mb.put(msg{account: "g", folder: "INBOX", id: id, from: from, to: []bridge.Address{dana}, subject: subject, at: ago(day), answered: answered})
+	}
+	jane := bridge.Address{Name: "Jane Potter", Email: "jane@potterystudio.example"}
+	sam := bridge.Address{Name: "Sam at Shop", Email: "sam@shop.example"} // shop.example sends list mail
+	lee := bridge.Address{Name: "Lee Park", Email: "lee@shop.example"}
+	kim := bridge.Address{Name: "Kim Ode", Email: "kim@studio.example"}
+	in("v1@potterystudio.example", jane, "Invoice 88 for the class", false)
+	in("v2@shop.example", sam, "Your new store credit", false)
+	in("p1@shop.example", lee, "Coffee on Friday?", false)
+	in("p2@studio.example", kim, "Invoice for the photos", true) // answered
+	mb.put(msg{account: "g", folder: "[Gmail]/Sent Mail", id: "s1@gmail.example", from: dana, to: []bridge.Address{lee},
+		subject: "Re: hello", at: ago(3 * day), seen: true})
+	mb.put(msg{account: "o", folder: "Inbox", id: "w1@contoso.example", from: bridge.Address{Name: "Ari Moss", Email: "ari@contoso.example"},
+		to: []bridge.Address{danaWork}, subject: "Your invoice approval", at: ago(day)}) // a colleague
+	e := mb.engine(Options{})
+
+	got, err := e.ListSenders(ctx, ago(2*day), fixedNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]ListSender{}
+	for _, s := range got {
+		by[s.Email] = s
+	}
+	for _, email := range []string{jane.Email, sam.Email} {
+		if s, ok := by[email]; !ok || !s.Vendor || s.UnsubscribeLink != "" {
+			t.Errorf("%s should be listed as a probable vendor: %+v (listed %v)", email, s, ok)
+		}
+	}
+	for _, email := range []string{lee.Email, kim.Email, "ari@contoso.example", "priya@northwind.example"} {
+		if s, ok := by[email]; ok {
+			t.Errorf("%s is a person and is listed: %+v", email, s)
+		}
+	}
+	if deals := by["deals@shop.example"]; deals.Vendor || deals.Count == 0 {
+		t.Errorf("list mail is not a guess: %+v", deals)
+	}
+}
