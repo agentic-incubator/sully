@@ -1,0 +1,82 @@
+<symbol id="sully" viewBox="0 0 240 330">
+    <ellipse cx="120" cy="320" rx="86" ry="7" fill="#0b0620" opacity=".28"/>
+    <!-- the tentacles she stands on: four at the back, two in front that step when she walks -->
+    <g class="sul-back">
+      <path d="M72 192C50 224 28 250 28 280C28 298 46 304 52 292" fill="none" stroke="var(--ink)" stroke-width="24" stroke-linecap="round"/><path d="M72 192C50 224 28 250 28 280C28 298 46 304 52 292" fill="none" stroke="#F0875E" stroke-width="14" stroke-linecap="round"/>
+      <path d="M168 192C190 224 212 250 212 280C212 298 194 304 188 292" fill="none" stroke="var(--ink)" stroke-width="24" stroke-linecap="round"/><path d="M168 192C190 224 212 250 212 280C212 298 194 304 188 292" fill="none" stroke="#F0875E" stroke-width="14" stroke-linecap="round"/>
+      <path d="M92 198C86 236 70 262 74 290C77 308 94 308 94 296" fill="none" stroke="var(--ink)" stroke-width="24" stroke-linecap="round"/><path d="M92 198C86 236 70 262 74 290C77 308 94 308 94 296" fill="none" stroke="#F0875E" stroke-width="14" stroke-linecap="round"/>
+      <path d="M148 198C154 236 170 262 166 290C163 308 146 308 146 296" fill="none" stroke="var(--ink)" stroke-width="24" stroke-linecap="round"/><path d="M148 198C154 236 170 262 166 290C163 308 146 308 146 296" fill="none" stroke="#F0875E" stroke-width="14" stroke-linecap="round"/>
+    </g>
+    <g class="leg leg-a">
+      <path d="M108 200C106 240 96 268 100 296C102 312 116 312 116 300" fill="none" stroke="var(--ink)" stroke-width="24" stroke-linecap="round"/><path d="M108 200C106 240 96 268 100 296C102 312 116 312 116 300" fill="none" stroke="#FFB085" stroke-width="14" stroke-linecap="round"/>
+      <circle cx="103" cy="254" r="3.2" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/><circle cx="99" cy="274" r="3.2" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/><circle cx="102" cy="293" r="3.2" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/>
+    </g>
+    <g class="leg leg-b">
+      <path d="M132 200C134 240 144 268 140 296C138 312 124 312 124 300" fill="none" stroke="var(--ink)" stroke-width="24" stroke-linecap="round"/><path d="M132 200C134 240 144 268 140 296C138 312 124 312 124 300" fill="none" stroke="#FFB085" stroke-width="14" stroke-linecap="round"/>
+      <circle cx="137" cy="254" r="3.2" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/><circle cx="141" cy="274" r="3.2" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/><circle cx="138" cy="293" r="3.2" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/>
+    </g>
+    <g class="sul-body">
+      <!-- arms, behind the head so they come out from under it -->
+      <g class="sul-arm-a"><path d="M62 176C36 184 24 206 30 226C35 240 50 238 48 226" fill="none" stroke="var(--ink)" stroke-width="22" stroke-linecap="round"/><path d="M62 176C36 184 24 206 30 226C35 240 50 238 48 226" fill="none" stroke="#FFB085" stroke-width="12" stroke-linecap="round"/><circle cx="33" cy="210" r="2.8" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/><circle cx="35" cy="230" r="2.8" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/></g>
+      <g class="sul-arm-b"><path d="M178 176C204 184 216 206 210 226C205 240 190 238 192 226" fill="none" stroke="var(--ink)" stroke-width="22" stroke-linecap="round"/><path d="M178 176C204 184 216 206 210 226C205 240 190 238 192 226" fill="none" stroke="#FFB085" stroke-width="12" stroke-linecap="round"/><circle cx="207" cy="210" r="2.8" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/><circle cx="205" cy="230" r="2.8" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/></g>
+      <!-- reading the outside of an envelope: the arms (the envelope and their tips come after the head) -->
+      <g class="sul-read"><path d="M62 178C40 196 52 226 84 230" fill="none" stroke="var(--ink)" stroke-width="22" stroke-linecap="round"/><path d="M62 178C40 196 52 226 84 230" fill="none" stroke="#FFB085" stroke-width="12" stroke-linecap="round"/><path d="M178 178C200 196 188 226 156 230" fill="none" stroke="var(--ink)" stroke-width="22" stroke-linecap="round"/><path d="M178 178C200 196 188 226 156 230" fill="none" stroke="#FFB085" stroke-width="12" stroke-linecap="round"/></g>
+      <!-- handing over a letter -->
+      <g class="sul-give">
+        <path d="M60 174C32 174 16 158 20 140" fill="none" stroke="var(--ink)" stroke-width="22" stroke-linecap="round"/><path d="M60 174C32 174 16 158 20 140" fill="none" stroke="#FFB085" stroke-width="12" stroke-linecap="round"/>
+        <g transform="rotate(-10 22 128)">
+          <rect class="k" stroke-width="4.5" x="0" y="110" width="44" height="30" rx="4" fill="#FFF6E0"/>
+          <path d="M3 113L22 127L41 113" fill="none" stroke="var(--ink)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+        </g>
+        <path d="M20 140C18 132 26 128 32 134" fill="none" stroke="var(--ink)" stroke-width="22" stroke-linecap="round"/><path d="M20 140C18 132 26 128 32 134" fill="none" stroke="#FFB085" stroke-width="12" stroke-linecap="round"/>
+      </g>
+      <!-- hello -->
+      <g class="sul-wave"><path d="M176 178C210 176 226 152 224 124C222 110 208 110 210 122" fill="none" stroke="var(--ink)" stroke-width="22" stroke-linecap="round"/><path d="M176 178C210 176 226 152 224 124C222 110 208 110 210 122" fill="none" stroke="#FFB085" stroke-width="12" stroke-linecap="round"/><circle cx="221" cy="154" r="2.8" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/><circle cx="222" cy="136" r="2.8" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/></g>
+      <g class="sul-head">
+        <path class="k" d="M120 34C172 34 194 84 194 134C194 184 168 214 120 214C72 214 46 184 46 134C46 84 68 34 120 34Z" fill="#FFB085"/>
+        <path d="M166 58C186 82 190 120 186 156C182 186 164 206 140 212C170 196 178 160 176 122C175 98 172 78 166 58Z" fill="#F0875E" opacity=".6"/>
+        <circle cx="62" cy="124" r="6" fill="#FFE6D2" opacity=".8"/>
+        <circle cx="70" cy="142" r="3.5" fill="#FFE6D2" opacity=".8"/>
+        <circle cx="178" cy="128" r="5" fill="#FFE6D2" opacity=".55"/>
+        <!-- knit beanie, a little to one side, with a pom-pom and an envelope badge -->
+        <g transform="rotate(-5 120 70)">
+          <path class="k" d="M50 92C46 42 84 22 120 22C156 22 194 42 190 92Z" fill="#3D50B0"/>
+          <path d="M70 86C66 64 72 46 84 34M95 88C93 62 97 40 106 27M120 90V25M145 88C147 62 143 40 134 27M170 86C174 64 168 46 156 34" fill="none" stroke="#27357E" stroke-width="4" stroke-linecap="round" opacity=".75"/>
+          <path class="k" d="M46 78Q120 98 194 78L196 104Q120 126 44 104Z" fill="#27357E"/>
+          <path d="M58 85V104M70 87V106M82 89V108M94 91V110M146 91V110M158 89V108M170 87V106M182 85V104" fill="none" stroke="#1D1238" stroke-width="3.5" stroke-linecap="round" opacity=".6"/>
+          <rect class="k" stroke-width="3.5" x="108" y="94" width="24" height="16" rx="2.5" fill="#FFD23F"/>
+          <path d="M110 96L120 103L130 96" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+          <circle class="k" cx="120" cy="19" r="13" fill="#FFD23F"/>
+          <path d="M112 15q4 -4 8 0M120 23q4 -4 8 0M111 24q3 -3 6 0" fill="none" stroke="#F5A524" stroke-width="3" stroke-linecap="round"/>
+        </g>
+        <!-- face: one big eye -->
+        <ellipse cx="84" cy="184" rx="10" ry="6" fill="#FF8FB0" opacity=".75"/>
+        <ellipse cx="156" cy="184" rx="10" ry="6" fill="#FF8FB0" opacity=".75"/>
+        <circle cx="120" cy="151" r="30" fill="#fff"/>
+        <g class="eyes">
+          <g class="sul-pupils">
+            <circle cx="120" cy="154" r="16" fill="#3D50B0"/>
+            <circle cx="120" cy="154" r="9" fill="var(--ink)"/>
+            <circle cx="126" cy="148" r="4.5" fill="#fff"/>
+            <circle cx="114" cy="160" r="2" fill="#fff"/>
+          </g>
+        </g>
+        <path class="sul-lids" d="M92.1 140A30 30 0 0 1 147.9 140Z" fill="#F0875E" stroke="var(--ink)" stroke-width="3.5" stroke-linejoin="round"/>
+        <circle cx="120" cy="151" r="30" fill="none" stroke="var(--ink)" stroke-width="5"/>
+        <path class="k sul-smile" stroke-width="5" d="M107 194Q120 203 133 194" fill="none"/>
+        <g class="sul-grin">
+          <path class="k" stroke-width="4.5" d="M103 191Q120 200 137 191Q133 209 120 209Q107 209 103 191Z" fill="#5B1A3B"/>
+          <path d="M111 204Q120 198 129 204Q125 208 120 208Q115 208 111 204Z" fill="#FF7A9A"/>
+        </g>
+      </g>
+      <!-- the envelope she is reading, held up by the tips of her arms -->
+      <g class="sul-read">
+        <g transform="rotate(-4 120 218)">
+          <rect class="k" stroke-width="5" x="90" y="198" width="60" height="42" rx="5" fill="#FFF6E0"/>
+          <path d="M93 202L120 220L147 202" fill="none" stroke="var(--ink)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+          <rect x="132" y="222" width="10" height="11" fill="#FF4D5E" stroke="var(--ink)" stroke-width="2.5"/>
+        </g>
+        <path d="M84 230C92 230 96 222 90 218" fill="none" stroke="var(--ink)" stroke-width="22" stroke-linecap="round"/><path d="M84 230C92 230 96 222 90 218" fill="none" stroke="#FFB085" stroke-width="12" stroke-linecap="round"/><path d="M156 230C148 230 144 222 150 218" fill="none" stroke="var(--ink)" stroke-width="22" stroke-linecap="round"/><path d="M156 230C148 230 144 222 150 218" fill="none" stroke="#FFB085" stroke-width="12" stroke-linecap="round"/>
+      </g>
+    </g>
+  </symbol>

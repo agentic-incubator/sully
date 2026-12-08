@@ -160,7 +160,7 @@ func TestHTMLIsMadeWhenMissing(t *testing.T) {
 		t.Fatal(results[0].Err)
 	}
 	got, _ := os.ReadFile(results[0].Where)
-	if !strings.Contains(string(got), `<section id="needs-you">`) {
+	if !strings.Contains(string(got), `<section id="needs-you" `) {
 		t.Errorf("the page should be made from the Markdown:\n%.300s", got)
 	}
 }

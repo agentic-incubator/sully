@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>{{.Title}}</title>
 <style>
@@ -158,12 +158,14 @@
     .bar, .count { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     footer { padding-top: 12pt; }
   }
-</style>
+{{.Brand}}</style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>{{.Sully}}</defs></svg>
 <div class="page{{if .TOC}} with-toc{{end}}">
 {{- if .TOC}}
 <nav class="toc" aria-label="Contents">
+<div class="brand">{{.Mark}}<span>sully</span></div>
 <p>Contents</p>
 <div class="folds"><button type="button" data-open="1">Expand all</button><button type="button" data-open="">Collapse all</button></div>
 <ol>
@@ -176,7 +178,7 @@
 <main>
 {{.Body}}</main>
 </div>
-<footer>Made by sully from the mail on your computer. sully reads and files mail, and never sends any.</footer>
+<footer><svg class="sully-art read" viewBox="0 0 240 330" role="img" aria-label="Sully reading a letter"><use href="#sully"/></svg>Made by sully from the mail on your computer. sully reads and files mail, and never sends any.</footer>
 <script>
   // Paper has no folds: open them all before printing. A link to a section opens that section.
   function unfold(all) {

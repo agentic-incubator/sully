@@ -1,0 +1,101 @@
+/* sully's own look: the explainer's night sky, its two fonts, a paper card for each section with a
+   coloured band for its heading, and Sully beside the title and in the foot. Print stays plain. The fonts
+   are written in front of this by the page itself (page.go). */
+@media screen {
+  :root, :root:root {
+    --night: #1b1147; --night-2: #241468; --paper: #fff6e0; --cream: #fff3d6; --sun: #ffe9a8;
+    --ink: #1d1238; --muted: #6a5a86; --rule: #ead9b3; --link: #2b45c8; --accent: #6c3fc4; --accent-soft: #efe4ff;
+    --gold: #ffd23f; --gold-deep: #f5a524; --aqua: #53d8e8; --lilac: #b79cff; --mint: #5ee6b5; --teal-l: #7fe0d8;
+    --crimson: #ff6b78; --peach: #ffb085;
+    --bg: var(--night); --card: var(--paper);
+    --display: "Titan One", "Arial Rounded MT Bold", system-ui, sans-serif;
+    --body: "Nunito", ui-rounded, system-ui, -apple-system, sans-serif;
+  }
+  html, body { background: radial-gradient(1200px 520px at 50% -120px, #5b2a8c 0%, var(--night-2) 45%, var(--night) 100%) fixed var(--night); }
+  body { font: 500 16px/1.55 var(--body); color: var(--ink); }
+  .page { gap: 24px; padding-top: 28px; }
+
+  /* The title sits on the night sky, with Sully beside it. */
+  main { background: none; border: 0; padding: 0; }
+  .hero h1 { font: 400 34px/1.1 var(--display); color: var(--gold); letter-spacing: .005em; margin: 8px 0 8px; text-shadow: 0 3px 0 #0b0620; }
+  .hero h1 + p { color: #d9ccff; font-size: 14px; }
+  main > p, .hero p ~ p { color: var(--paper); font-size: 17px; }
+  main > p strong, main > p b { color: var(--gold); }
+  .hero { display: flex; align-items: flex-end; gap: 18px; min-height: 120px; }
+  .hero .words { flex: 1; min-width: 0; }
+  .hero svg.sully-art { width: 104px; height: 143px; flex: none; margin-bottom: -6px; }
+  .sully-art { --ink: #1d1238; overflow: visible; }
+
+  /* Every section is a paper card with a coloured band for its heading. */
+  section {
+    background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: 18px;
+    box-shadow: 4px 5px 0 #0b0620; margin: 22px 0 0; padding: 0 18px 12px; border-top: 3px solid var(--ink);
+  }
+  section > details > summary, section > h2 {
+    display: flex; align-items: center; gap: 10px; margin: 0 -18px 10px; padding: 9px 18px;
+    background: var(--band, var(--aqua)); border-bottom: 3px solid var(--ink); border-radius: 15px 15px 0 0;
+  }
+  section > details:not([open]) > summary { margin-bottom: 0; border-bottom: 0; border-radius: 15px; }
+  section > details:not([open]) { margin-bottom: -12px; }
+  summary::before { color: var(--ink); }
+  h2 { display: inline; font: 400 19px/1.1 var(--display); text-transform: none; letter-spacing: .01em; color: var(--ink); }
+  h3 { font: 400 17px/1.2 var(--display); color: var(--accent); }
+  .count { background: var(--ink); color: var(--gold); font-weight: 900; font-size: 12px; }
+  em { color: var(--muted); }
+  strong { font-weight: 800; }
+  a { color: var(--link); }
+  code { background: var(--cream); }
+  main > p code, .hero code { background: rgba(255, 246, 224, .16); color: var(--gold); }
+
+  /* Tables: the cream of the card, a soft stripe, a firmer head line. */
+  table { font-size: 15px; }
+  th { color: var(--muted); font-weight: 800; border-bottom: 2px solid var(--ink) !important; }
+  table.items th, table.items td { border-bottom-color: var(--rule); }
+  table.items tbody tr:nth-child(even) td { background: rgba(255, 210, 63, .10); }
+  table.items td.c-when { color: var(--muted); }
+  table.items td.c-amount { font-weight: 800; }
+  li.more > details > summary, td a { color: var(--link); }
+  span.bar { background: var(--accent); }
+
+  /* The closing notes and the run details: a quieter card. */
+  .closing { background: var(--cream); border: 3px solid var(--ink); border-radius: 18px; padding: 12px 18px; box-shadow: 4px 5px 0 #0b0620; color: var(--ink); }
+
+  /* The contents list: night glass, gold counts. */
+  .toc { background: rgba(27, 17, 71, .78); border: 3px solid var(--ink); border-radius: 18px; color: var(--paper); box-shadow: 4px 5px 0 #0b0620; }
+  .toc p { color: #cbb9ff; }
+  .toc a { color: var(--paper); }
+  .toc a:hover { color: var(--gold); }
+  .toc .count { background: var(--gold); color: var(--ink); }
+  .toc li.letter a { font-family: var(--display); font-weight: 400; color: var(--paper); border-color: rgba(255, 210, 63, .35); background: rgba(255, 246, 224, .06); }
+  .toc li.letter a:hover, .toc li.letter a:focus-visible { background: var(--gold); border-color: var(--gold); color: var(--ink); }
+  .toc .brand { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font: 400 22px/1 var(--display); color: var(--gold); }
+  .toc .brand svg { width: 30px; height: 30px; }
+  .folds button { color: var(--gold); border-color: rgba(255, 210, 63, .5); }
+  .folds button:hover { background: rgba(255, 210, 63, .14); }
+
+  /* The foot: Sully reading the last envelope. */
+  footer { color: #cbb9ff; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 10px; }
+  footer svg.sully-art { width: 74px; height: 102px; }
+
+  @media (max-width: 520px) {
+    .hero h1 { font-size: 26px; }
+    .hero svg.sully-art { width: 70px; height: 96px; }
+    section { padding: 0 12px 10px; border-radius: 14px; }
+    section > details > summary, section > h2 { margin: 0 -12px 8px; padding: 8px 12px; border-radius: 11px 11px 0 0; }
+    table.items tbody tr:nth-child(even) td { background: none; }
+    table.items tr:nth-child(even) { background: rgba(255, 210, 63, .10); }
+  }
+}
+/* Sully's poses: which arms show. Custom properties reach inside <use>; selectors do not. */
+.sul-smile { opacity: calc(1 - var(--s-grin, 0)); }
+.sul-grin { opacity: var(--s-grin, 0); }
+.sul-arm-a { opacity: var(--s-arm-a, 1); }
+.sul-arm-b { opacity: var(--s-arm-b, 1); }
+.sul-read { opacity: var(--s-read, 0); }
+.sul-give { opacity: var(--s-give, 0); }
+.sul-wave { opacity: var(--s-wave, 0); }
+.sully-art.wave { --s-arm-b: 0; --s-wave: 1; --s-grin: 1; }
+.sully-art.read { --s-arm-a: 0; --s-arm-b: 0; --s-read: 1; }
+.sully-art.give { --s-arm-a: 0; --s-give: 1; --s-grin: 1; }
+.k { stroke: #1d1238; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+@media print { .sully-art, .toc .brand { display: none; } }

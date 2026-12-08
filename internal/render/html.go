@@ -30,6 +30,7 @@ type document struct {
 	toc  []tocEntry
 	ids  map[string]int
 	open bool // a section is open
+	turn int  // the next band colour for a section with none of its own
 }
 
 // HTMLBody renders Markdown as the HTML that goes inside the page (no page wrapper, no contents list).
@@ -73,7 +74,17 @@ func layout(md string) (string, []tocEntry) {
 			d.table(bl, "", nil)
 		case KindH1:
 			d.closeSection()
-			d.body.WriteString("<h1>" + Inline(bl.Text) + "</h1>\n")
+			if d.body.Len() > 0 {
+				d.body.WriteString("<h1>" + Inline(bl.Text) + "</h1>\n")
+				break
+			}
+			// The page's title and the line under it, with Sully waving beside them.
+			d.body.WriteString("<div class=\"hero\"><div class=\"words\">\n<h1>" + Inline(bl.Text) + "</h1>\n")
+			if i+1 < len(blocks) && blocks[i+1].Kind == KindPara {
+				i++
+				d.body.WriteString("<p>" + Inline(blocks[i].Text) + "</p>\n")
+			}
+			d.body.WriteString(`</div><svg class="sully-art wave" viewBox="0 0 240 330" role="img" aria-label="Sully waving"><use href="#sully"/></svg></div>` + "\n")
 		case KindH2:
 			d.section(bl.Text)
 		case KindH3:
@@ -116,12 +127,33 @@ func (d *document) section(heading string) {
 	name, count := HeadingCount(heading)
 	id := d.id(heading)
 	d.toc = append(d.toc, tocEntry{ID: id, Name: name, Count: count})
-	d.body.WriteString(`<section id="` + id + `">` + "\n<details open>\n<summary><h2>" + html.EscapeString(name))
+	d.body.WriteString(`<section id="` + id + `" style="--band: ` + d.band(id) + `">` + "\n<details open>\n<summary><h2>" + html.EscapeString(name))
 	if count > 0 {
 		d.body.WriteString(` <span class="count">` + strconv.Itoa(count) + `</span>`)
 	}
 	d.body.WriteString("</h2></summary>\n")
 	d.open = true
+}
+
+// sectionBands colour each section's heading band by what the section is about; any other section takes
+// the next colour of bandTurns.
+var sectionBands = map[string]string{
+	"needs-you": "crimson", "dates-and-deadlines": "gold", "calendar": "lilac", "waiting-on": "aqua", "money": "mint",
+	"subscriptions": "teal-l", "new-people": "peach", "travel": "aqua", "deliveries": "gold-deep", "attachments": "lilac",
+	"newsletters": "peach", "code": "lilac", "security": "crimson", "unsubscribe": "mint", "people": "peach", "work": "lilac",
+	"your-inbox": "aqua", "for-your-accountant": "gold", "loudest-you-never-open": "crimson", "gone-quiet": "lilac",
+	"cant-unsubscribe": "gold-deep",
+}
+
+var bandTurns = []string{"aqua", "mint", "lilac", "gold", "peach"}
+
+func (d *document) band(id string) string {
+	c, ok := sectionBands[id]
+	if !ok {
+		c = bandTurns[d.turn%len(bandTurns)]
+		d.turn++
+	}
+	return "var(--" + c + ")"
 }
 
 func (d *document) closeSection() {

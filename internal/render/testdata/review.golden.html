@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>2025 in mail</title>
 <style>
@@ -158,11 +158,198 @@
     .bar, .count { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     footer { padding-top: 12pt; }
   }
+@font-face { font-family: "Titan One"; src: url(data:font/woff2;base64,TITAN-ONE) format("woff2"); font-display: swap; }
+@font-face { font-family: "Nunito"; src: url(data:font/woff2;base64,NUNITO) format("woff2"); font-weight: 200 1000; font-display: swap; }
+/* sully's own look: the explainer's night sky, its two fonts, a paper card for each section with a
+   coloured band for its heading, and Sully beside the title and in the foot. Print stays plain. The fonts
+   are written in front of this by the page itself (page.go). */
+@media screen {
+  :root, :root:root {
+    --night: #1b1147; --night-2: #241468; --paper: #fff6e0; --cream: #fff3d6; --sun: #ffe9a8;
+    --ink: #1d1238; --muted: #6a5a86; --rule: #ead9b3; --link: #2b45c8; --accent: #6c3fc4; --accent-soft: #efe4ff;
+    --gold: #ffd23f; --gold-deep: #f5a524; --aqua: #53d8e8; --lilac: #b79cff; --mint: #5ee6b5; --teal-l: #7fe0d8;
+    --crimson: #ff6b78; --peach: #ffb085;
+    --bg: var(--night); --card: var(--paper);
+    --display: "Titan One", "Arial Rounded MT Bold", system-ui, sans-serif;
+    --body: "Nunito", ui-rounded, system-ui, -apple-system, sans-serif;
+  }
+  html, body { background: radial-gradient(1200px 520px at 50% -120px, #5b2a8c 0%, var(--night-2) 45%, var(--night) 100%) fixed var(--night); }
+  body { font: 500 16px/1.55 var(--body); color: var(--ink); }
+  .page { gap: 24px; padding-top: 28px; }
+
+  /* The title sits on the night sky, with Sully beside it. */
+  main { background: none; border: 0; padding: 0; }
+  .hero h1 { font: 400 34px/1.1 var(--display); color: var(--gold); letter-spacing: .005em; margin: 8px 0 8px; text-shadow: 0 3px 0 #0b0620; }
+  .hero h1 + p { color: #d9ccff; font-size: 14px; }
+  main > p, .hero p ~ p { color: var(--paper); font-size: 17px; }
+  main > p strong, main > p b { color: var(--gold); }
+  .hero { display: flex; align-items: flex-end; gap: 18px; min-height: 120px; }
+  .hero .words { flex: 1; min-width: 0; }
+  .hero svg.sully-art { width: 104px; height: 143px; flex: none; margin-bottom: -6px; }
+  .sully-art { --ink: #1d1238; overflow: visible; }
+
+  /* Every section is a paper card with a coloured band for its heading. */
+  section {
+    background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: 18px;
+    box-shadow: 4px 5px 0 #0b0620; margin: 22px 0 0; padding: 0 18px 12px; border-top: 3px solid var(--ink);
+  }
+  section > details > summary, section > h2 {
+    display: flex; align-items: center; gap: 10px; margin: 0 -18px 10px; padding: 9px 18px;
+    background: var(--band, var(--aqua)); border-bottom: 3px solid var(--ink); border-radius: 15px 15px 0 0;
+  }
+  section > details:not([open]) > summary { margin-bottom: 0; border-bottom: 0; border-radius: 15px; }
+  section > details:not([open]) { margin-bottom: -12px; }
+  summary::before { color: var(--ink); }
+  h2 { display: inline; font: 400 19px/1.1 var(--display); text-transform: none; letter-spacing: .01em; color: var(--ink); }
+  h3 { font: 400 17px/1.2 var(--display); color: var(--accent); }
+  .count { background: var(--ink); color: var(--gold); font-weight: 900; font-size: 12px; }
+  em { color: var(--muted); }
+  strong { font-weight: 800; }
+  a { color: var(--link); }
+  code { background: var(--cream); }
+  main > p code, .hero code { background: rgba(255, 246, 224, .16); color: var(--gold); }
+
+  /* Tables: the cream of the card, a soft stripe, a firmer head line. */
+  table { font-size: 15px; }
+  th { color: var(--muted); font-weight: 800; border-bottom: 2px solid var(--ink) !important; }
+  table.items th, table.items td { border-bottom-color: var(--rule); }
+  table.items tbody tr:nth-child(even) td { background: rgba(255, 210, 63, .10); }
+  table.items td.c-when { color: var(--muted); }
+  table.items td.c-amount { font-weight: 800; }
+  li.more > details > summary, td a { color: var(--link); }
+  span.bar { background: var(--accent); }
+
+  /* The closing notes and the run details: a quieter card. */
+  .closing { background: var(--cream); border: 3px solid var(--ink); border-radius: 18px; padding: 12px 18px; box-shadow: 4px 5px 0 #0b0620; color: var(--ink); }
+
+  /* The contents list: night glass, gold counts. */
+  .toc { background: rgba(27, 17, 71, .78); border: 3px solid var(--ink); border-radius: 18px; color: var(--paper); box-shadow: 4px 5px 0 #0b0620; }
+  .toc p { color: #cbb9ff; }
+  .toc a { color: var(--paper); }
+  .toc a:hover { color: var(--gold); }
+  .toc .count { background: var(--gold); color: var(--ink); }
+  .toc li.letter a { font-family: var(--display); font-weight: 400; color: var(--paper); border-color: rgba(255, 210, 63, .35); background: rgba(255, 246, 224, .06); }
+  .toc li.letter a:hover, .toc li.letter a:focus-visible { background: var(--gold); border-color: var(--gold); color: var(--ink); }
+  .toc .brand { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font: 400 22px/1 var(--display); color: var(--gold); }
+  .toc .brand svg { width: 30px; height: 30px; }
+  .folds button { color: var(--gold); border-color: rgba(255, 210, 63, .5); }
+  .folds button:hover { background: rgba(255, 210, 63, .14); }
+
+  /* The foot: Sully reading the last envelope. */
+  footer { color: #cbb9ff; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 10px; }
+  footer svg.sully-art { width: 74px; height: 102px; }
+
+  @media (max-width: 520px) {
+    .hero h1 { font-size: 26px; }
+    .hero svg.sully-art { width: 70px; height: 96px; }
+    section { padding: 0 12px 10px; border-radius: 14px; }
+    section > details > summary, section > h2 { margin: 0 -12px 8px; padding: 8px 12px; border-radius: 11px 11px 0 0; }
+    table.items tbody tr:nth-child(even) td { background: none; }
+    table.items tr:nth-child(even) { background: rgba(255, 210, 63, .10); }
+  }
+}
+/* Sully's poses: which arms show. Custom properties reach inside <use>; selectors do not. */
+.sul-smile { opacity: calc(1 - var(--s-grin, 0)); }
+.sul-grin { opacity: var(--s-grin, 0); }
+.sul-arm-a { opacity: var(--s-arm-a, 1); }
+.sul-arm-b { opacity: var(--s-arm-b, 1); }
+.sul-read { opacity: var(--s-read, 0); }
+.sul-give { opacity: var(--s-give, 0); }
+.sul-wave { opacity: var(--s-wave, 0); }
+.sully-art.wave { --s-arm-b: 0; --s-wave: 1; --s-grin: 1; }
+.sully-art.read { --s-arm-a: 0; --s-arm-b: 0; --s-read: 1; }
+.sully-art.give { --s-arm-a: 0; --s-give: 1; --s-grin: 1; }
+.k { stroke: #1d1238; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+@media print { .sully-art, .toc .brand { display: none; } }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="sully" viewBox="0 0 240 330">
+    <ellipse cx="120" cy="320" rx="86" ry="7" fill="#0b0620" opacity=".28"/>
+    <!-- the tentacles she stands on: four at the back, two in front that step when she walks -->
+    <g class="sul-back">
+      <path d="M72 192C50 224 28 250 28 280C28 298 46 304 52 292" fill="none" stroke="var(--ink)" stroke-width="24" stroke-linecap="round"/><path d="M72 192C50 224 28 250 28 280C28 298 46 304 52 292" fill="none" stroke="#F0875E" stroke-width="14" stroke-linecap="round"/>
+      <path d="M168 192C190 224 212 250 212 280C212 298 194 304 188 292" fill="none" stroke="var(--ink)" stroke-width="24" stroke-linecap="round"/><path d="M168 192C190 224 212 250 212 280C212 298 194 304 188 292" fill="none" stroke="#F0875E" stroke-width="14" stroke-linecap="round"/>
+      <path d="M92 198C86 236 70 262 74 290C77 308 94 308 94 296" fill="none" stroke="var(--ink)" stroke-width="24" stroke-linecap="round"/><path d="M92 198C86 236 70 262 74 290C77 308 94 308 94 296" fill="none" stroke="#F0875E" stroke-width="14" stroke-linecap="round"/>
+      <path d="M148 198C154 236 170 262 166 290C163 308 146 308 146 296" fill="none" stroke="var(--ink)" stroke-width="24" stroke-linecap="round"/><path d="M148 198C154 236 170 262 166 290C163 308 146 308 146 296" fill="none" stroke="#F0875E" stroke-width="14" stroke-linecap="round"/>
+    </g>
+    <g class="leg leg-a">
+      <path d="M108 200C106 240 96 268 100 296C102 312 116 312 116 300" fill="none" stroke="var(--ink)" stroke-width="24" stroke-linecap="round"/><path d="M108 200C106 240 96 268 100 296C102 312 116 312 116 300" fill="none" stroke="#FFB085" stroke-width="14" stroke-linecap="round"/>
+      <circle cx="103" cy="254" r="3.2" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/><circle cx="99" cy="274" r="3.2" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/><circle cx="102" cy="293" r="3.2" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/>
+    </g>
+    <g class="leg leg-b">
+      <path d="M132 200C134 240 144 268 140 296C138 312 124 312 124 300" fill="none" stroke="var(--ink)" stroke-width="24" stroke-linecap="round"/><path d="M132 200C134 240 144 268 140 296C138 312 124 312 124 300" fill="none" stroke="#FFB085" stroke-width="14" stroke-linecap="round"/>
+      <circle cx="137" cy="254" r="3.2" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/><circle cx="141" cy="274" r="3.2" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/><circle cx="138" cy="293" r="3.2" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/>
+    </g>
+    <g class="sul-body">
+      <!-- arms, behind the head so they come out from under it -->
+      <g class="sul-arm-a"><path d="M62 176C36 184 24 206 30 226C35 240 50 238 48 226" fill="none" stroke="var(--ink)" stroke-width="22" stroke-linecap="round"/><path d="M62 176C36 184 24 206 30 226C35 240 50 238 48 226" fill="none" stroke="#FFB085" stroke-width="12" stroke-linecap="round"/><circle cx="33" cy="210" r="2.8" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/><circle cx="35" cy="230" r="2.8" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/></g>
+      <g class="sul-arm-b"><path d="M178 176C204 184 216 206 210 226C205 240 190 238 192 226" fill="none" stroke="var(--ink)" stroke-width="22" stroke-linecap="round"/><path d="M178 176C204 184 216 206 210 226C205 240 190 238 192 226" fill="none" stroke="#FFB085" stroke-width="12" stroke-linecap="round"/><circle cx="207" cy="210" r="2.8" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/><circle cx="205" cy="230" r="2.8" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/></g>
+      <!-- reading the outside of an envelope: the arms (the envelope and their tips come after the head) -->
+      <g class="sul-read"><path d="M62 178C40 196 52 226 84 230" fill="none" stroke="var(--ink)" stroke-width="22" stroke-linecap="round"/><path d="M62 178C40 196 52 226 84 230" fill="none" stroke="#FFB085" stroke-width="12" stroke-linecap="round"/><path d="M178 178C200 196 188 226 156 230" fill="none" stroke="var(--ink)" stroke-width="22" stroke-linecap="round"/><path d="M178 178C200 196 188 226 156 230" fill="none" stroke="#FFB085" stroke-width="12" stroke-linecap="round"/></g>
+      <!-- handing over a letter -->
+      <g class="sul-give">
+        <path d="M60 174C32 174 16 158 20 140" fill="none" stroke="var(--ink)" stroke-width="22" stroke-linecap="round"/><path d="M60 174C32 174 16 158 20 140" fill="none" stroke="#FFB085" stroke-width="12" stroke-linecap="round"/>
+        <g transform="rotate(-10 22 128)">
+          <rect class="k" stroke-width="4.5" x="0" y="110" width="44" height="30" rx="4" fill="#FFF6E0"/>
+          <path d="M3 113L22 127L41 113" fill="none" stroke="var(--ink)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+        </g>
+        <path d="M20 140C18 132 26 128 32 134" fill="none" stroke="var(--ink)" stroke-width="22" stroke-linecap="round"/><path d="M20 140C18 132 26 128 32 134" fill="none" stroke="#FFB085" stroke-width="12" stroke-linecap="round"/>
+      </g>
+      <!-- hello -->
+      <g class="sul-wave"><path d="M176 178C210 176 226 152 224 124C222 110 208 110 210 122" fill="none" stroke="var(--ink)" stroke-width="22" stroke-linecap="round"/><path d="M176 178C210 176 226 152 224 124C222 110 208 110 210 122" fill="none" stroke="#FFB085" stroke-width="12" stroke-linecap="round"/><circle cx="221" cy="154" r="2.8" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/><circle cx="222" cy="136" r="2.8" fill="#FFE6D2" stroke="var(--ink)" stroke-width="2"/></g>
+      <g class="sul-head">
+        <path class="k" d="M120 34C172 34 194 84 194 134C194 184 168 214 120 214C72 214 46 184 46 134C46 84 68 34 120 34Z" fill="#FFB085"/>
+        <path d="M166 58C186 82 190 120 186 156C182 186 164 206 140 212C170 196 178 160 176 122C175 98 172 78 166 58Z" fill="#F0875E" opacity=".6"/>
+        <circle cx="62" cy="124" r="6" fill="#FFE6D2" opacity=".8"/>
+        <circle cx="70" cy="142" r="3.5" fill="#FFE6D2" opacity=".8"/>
+        <circle cx="178" cy="128" r="5" fill="#FFE6D2" opacity=".55"/>
+        <!-- knit beanie, a little to one side, with a pom-pom and an envelope badge -->
+        <g transform="rotate(-5 120 70)">
+          <path class="k" d="M50 92C46 42 84 22 120 22C156 22 194 42 190 92Z" fill="#3D50B0"/>
+          <path d="M70 86C66 64 72 46 84 34M95 88C93 62 97 40 106 27M120 90V25M145 88C147 62 143 40 134 27M170 86C174 64 168 46 156 34" fill="none" stroke="#27357E" stroke-width="4" stroke-linecap="round" opacity=".75"/>
+          <path class="k" d="M46 78Q120 98 194 78L196 104Q120 126 44 104Z" fill="#27357E"/>
+          <path d="M58 85V104M70 87V106M82 89V108M94 91V110M146 91V110M158 89V108M170 87V106M182 85V104" fill="none" stroke="#1D1238" stroke-width="3.5" stroke-linecap="round" opacity=".6"/>
+          <rect class="k" stroke-width="3.5" x="108" y="94" width="24" height="16" rx="2.5" fill="#FFD23F"/>
+          <path d="M110 96L120 103L130 96" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+          <circle class="k" cx="120" cy="19" r="13" fill="#FFD23F"/>
+          <path d="M112 15q4 -4 8 0M120 23q4 -4 8 0M111 24q3 -3 6 0" fill="none" stroke="#F5A524" stroke-width="3" stroke-linecap="round"/>
+        </g>
+        <!-- face: one big eye -->
+        <ellipse cx="84" cy="184" rx="10" ry="6" fill="#FF8FB0" opacity=".75"/>
+        <ellipse cx="156" cy="184" rx="10" ry="6" fill="#FF8FB0" opacity=".75"/>
+        <circle cx="120" cy="151" r="30" fill="#fff"/>
+        <g class="eyes">
+          <g class="sul-pupils">
+            <circle cx="120" cy="154" r="16" fill="#3D50B0"/>
+            <circle cx="120" cy="154" r="9" fill="var(--ink)"/>
+            <circle cx="126" cy="148" r="4.5" fill="#fff"/>
+            <circle cx="114" cy="160" r="2" fill="#fff"/>
+          </g>
+        </g>
+        <path class="sul-lids" d="M92.1 140A30 30 0 0 1 147.9 140Z" fill="#F0875E" stroke="var(--ink)" stroke-width="3.5" stroke-linejoin="round"/>
+        <circle cx="120" cy="151" r="30" fill="none" stroke="var(--ink)" stroke-width="5"/>
+        <path class="k sul-smile" stroke-width="5" d="M107 194Q120 203 133 194" fill="none"/>
+        <g class="sul-grin">
+          <path class="k" stroke-width="4.5" d="M103 191Q120 200 137 191Q133 209 120 209Q107 209 103 191Z" fill="#5B1A3B"/>
+          <path d="M111 204Q120 198 129 204Q125 208 120 208Q115 208 111 204Z" fill="#FF7A9A"/>
+        </g>
+      </g>
+      <!-- the envelope she is reading, held up by the tips of her arms -->
+      <g class="sul-read">
+        <g transform="rotate(-4 120 218)">
+          <rect class="k" stroke-width="5" x="90" y="198" width="60" height="42" rx="5" fill="#FFF6E0"/>
+          <path d="M93 202L120 220L147 202" fill="none" stroke="var(--ink)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+          <rect x="132" y="222" width="10" height="11" fill="#FF4D5E" stroke="var(--ink)" stroke-width="2.5"/>
+        </g>
+        <path d="M84 230C92 230 96 222 90 218" fill="none" stroke="var(--ink)" stroke-width="22" stroke-linecap="round"/><path d="M84 230C92 230 96 222 90 218" fill="none" stroke="#FFB085" stroke-width="12" stroke-linecap="round"/><path d="M156 230C148 230 144 222 150 218" fill="none" stroke="var(--ink)" stroke-width="22" stroke-linecap="round"/><path d="M156 230C148 230 144 222 150 218" fill="none" stroke="#FFB085" stroke-width="12" stroke-linecap="round"/>
+      </g>
+    </g>
+  </symbol></defs></svg>
 <div class="page with-toc">
 <nav class="toc" aria-label="Contents">
+<div class="brand"><svg viewBox="6 8 52 50" aria-hidden="true"><path d="M13 43C13 20 51 20 51 43Z" fill="#3D50B0" stroke="#1D1238" stroke-width="3"/><path d="M24 29V41M32 27V41M40 29V41" fill="none" stroke="#27357E" stroke-width="2.5" stroke-linecap="round"/><circle cx="32" cy="20" r="6" fill="#FFD23F" stroke="#1D1238" stroke-width="3"/><rect x="9" y="40" width="46" height="13" rx="4" fill="#27357E" stroke="#1D1238" stroke-width="3"/><rect x="26" y="43" width="12" height="8" rx="1.5" fill="#FFD23F" stroke="#1D1238" stroke-width="2"/><path d="M26.8 44.2L32 48L37.2 44.2" fill="none" stroke="#1D1238" stroke-width="1.5" stroke-linejoin="round"/></svg>
+<span>sully</span></div>
 <p>Contents</p>
 <div class="folds"><button type="button" data-open="1">Expand all</button><button type="button" data-open="">Collapse all</button></div>
 <ol>
@@ -174,9 +361,11 @@
 </ol>
 </nav>
 <main>
+<div class="hero"><div class="words">
 <h1>2025 in mail</h1>
 <p>18,342 messages received, 1,236 sent, across 2 accounts. 412 receipts from 87 merchants.</p>
-<section id="money">
+</div><svg class="sully-art wave" viewBox="0 0 240 330" role="img" aria-label="Sully waving"><use href="#sully"/></svg></div>
+<section id="money" style="--band: var(--mint)">
 <details open>
 <summary><h2>Money</h2></summary>
 <p>You spent <strong>$21,265.05</strong> that came with an email receipt, and got <strong>$486.20</strong> back in 9 refunds.</p>
@@ -209,7 +398,7 @@
 </ol>
 </details>
 </section>
-<section id="subscriptions">
+<section id="subscriptions" style="--band: var(--teal-l)">
 <details open>
 <summary><h2>Subscriptions</h2></summary>
 <p>14 active at year end, costing <strong>$2,112 a year</strong> at today&#39;s prices.</p>
@@ -225,7 +414,7 @@
 <p class="closing"><em>412 receipts found. Purchases that sent no email are not in this review.</em></p>
 </main>
 </div>
-<footer>Made by sully from the mail on your computer. sully reads and files mail, and never sends any.</footer>
+<footer><svg class="sully-art read" viewBox="0 0 240 330" role="img" aria-label="Sully reading a letter"><use href="#sully"/></svg>Made by sully from the mail on your computer. sully reads and files mail, and never sends any.</footer>
 <script>
   
   function unfold(all) {
