@@ -140,7 +140,7 @@ func (p *page) otherCurrencies() string {
 	}
 	var b strings.Builder
 	if len(named) > 0 {
-		b.WriteString("\n### Other currencies (" + strings.Join(named, ", ") + ")\n")
+		b.WriteString("\n### Other currencies\n")
 		for _, code := range named {
 			b.WriteString(p.others[code].String())
 		}

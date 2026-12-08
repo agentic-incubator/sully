@@ -163,7 +163,7 @@ func TestWriteOtherCurrencies(t *testing.T) {
 		"You spent **25,600 JPY** that came with an email receipt, about 2,133 JPY a month.",
 		"In KWD you spent **1.250 KWD**.",
 		"On receipts that named no currency you spent **7.00**.",
-		"### Other currencies (KWD)\n",
+		"### Other currencies\n",
 		"**By month, KWD**\n",
 		"### Amounts with no currency\n",
 		"| Jan   | 1.250 KWD | ████████████████████ | Dates         |",
