@@ -232,6 +232,48 @@ func TestAttachmentsOneALine(t *testing.T) {
 	}
 }
 
+// Meeting mail goes under Calendar, and its .ics file leaves Attachments.
+func TestCalendarSection(t *testing.T) {
+	idx, mail := testMail()
+	idx.data.Personal.Messages[0].Attachments = append(idx.data.Personal.Messages[0].Attachments,
+		query.AttachmentInfo{Filename: "invite.ics", MIMEType: "text/calendar"})
+	b := collect(t, idx, mail, testRecipe(t, nil))
+	cal := texts(ownOf(t, b, recipe.Calendar))
+	if len(cal) != 1 || !strings.Contains(cal[0], " · invitation from Riley Chen · Sat 5 Dec · [open](#m") {
+		t.Errorf("calendar = %q", cal)
+	}
+	for _, line := range texts(ownOf(t, b, recipe.Attachments)) {
+		if strings.Contains(line, ".ics") {
+			t.Errorf("an invite is still under Attachments: %q", line)
+		}
+	}
+	// With Calendar skipped, the file stays under Attachments.
+	b = collect(t, idx, mail, testRecipe(t, func(c *config.Brief) { c.Skip = []string{"calendar"} }))
+	if got := strings.Join(texts(ownOf(t, b, recipe.Attachments)), "\n"); !strings.Contains(got, "**invite.ics** (calendar)") {
+		t.Errorf("with Calendar skipped, attachments = %q", got)
+	}
+}
+
+func TestCalendarKind(t *testing.T) {
+	for subject, want := range map[string][2]string{
+		"Invitation: Design review @ Tue 8 Dec 10am": {"invitation", "Design review @ Tue 8 Dec 10am"},
+		"Updated invitation: Design review":          {"updated", "Design review"},
+		"Canceled event: Design review":              {"cancelled", "Design review"},
+		"Accepted: Design review":                    {"accepted", "Design review"},
+		"Declined: Design review":                    {"declined", "Design review"},
+		"Tentatively accepted: Design review":        {"maybe", "Design review"},
+		"Invitation from Google Calendar: Lunch":     {"invitation", "Lunch"},
+	} {
+		kind, rest, ok := calendarKind(query.MessageSummary{Subject: subject})
+		if !ok || kind != want[0] || rest != want[1] {
+			t.Errorf("calendarKind(%q) = %q, %q, %v", subject, kind, rest, ok)
+		}
+	}
+	if _, _, ok := calendarKind(query.MessageSummary{Subject: "Lunch on Friday?"}); ok {
+		t.Error("plain mail is not meeting mail")
+	}
+}
+
 // Every amount is shown with the mail it came from, and the totals add up exactly what is shown.
 func TestMoneyCitesEachAmount(t *testing.T) {
 	idx, mail := testMail()

@@ -20,6 +20,7 @@ const (
 	AtAGlance        = "at-a-glance"
 	NeedsYou         = "needs-you"
 	Deadlines        = "deadlines"
+	Calendar         = "calendar"
 	WaitingOn        = "waiting-on"
 	Money            = "money"
 	Subscriptions    = "subscriptions"
@@ -118,6 +119,8 @@ var catalog = []entry{
 		options: []option{
 			{OptionInfo{Name: "horizon", Type: TypeDuration, Default: "14d", About: "How far ahead a date may be and still be listed"}, "14d"},
 		}},
+	{SectionInfo: SectionInfo{Name: Calendar, Heading: "Calendar", Default: "on", CanSkip: true, Available: true, WrittenBy: BySully,
+		Shows: "Meeting invitations, updates, cancellations and replies, one a line, with who sent them and a link; their .ics files leave Attachments"}},
 	{SectionInfo: SectionInfo{Name: WaitingOn, Heading: "Waiting on", Default: "on", CanSkip: true, Available: true, WrittenBy: ByModel,
 		Shows: "Threads where you wrote last and nobody has answered"},
 		options: []option{

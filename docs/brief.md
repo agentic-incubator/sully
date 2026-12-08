@@ -51,6 +51,7 @@ options, and `sully config set brief.skip newsletters,attachments` leaves some o
 | `at-a-glance` | Three lines on top: counts, the one thing that matters most, what was filed |
 | `needs-you` | Direct mail with a question or request, threads waiting on your reply, mail from VIPs |
 | `deadlines` | Meetings, due dates and expiries found in the mail, as real dates |
+| `calendar` | Meeting invitations, updates, cancellations and replies, one a line; their .ics files leave Attachments |
 | `waiting-on` | Threads where you wrote last and nobody has answered |
 | `money` | Receipts, invoices, charges and refunds, one a line, each amount with a link to the mail it came from |
 | `subscriptions` | New subscriptions, renewals coming up, price changes |
@@ -69,7 +70,7 @@ options, and `sully config set brief.skip newsletters,attachments` leaves some o
 
 ### Sections sully writes itself
 
-Money, Attachments, Newsletters, Code, Unsubscribe, No unsubscribe link and Filed are laid out by sully from its index, not
+Calendar, Money, Attachments, Newsletters, Code, Unsubscribe, No unsubscribe link and Filed are laid out by sully from its index, not
 written by the model. Counts, dates and links come straight from your mail. The amounts in Money are
 read from each receipt by your model (as `sully extract` does), so every amount links to its receipt
 for you to check, and sully adds up the totals itself.
@@ -79,6 +80,10 @@ for you to check, and sully adds up the totals itself.
   `receipt` link to the mail it came from, and the totals line adds up only the lines shown. Receipts
   not read yet are listed with "no amount read", and a last line says how many are left for
   `sully extract`.
+- **Calendar** lists mail about meetings: subjects that start "Invitation:", "Updated invitation:",
+  "Canceled event:", "Accepted:", "Declined:" and the like, and any mail with a calendar (.ics) file.
+  Each line names the meeting as the subject does, what the mail is, who sent it and when. The meeting's
+  own time is in Dates and deadlines. With Calendar on, .ics files are not listed under Attachments.
 - **Attachments** leaves out pictures that machines put in mail: logos, banners, tracking pixels and
   images with made-up names.
 - **Code** groups notices from GitHub, GitLab and Bitbucket by repository: pull requests, merges, issues,

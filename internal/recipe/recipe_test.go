@@ -35,6 +35,7 @@ func TestCatalogMatchesDesign(t *testing.T) {
 		{"at-a-glance", "At a glance", "on", nil},
 		{"needs-you", "Needs you", "on", []string{"vip", "include_cc"}},
 		{"deadlines", "Dates and deadlines", "on", []string{"horizon"}},
+		{"calendar", "Calendar", "on", nil},
 		{"waiting-on", "Waiting on", "on", []string{"after"}},
 		{"money", "Money", "on", []string{"min_amount", "totals"}},
 		{"subscriptions", "Subscriptions", "on", []string{"renewals_within"}},
@@ -93,8 +94,8 @@ func TestCatalogMatchesDesign(t *testing.T) {
 		}
 	}
 	// A caller that changes what Sections returned does not change the catalog.
-	got[11].Options[0].Allowed[0] = "changed"
-	if Sections()[11].Options[0].Allowed[0] != ModeHeadlines {
+	got[12].Options[0].Allowed[0] = "changed"
+	if Sections()[12].Options[0].Allowed[0] != ModeHeadlines {
 		t.Error("Sections() must return a copy")
 	}
 }
@@ -105,7 +106,7 @@ func TestDefaultRecipe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"at-a-glance", "needs-you", "deadlines", "waiting-on", "money", "subscriptions", "threads", "people",
+	want := []string{"at-a-glance", "needs-you", "deadlines", "calendar", "waiting-on", "money", "subscriptions", "threads", "people",
 		"travel", "deliveries", "attachments", "newsletters", "code", "security", "unsubscribe", "no-unsubscribe", "filed", "heads-up"}
 	if !reflect.DeepEqual(names(r), want) {
 		t.Errorf("sections = %v\nwant       %v", names(r), want)
@@ -181,22 +182,22 @@ func TestSkipAndOrder(t *testing.T) {
 	}{
 		{name: "skip leaves sections out",
 			skip: []string{"travel", "deliveries", "attachments", "security", "people", "subscriptions", "money", "waiting-on"},
-			want: []string{"at-a-glance", "needs-you", "deadlines", "threads", "newsletters", "code", "unsubscribe", "no-unsubscribe", "filed", "heads-up"}},
+			want: []string{"at-a-glance", "needs-you", "deadlines", "calendar", "threads", "newsletters", "code", "unsubscribe", "no-unsubscribe", "filed", "heads-up"}},
 		{name: "listed sections come first, the rest keep their order",
 			order: []string{"money", "needs-you"},
-			want: []string{"at-a-glance", "money", "needs-you", "deadlines", "waiting-on", "subscriptions", "threads", "people",
+			want: []string{"at-a-glance", "money", "needs-you", "deadlines", "calendar", "waiting-on", "subscriptions", "threads", "people",
 				"travel", "deliveries", "attachments", "newsletters", "code", "security", "unsubscribe", "no-unsubscribe", "filed", "heads-up"}},
 		{name: "at-a-glance, filed and heads-up keep their places",
 			order: []string{"filed", "security", "at-a-glance", "heads-up"},
-			skip:  []string{"needs-you", "deadlines", "waiting-on", "money", "subscriptions", "threads", "people", "travel", "deliveries", "attachments", "code", "unsubscribe", "no-unsubscribe"},
+			skip:  []string{"needs-you", "deadlines", "calendar", "waiting-on", "money", "subscriptions", "threads", "people", "travel", "deliveries", "attachments", "code", "unsubscribe", "no-unsubscribe"},
 			want:  []string{"at-a-glance", "security", "newsletters", "filed", "heads-up"}},
 		{name: "a skipped section may still be in the order",
 			order: []string{"travel", "money"}, skip: []string{"travel", "at-a-glance", "filed"},
-			want: []string{"money", "needs-you", "deadlines", "waiting-on", "subscriptions", "threads", "people",
+			want: []string{"money", "needs-you", "deadlines", "calendar", "waiting-on", "subscriptions", "threads", "people",
 				"deliveries", "attachments", "newsletters", "code", "security", "unsubscribe", "no-unsubscribe", "heads-up"}},
 		{name: "skipping the one that has not shipped is harmless",
 			skip: []string{"suggested-replies", "travel"},
-			want: []string{"at-a-glance", "needs-you", "deadlines", "waiting-on", "money", "subscriptions", "threads", "people",
+			want: []string{"at-a-glance", "needs-you", "deadlines", "calendar", "waiting-on", "money", "subscriptions", "threads", "people",
 				"deliveries", "attachments", "newsletters", "code", "security", "unsubscribe", "no-unsubscribe", "filed", "heads-up"}},
 		{name: "unknown name in skip", skip: []string{"pets"}, err: `brief.skip has "pets"`},
 		{name: "heads-up in skip", skip: []string{"heads-up"}, err: "brief.skip can't include heads-up"},

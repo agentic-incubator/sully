@@ -20,6 +20,10 @@ Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venu
 - **Wed 9 Dec**: comments on the offsite agenda (Elena Petrova)
 - and 2 more
 
+## Calendar (1)
+
+- **Quarterly review with Acme** · invitation from Jordan Lee · Fri 4 Dec · [open](https://example.com/sample-mail/13)
+
 ## Waiting on (1)
 
 - **Pat Molina**: you asked for the renewal quote on Tue 1 Dec. [open](https://example.com/sample-mail/21)
@@ -62,9 +66,9 @@ Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venu
 - **Fable Books**: order 77120 has shipped, expected Tue 8 Dec. [open](https://example.com/sample-mail/43)
 - **Litware Home**: the return label for order LH-5390, to send back by 19 December. [open](https://example.com/sample-mail/60)
 
-## Attachments (10)
+## Attachments (9)
 
-- and 10 more
+- and 9 more
 
 ## Newsletters (42)
 

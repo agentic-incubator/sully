@@ -95,7 +95,7 @@ func FromConfig(b config.Brief) (Recipe, error) {
 			default:
 				s.Show, s.Write = bud.show, bud.write // a line for each sender; the rest fold
 			}
-		case Money, Attachments, Code, Unsubscribe, NoUnsubscribe:
+		case Money, Attachments, Calendar, Code, Unsubscribe, NoUnsubscribe:
 			s.Show, s.Write = bud.show, bud.write // sully writes every line; past Show they fold
 		case Threads:
 			s.Show, s.Write = bud.show, bud.write

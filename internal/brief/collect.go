@@ -140,7 +140,7 @@ func Collect(ctx context.Context, src Sources, w Window) (Bundle, error) {
 		c.needsYou, c.waitingOn, c.threads, c.people, c.travel, c.deliveries, c.security,
 		c.subscriptions, c.otherMail,
 		// The sections sully writes itself come last: their messages are numbered, not read.
-		c.moneyOwn, c.attachmentsOwn, c.codeOwn, c.newslettersOwn, c.unsubscribeOwn,
+		c.calendarOwn, c.moneyOwn, c.attachmentsOwn, c.codeOwn, c.newslettersOwn, c.unsubscribeOwn,
 	} {
 		if err := build(); err != nil {
 			return Bundle{}, err

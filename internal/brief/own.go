@@ -240,6 +240,7 @@ func (c *collector) attachmentsOwn() error {
 		return nil
 	}
 	only := s.List("types")
+	_, calendarOn := c.mine(recipe.Calendar)
 	sec := &ownSection{}
 	for _, list := range []query.MessageList{c.b.Data.Personal, c.b.Data.Bulk} {
 		for _, sum := range list.Messages {
@@ -250,6 +251,9 @@ func (c *collector) attachmentsOwn() error {
 				}
 				if kind == "image" && machineImage(a, sum.Bulk) {
 					continue
+				}
+				if kind == "calendar" && calendarOn {
+					continue // listed under Calendar
 				}
 				file := words(a.Filename, 80)
 				if file == "" {
@@ -264,6 +268,76 @@ func (c *collector) attachmentsOwn() error {
 				sec.items = append(sec.items, item{text: line})
 			}
 		}
+	}
+	sec.count = len(sec.items)
+	c.put2(s.Name, sec)
+	return nil
+}
+
+// --- Calendar ---
+
+// calendarKinds name what a calendar mail is, from the start of its subject. The first that matches
+// wins, so "Updated invitation" comes before "Invitation".
+var calendarKinds = []struct{ prefix, kind string }{
+	{"updated invitation with note:", "updated"}, {"updated invitation:", "updated"}, {"updated event:", "updated"},
+	{"invitation from google calendar:", "invitation"}, {"invitation:", "invitation"}, {"invite:", "invitation"},
+	{"canceled event:", "cancelled"}, {"cancelled event:", "cancelled"}, {"canceled:", "cancelled"}, {"cancelled:", "cancelled"},
+	{"event canceled:", "cancelled"}, {"event cancelled:", "cancelled"},
+	{"accepted:", "accepted"}, {"declined:", "declined"}, {"tentatively accepted:", "maybe"}, {"tentative:", "maybe"},
+	{"new event:", "invitation"}, {"meeting forward notification:", "forwarded"},
+}
+
+// calendarKind says what a mail is about a meeting, and its subject without the prefix that said so.
+// ok is false for mail that is not about a meeting: no prefix and no calendar file.
+func calendarKind(sum query.MessageSummary) (kind, rest string, ok bool) {
+	subject := strings.TrimSpace(sum.Subject)
+	lower := strings.ToLower(subject)
+	for _, k := range calendarKinds {
+		if strings.HasPrefix(lower, k.prefix) {
+			return k.kind, strings.TrimSpace(subject[len(k.prefix):]), true
+		}
+	}
+	for _, a := range sum.Attachments {
+		if query.FileKind(a.Filename, a.MIMEType) == "calendar" {
+			return "invitation", subject, true
+		}
+	}
+	return "", subject, false
+}
+
+// calendarOwn lists the window's meeting mail, newest first, one a line: the meeting as its subject
+// names it, what the mail is (an invitation, an update, a cancellation, a reply), who sent it, when,
+// and a link. The times of the meeting are in the mail and its file; the model's Dates and deadlines
+// section reads them.
+func (c *collector) calendarOwn() error {
+	s, ok := c.mine(recipe.Calendar)
+	if !ok {
+		return nil
+	}
+	var mail []query.MessageSummary
+	seen := map[int64]bool{}
+	for _, list := range []query.MessageList{c.b.Data.Personal, c.b.Data.Bulk} {
+		for _, sum := range list.Messages {
+			if _, _, ok := calendarKind(sum); ok && !seen[sum.ID] {
+				seen[sum.ID] = true
+				mail = append(mail, sum)
+			}
+		}
+	}
+	sort.SliceStable(mail, func(i, j int) bool { return mail[i].Date.After(mail[j].Date) })
+	sec := &ownSection{}
+	for _, sum := range mail {
+		kind, rest, _ := calendarKind(sum)
+		title := words(rest, 120)
+		if title == "" {
+			title = "a meeting"
+		}
+		m := c.number(sum)
+		if m == nil {
+			continue
+		}
+		line := fmt.Sprintf("**%s** · %s from %s · %s · %s", title, kind, sender(sum.From), c.day(sum.Date), open("open", m))
+		sec.items = append(sec.items, item{text: line})
 	}
 	sec.count = len(sec.items)
 	c.put2(s.Name, sec)
