@@ -374,19 +374,19 @@ func unitOf(code string) int64 {
 }
 
 func (p *page) merchants(c CurrencyTotals, _ bool) string {
-	var b strings.Builder
+	var lines []string
 	for _, m := range c.Merchants {
-		fmt.Fprintf(&b, "- **%s** %s (%s)\n", safe(m.Merchant), p.money(m.Spent, c.Currency), plural(m.Orders, "order", "orders"))
+		lines = append(lines, fmt.Sprintf("**%s** %s (%s)", safe(m.Merchant), p.money(m.Spent, c.Currency), plural(m.Orders, "order", "orders")))
 	}
-	return b.String()
+	return foldList(lines)
 }
 
 func (p *page) biggest(c CurrencyTotals, _ bool) string {
-	var b strings.Builder
-	for i, r := range c.Biggest {
-		fmt.Fprintf(&b, "%d. %s\n", i+1, p.purchase(r))
+	var lines []string
+	for _, r := range c.Biggest {
+		lines = append(lines, p.purchase(r))
 	}
-	return b.String()
+	return foldList(lines)
 }
 
 // purchase is one row on one line: who, what, how much, when, and a link to the mail.
@@ -407,26 +407,23 @@ func (p *page) refunds() string {
 		if b.Len() > 0 {
 			b.WriteString("\n")
 		}
-		fmt.Fprintf(&b, "%s, **%s** back.", plural(c.RefundCount, "refund", "refunds"), p.money(c.Refunded, c.Currency))
-		if n := len(c.Refunds); n > topBiggest {
-			b.WriteString(" The largest:")
+		fmt.Fprintf(&b, "%s, **%s** back.\n", plural(c.RefundCount, "refund", "refunds"), p.money(c.Refunded, c.Currency))
+		var lines []string
+		for _, r := range c.Refunds {
+			lines = append(lines, p.purchase(r))
 		}
-		b.WriteString("\n")
-		for i, r := range c.Refunds {
-			if i == topBiggest {
-				break
-			}
-			b.WriteString("- " + p.purchase(r) + "\n")
-		}
+		b.WriteString(foldList(lines))
 	}
 	if open := p.t.Deliveries.NoRefund; len(open) > 0 {
 		if b.Len() > 0 {
 			b.WriteString("\n")
 		}
 		fmt.Fprintf(&b, "%s started and no refund has arrived since:\n", pluralVerb(len(open), "return was", "returns were"))
+		var lines []string
 		for _, o := range open {
-			fmt.Fprintf(&b, "- **%s**, %s%s\n", safe(o.Sender), day(o.Started), link("open", o.ClientLink, ""))
+			lines = append(lines, fmt.Sprintf("**%s**, %s%s", safe(o.Sender), day(o.Started), link("open", o.ClientLink, "")))
 		}
+		b.WriteString(foldList(lines))
 	}
 	if b.Len() == 0 {
 		return ""
@@ -434,11 +431,18 @@ func (p *page) refunds() string {
 	return "\n### Refunds and returns\n" + b.String()
 }
 
-// Limits on the lists in the sections below.
-const (
-	maxNamed = 8 // names in one line before "and 12 more"
-	maxRises = 3
-)
+// group writes a short list under a label of its own, "**Started (3)**", folded past foldAt. The label
+// keeps each list apart, so that one list's fold never takes in the next.
+func group(b *strings.Builder, label string, items []string) {
+	if len(items) == 0 {
+		return
+	}
+	if b.Len() > 0 {
+		b.WriteString("\n")
+	}
+	fmt.Fprintf(b, "**%s (%d)**\n", label, len(items))
+	b.WriteString(foldList(items))
+}
 
 var cadenceWords = map[string]string{Weekly: "a week", Monthly: "a month", Quarterly: "a quarter", Yearly: "a year"}
 
@@ -464,27 +468,22 @@ func (p *page) subscriptions() string {
 		for _, sub := range s.Active {
 			names = append(names, fmt.Sprintf("%s %s %s", safe(sub.Merchant), p.money(sub.LastAmount, sub.Currency), cadenceWords[sub.Cadence]))
 		}
-		b.WriteString("- Active: " + andMore(names, maxNamed) + "\n")
+		group(&b, "Active", names)
 	}
 	named := func(label string, list []Subscription) {
-		if len(list) == 0 {
-			return
-		}
 		names := make([]string, len(list))
 		for i, sub := range list {
 			names[i] = safe(sub.Merchant)
 		}
-		fmt.Fprintf(&b, "- %s: %d (%s)\n", label, len(list), andMore(names, maxNamed))
+		group(&b, label, names)
 	}
 	named("Started", s.Started)
 	named("Cancelled", s.Cancelled)
-	if len(s.Rises) > 0 {
-		var rises []string
-		for _, r := range s.Rises {
-			rises = append(rises, fmt.Sprintf("%s %s to %s (%s)", safe(r.Merchant), p.money(r.From, r.Currency), p.money(r.To, r.Currency), r.When.Month().String()[:3]))
-		}
-		b.WriteString("- Price rises: " + andMore(rises, maxRises) + "\n")
+	var rises []string
+	for _, r := range s.Rises {
+		rises = append(rises, fmt.Sprintf("%s %s to %s (%s)", safe(r.Merchant), p.money(r.From, r.Currency), p.money(r.To, r.Currency), r.When.Month().String()[:3]))
 	}
+	group(&b, "Price rises", rises)
 	return b.String()
 }
 
@@ -502,6 +501,7 @@ func (p *page) travel() string {
 	}
 	var b strings.Builder
 	b.WriteString(strings.Join(parts, ", ") + ".\n")
+	var lines []string
 	for _, trip := range tr.Trips {
 		name := safe(trip.Place)
 		if name == "" {
@@ -511,8 +511,9 @@ func (p *page) travel() string {
 		if !trip.From.IsZero() {
 			when = span(trip.From, trip.To)
 		}
-		fmt.Fprintf(&b, "- **%s**, %s: %s, %s\n", name, when, plural(trip.Bookings, "booking", "bookings"), p.sums(trip.Cost))
+		lines = append(lines, fmt.Sprintf("**%s**, %s: %s, %s", name, when, plural(trip.Bookings, "booking", "bookings"), p.sums(trip.Cost)))
 	}
+	b.WriteString(foldList(lines))
 	return b.String()
 }
 
@@ -634,16 +635,20 @@ func (p *page) inbox() string {
 		fmt.Fprintf(&b, "- %s was bulk: newsletters, offers and notifications from %s\n",
 			share(int(divRound(int64(in.Bulk)*1000, int64(in.Received)))), plural(in.BulkSenders, "sender", "senders"))
 	}
+	if in.Days > 0 {
+		fmt.Fprintf(&b, "- Filing kept the Inbox under %d messages on %s of %s days\n", in.SmallLimit, num(in.SmallDays), num(in.Days))
+	}
 	if n := len(in.NeverOpened); n > 0 {
 		names := make([]string, n)
 		for i, s := range in.NeverOpened {
 			names[i] = safe(s.Name)
 		}
-		fmt.Fprintf(&b, "- %s never opened all year: %s. Unsubscribing would cut about %s.\n",
-			pluralVerb(n, "newsletter was", "newsletters were"), andMore(names, 3), plural(in.NeverOpenedOf, "email", "emails"))
-	}
-	if in.Days > 0 {
-		fmt.Fprintf(&b, "- Filing kept the Inbox under %d messages on %s of %s days\n", in.SmallLimit, num(in.SmallDays), num(in.Days))
+		if b.Len() > 0 {
+			b.WriteString("\n")
+		}
+		fmt.Fprintf(&b, "%s never opened all year. Unsubscribing would cut about %s.\n",
+			pluralVerb(n, "newsletter was", "newsletters were"), plural(in.NeverOpenedOf, "email", "emails"))
+		b.WriteString(foldList(names))
 	}
 	return b.String()
 }
@@ -668,16 +673,19 @@ func (p *page) accountant() string {
 func (p *page) nextYear() string {
 	n := p.t.NextYear
 	var b strings.Builder
-	if len(n.Renewals) > 0 {
-		fmt.Fprintf(&b, "- %s expected between January and March, %s in total last time\n",
-			plural(len(n.Renewals), "renewal", "renewals"), p.sums(n.Total))
-		for _, r := range n.Renewals {
-			fmt.Fprintf(&b, "- **%s** around %s (last time %s)\n", safe(r.Merchant), day(r.Due), p.money(r.LastAmount, r.Currency))
-		}
-	}
 	if n.Continuing > 0 {
 		fmt.Fprintf(&b, "- %s more often than once a year and carry on, about %s a month\n",
 			pluralVerb(n.Continuing, "subscription charges", "subscriptions charge"), p.sums(n.MonthlyCost))
+	}
+	if len(n.Renewals) > 0 {
+		// The renewals come last, so that their fold takes in nothing else.
+		fmt.Fprintf(&b, "- %s expected between January and March, %s in total last time\n",
+			plural(len(n.Renewals), "renewal", "renewals"), p.sums(n.Total))
+		var lines []string
+		for _, r := range n.Renewals {
+			lines = append(lines, fmt.Sprintf("**%s** around %s (last time %s)", safe(r.Merchant), day(r.Due), p.money(r.LastAmount, r.Currency)))
+		}
+		b.WriteString(foldList(lines))
 	}
 	return b.String()
 }
@@ -793,12 +801,20 @@ func listOf(items []string) string {
 	return strings.Join(items[:len(items)-1], ", ") + " and " + items[len(items)-1]
 }
 
-// andMore joins up to limit items with commas and counts the rest: "a, b, and 3 more".
-func andMore(items []string, limit int) string {
-	if len(items) <= limit {
-		return strings.Join(items, ", ")
+// foldAt is how many items a list shows before the rest fold under "and 12 more", as in the brief.
+const foldAt = 5
+
+// foldList writes one list item a line. Past foldAt, an "and 12 more" line comes first: the page folds
+// the rest under it, and the Markdown file keeps them after it.
+func foldList(items []string) string {
+	var b strings.Builder
+	for i, item := range items {
+		if i == foldAt {
+			b.WriteString("- and " + strconv.Itoa(len(items)-foldAt) + " more\n")
+		}
+		b.WriteString("- " + item + "\n")
 	}
-	return strings.Join(items[:limit], ", ") + ", and " + num(len(items)-limit) + " more"
+	return b.String()
 }
 
 // day prints a date without its year: "2 Feb".

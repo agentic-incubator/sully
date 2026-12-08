@@ -136,7 +136,7 @@ func checkMoney(t *testing.T, y *year, got Totals) {
 		t.Errorf("only the dollars have a year before to compare with")
 	}
 	// The laptop sent three mails and is one purchase, the largest of the year.
-	if len(usd.Biggest) != 3 || usd.Biggest[0].Description != "Fabrikam laptop" || usd.Biggest[0].AmountMinor != 189999 || usd.Biggest[1].AmountMinor != 142000 {
+	if len(usd.Biggest) != topBiggest || usd.Biggest[0].Description != "Fabrikam laptop" || usd.Biggest[0].AmountMinor != 189999 || usd.Biggest[1].AmountMinor != 142000 {
 		t.Errorf("biggest purchases = %+v", usd.Biggest)
 	}
 	if usd.Biggest[0].ClientLink == "" || usd.Biggest[0].WebLink == "" {

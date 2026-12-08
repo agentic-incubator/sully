@@ -102,6 +102,23 @@ for you to check, and sully adds up the totals itself.
 A weekly brief marks a "Needs you" item that came in before your last daily brief with *(came in before
 your last brief)*, so you can skip what you have seen.
 
+### Long lists fold
+
+Every brief and the yearly review lay out long lists the same way. A section shows its first items (5 at
+the `standard` length, 3 at `short`, 10 at `detailed`; the yearly review always 5), then a line such as
+"and 12 more". Nothing past that line is thrown away; a table the model writes folds its later rows the
+same way. Where the rest goes depends on the format:
+
+- **HTML page:** "and 12 more" opens to show the rest. Each section folds at its heading too, and the
+  contents list at the side has **Expand all** and **Collapse all**. Printing or saving as PDF opens
+  every fold, so nothing is hidden on paper.
+- **Markdown file:** every item is there, after its "and 12 more" line.
+- **Obsidian:** each fold is a callout that starts closed.
+- **Notion:** each fold is a toggle.
+
+A weekly brief lets the model write up to twice as many items under the folds as a daily one, and a
+monthly brief three times as many, since a longer span has more worth keeping.
+
 Every brief ends with a line on how it was made: how long it took, the model, how many calls, about how
 many words (tokens) went in and out, how many messages the model saw, and how many receipts were read.
 
