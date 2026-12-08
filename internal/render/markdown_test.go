@@ -205,3 +205,17 @@ func TestPageFoldButtons(t *testing.T) {
 		}
 	}
 }
+
+// An A to Z index in the contents list is marked letter by letter, so the page can set it four to a row.
+func TestContentsLetters(t *testing.T) {
+	page, err := Page("# T\n\n## Loudest (2)\n- a\n\n## #\n- 1x\n\n## A\n- a\n\n## Gone quiet (3)\n- b\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`<li class="letter"><a href="#section">#</a></li>`, `<li class="letter"><a href="#a">A</a></li>`,
+		`<li><a href="#loudest">Loudest</a> <span class="count">2</span></li>`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %s", want)
+		}
+	}
+}

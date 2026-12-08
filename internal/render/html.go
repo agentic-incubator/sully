@@ -17,6 +17,12 @@ type tocEntry struct {
 	Sub   bool // a "###" heading inside a section
 }
 
+// Letter reports whether the entry is one letter of an A to Z index, such as the senders page's "B".
+// The contents list sets these four to a row.
+func (e tocEntry) Letter() bool {
+	return utf8.RuneCountInString(e.Name) == 1 && e.Count == 0
+}
+
 // document is a Markdown text laid out as a page: what comes before the first "##" heading, then one
 // folding section per "##" heading.
 type document struct {
