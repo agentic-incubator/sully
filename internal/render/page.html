@@ -93,9 +93,10 @@
 
   /* A brief's items: one order everywhere (when, who, what, amount, count, link), faint lines only. */
   table.items th, table.items td { border-bottom-color: color-mix(in srgb, var(--rule) 60%, transparent); }
-  table.items td.when { color: var(--muted); white-space: nowrap; font-size: 14px; }
-  table.items td.link { white-space: nowrap; text-align: right; }
-  table.items th.link { text-align: right; color: transparent; }
+  table.items td.c-who, table.items td.c-what { overflow-wrap: anywhere; }
+  table.items td.c-when { color: var(--muted); white-space: nowrap; font-size: 14px; }
+  table.items td.c-link { white-space: nowrap; text-align: right; }
+  table.items th.c-link { text-align: right; color: transparent; }
 
   footer { color: var(--muted); font-size: 12px; text-align: center; padding: 0 16px 40px; }
   @media (max-width: 520px) {
@@ -109,10 +110,13 @@
     table.items thead { display: none; }
     table.items, table.items tbody, table.items tr { display: block; width: 100%; }
     table.items tr { padding: 8px 0; border-bottom: 1px solid var(--rule); }
-    table.items td { display: inline; border: 0; padding: 0 6px 0 0; text-align: left; white-space: normal; }
-    table.items td.when { display: block; font-size: 12px; }
-    table.items td.what { display: block; }
-    table.items td.link { display: block; text-align: left; }
+    table.items td { display: inline; border: 0; padding: 0 6px 0 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+    table.items td.c-when, table.items td.c-who, table.items td.c-link { display: block; text-align: left; }
+    table.items td.c-when { font-size: 12px; }
+    table.items td.c-count::before { content: "Count "; color: var(--muted); }
+    table.items td.c-amount + td.c-count::before, table.items td.c-what + td.c-count::before,
+    table.items td.c-what + td.c-amount::before { content: "· "; color: var(--muted); }
+    table.items td.c-amount + td.c-count::before, table.items td.c-what + td.c-count::before { content: "· Count "; }
   }
   @media print {
     :root { --bg: #fff; --card: #fff; --ink: #000; --muted: #444; --rule: #bbb; --accent: #0b6e8a; --accent-soft: #e2f0f4; --link: #000; }

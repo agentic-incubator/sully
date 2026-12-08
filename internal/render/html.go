@@ -223,7 +223,7 @@ func barLength(cell string) (int, bool) {
 }
 
 // itemColumns are the columns of a brief's item tables, by heading, and the class each gets.
-var itemColumns = map[string]string{"When": "when", "Who": "who", "What": "what", "Amount": "amount", "Count": "count", "Link": "link"}
+var itemColumns = map[string]string{"When": "c-when", "Who": "c-who", "What": "c-what", "Amount": "c-amount", "Count": "c-count", "Link": "c-link"}
 
 // itemTable reports whether a table is one of a brief's item tables: every heading is one of its
 // columns, and Who or What is there. named is the class of each column.
@@ -236,7 +236,7 @@ func itemTable(header []string) (bool, []string) {
 			return false, nil
 		}
 		named[i] = c
-		core = core || c == "who" || c == "what"
+		core = core || c == "c-who" || c == "c-what"
 	}
 	return core, named
 }

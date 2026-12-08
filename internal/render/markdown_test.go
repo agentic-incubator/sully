@@ -169,7 +169,7 @@ func TestTableFold(t *testing.T) {
 	}
 	page := HTMLBody(md)
 	fold := strings.Index(page, `<li class="more"><details><summary>and 2 more</summary>`)
-	if fold < 0 || strings.Index(page, `<td class="who">D</td>`) < fold || strings.Index(page, `<td class="who">A</td>`) > fold ||
+	if fold < 0 || strings.Index(page, `<td class="c-who">D</td>`) < fold || strings.Index(page, `<td class="c-who">A</td>`) > fold ||
 		!strings.Contains(page[strings.Index(page, "</details></li>"):], "a note after the table") {
 		t.Errorf("the page should fold rows C and D, and only them:\n%s", page)
 	}
