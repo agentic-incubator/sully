@@ -349,7 +349,7 @@ func TestJSONRequestHasNoTools(t *testing.T) {
 		if err := json.Unmarshal(srv.lastBody(t), &body); err != nil {
 			t.Fatal(err)
 		}
-		allowed := map[string]bool{"model": true, "messages": true, "temperature": true, "stream": true, "response_format": true, "reasoning_effort": true}
+		allowed := map[string]bool{"model": true, "messages": true, "temperature": true, "stream": true, "response_format": true, "reasoning_effort": true, "max_tokens": true}
 		for k := range body {
 			if !allowed[k] {
 				t.Errorf("%s: unexpected request field %q", preset, k)
@@ -361,6 +361,43 @@ func TestJSONRequestHasNoTools(t *testing.T) {
 		_, thinks := body["reasoning_effort"]
 		if want := preset == "ollama"; thinks != want || (want && string(body["reasoning_effort"]) != `"none"`) {
 			t.Errorf("%s: reasoning_effort = %s, sent %v, want sent %v", preset, body["reasoning_effort"], thinks, want)
+		}
+	}
+}
+
+func TestGemma4Writes(t *testing.T) {
+	// tuning is the only thing a writing request may carry beside model, messages, temperature and stream.
+	tuning := map[string]bool{"top_p": true, "top_k": true, "max_tokens": true, "reasoning_effort": true, "chat_template_kwargs": true}
+	for _, c := range []struct {
+		preset, model string
+		want          map[string]string
+	}{
+		{"ollama", "gemma4:26b-mlx", map[string]string{"temperature": "1", "top_p": "0.95", "top_k": "64", "max_tokens": "65536", "reasoning_effort": `"none"`}},
+		{"llamacpp", "gemma-4-31B-it-UD-Q4_K_XL", map[string]string{"temperature": "1", "top_p": "0.95", "top_k": "64", "max_tokens": "65536", "chat_template_kwargs": `{"enable_thinking":false}`}},
+		{"lmstudio", "google/gemma-4-12b", map[string]string{"temperature": "1", "top_p": "0.95", "top_k": "64", "max_tokens": "65536"}},
+		{"ollama", "qwen4-128k", map[string]string{"temperature": "0.3", "max_tokens": "65536"}},
+		{"openai", "gemma4-hosted", map[string]string{"temperature": "0.3"}},
+	} {
+		body, err := API{Preset: c.preset, Model: c.model}.Request("sys", "do it", "{}")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]json.RawMessage
+		if err := json.Unmarshal(body, &got); err != nil {
+			t.Fatal(err)
+		}
+		for k, v := range got {
+			if !writingFields[k] && !tuning[k] {
+				t.Errorf("%s %s: unexpected request field %q", c.preset, c.model, k)
+			}
+			if tuning[k] && c.want[k] == "" {
+				t.Errorf("%s %s: %s = %s, want it left out", c.preset, c.model, k, v)
+			}
+		}
+		for k, want := range c.want {
+			if string(got[k]) != want {
+				t.Errorf("%s %s: %s = %s, want %s", c.preset, c.model, k, got[k], want)
+			}
 		}
 	}
 }
