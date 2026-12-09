@@ -20,6 +20,7 @@ type proxy struct {
 	mu       sync.Mutex
 	tag      callTag
 	override map[string]any
+	n        int // the chat calls since the last set
 }
 
 type callTag struct {
@@ -44,7 +45,12 @@ type call struct {
 }
 
 // shaping are the request fields the log records.
-var shaping = []string{"model", "temperature", "top_p", "top_k", "reasoning_effort", "max_tokens", "chat_template_kwargs", "stream"}
+var shaping = []string{"model", "temperature", "top_p", "top_k", "seed", "reasoning_effort", "max_tokens", "chat_template_kwargs", "stream"}
+
+// seedStep spaces the seeds of one run's calls: a run with seed 2 sends 2000, 2001, 2002 ... so that a
+// request sully sends again (after a cut-off answer) is sampled afresh, as it would be without a seed,
+// and the run still repeats exactly.
+const seedStep = 1000
 
 // logTo sends the notes of the calls from now on to w: each run keeps its own.
 func (p *proxy) logTo(w io.Writer) {
@@ -56,13 +62,18 @@ func (p *proxy) logTo(w io.Writer) {
 func (p *proxy) set(tag callTag, override map[string]any) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.tag, p.override = tag, override
+	p.tag, p.override, p.n = tag, override, 0
 }
 
 func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.mu.Lock()
 	c := call{callTag: p.tag, Path: r.URL.Path}
 	override := p.override
+	chat := r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/chat/completions")
+	n := p.n
+	if chat {
+		p.n++
+	}
 	p.mu.Unlock()
 	start := time.Now()
 	body, err := io.ReadAll(r.Body)
@@ -70,7 +81,6 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	chat := r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/chat/completions")
 	if chat {
 		var req map[string]any
 		if err := json.Unmarshal(body, &req); err == nil {
@@ -80,6 +90,9 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				} else {
 					req[k] = v
 				}
+			}
+			if seed, ok := override["seed"].(float64); ok { // a number read from the plan
+				req["seed"] = int64(seed)*seedStep + int64(n)
 			}
 			c.Sent = map[string]any{}
 			for _, k := range shaping {

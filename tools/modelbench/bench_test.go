@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -88,6 +89,11 @@ func TestAgreementAndLeftOut(t *testing.T) {
 	out := leftOut(map[string]int{"needs-you": 3, "waiting-on": 2, "unsubscribe": 4}, secs, ref)
 	if !slices.Equal(out, []string{"deadlines", "waiting-on"}) {
 		t.Errorf("left out = %v", out)
+	}
+	// A section whose request was cut off twice says so, and counts as lost even with some rows.
+	lost := parseBrief("## Travel (1)\n\n- a trip [open](message:t)\n\n" + lostNote + " this time: its answer kept going.\n")
+	if out := leftOut(nil, lost, nil); !slices.Equal(out, []string{"travel lost"}) {
+		t.Errorf("left out = %v, want travel lost", out)
 	}
 	model := modelLinks(secs)
 	if len(model) != 4 || model["message:%3Cfive@example.com%3E"] {
@@ -205,6 +211,41 @@ func TestProxyOverridesAndKeepsNoText(t *testing.T) {
 	if c.Run != "D" || c.Step != "weekly" || c.Finish != "length" || c.PromptTokens != 120 || c.CompletionTokens != 30 ||
 		c.AnswerChars != len("secret answer text") || c.Sent["reasoning_effort"] != "none" {
 		t.Errorf("logged %+v", c)
+	}
+}
+
+// Each call of a step gets its own seed, from the run's: a request sent again is sampled afresh.
+func TestProxySeedsEachCall(t *testing.T) {
+	var seeds []any
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req map[string]any
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &req)
+		seeds = append(seeds, req["seed"])
+		_, _ = io.WriteString(w, `{"choices":[{"finish_reason":"stop","message":{"content":"x"}}]}`)
+	}))
+	defer up.Close()
+	p := &proxy{upstream: up.URL, client: up.Client(), log: io.Discard}
+	front := httptest.NewServer(p)
+	defer front.Close()
+	post := func() {
+		resp, err := http.Post(front.URL+"/v1/chat/completions", "application/json", strings.NewReader(`{"model":"m"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+	}
+	var plan map[string]any // as the plan file gives it: the seed is a JSON number
+	_ = json.Unmarshal([]byte(`{"seed":2}`), &plan)
+	p.set(callTag{Run: "D2", Step: "weekly"}, plan)
+	post()
+	post()
+	p.set(callTag{Run: "D2", Step: "monthly"}, plan)
+	post()
+	p.set(callTag{Run: "B1", Step: "daily"}, nil)
+	post()
+	if got := fmt.Sprint(seeds); got != "[2000 2001 2000 <nil>]" {
+		t.Errorf("seeds = %s", got)
 	}
 }
 

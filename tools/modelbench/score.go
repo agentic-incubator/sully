@@ -15,7 +15,11 @@ type section struct {
 	Heading string
 	Shown   int // the count in the heading, or 0
 	Links   map[string]bool
+	Lost    bool // sully says the model's answer for it was cut off twice
 }
+
+// lostNote opens the line sully writes in a section whose request was cut off twice.
+const lostNote = "The model could not write all of this section"
 
 var (
 	messageLink = regexp.MustCompile(`\]\((message:[^)\s]+)\)`)
@@ -71,6 +75,9 @@ func parseBrief(md string) map[string]*section {
 		}
 		if cur == nil {
 			continue
+		}
+		if strings.HasPrefix(line, lostNote) {
+			cur.Lost = true
 		}
 		for _, m := range messageLink.FindAllStringSubmatch(line, -1) {
 			cur.Links[m[1]] = true
@@ -148,7 +155,10 @@ func leftOut(cands map[string]int, secs, ref map[string]*section) []string {
 		if r := ref[name]; r != nil && len(r.Links) > 0 {
 			expected = true
 		}
-		if s := secs[name]; expected && (s == nil || len(s.Links) == 0) {
+		switch s := secs[name]; {
+		case s != nil && s.Lost:
+			out = append(out, name+" lost") // its request was cut off twice: the brief says so
+		case expected && (s == nil || len(s.Links) == 0):
 			out = append(out, name)
 		}
 	}
