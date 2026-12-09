@@ -14,9 +14,11 @@ turn it on: "archive a message sully filed" (the [archive pass](filing.md#gmail-
 
 > **Today (December 2026).** Both bridges are built, and every command works through either one.
 > The Apple Mail bridge has now been run with the real Apple Mail on macOS 27: reading works, and
-> filing works in 0.1.1 with two known limits (Gmail mail also stays in the Inbox; Outlook folders
-> need the Accessibility permission). See [Tried on a real Mac](#tried-on-a-real-mac). The Thunderbird bridge has still only met stand-ins:
-> see [Not yet tried for real](#not-yet-tried-for-real).
+> filing works in 0.1.1 with two known limits (Gmail mail also stays in the Inbox until the archive pass
+> is on; Outlook folders need the Accessibility permission). Weekly and monthly briefs, the yearly
+> review's receipt reading and a local model have also been run on it. See
+> [Tried on a real Mac](#tried-on-a-real-mac). The Thunderbird bridge and the archive pass have still
+> only met stand-ins: see [Not yet tried for real](#not-yet-tried-for-real).
 
 **Which mail program sully uses.** The setting `accounts.client` decides. It starts as `auto`, which
 means every mail program that is set up on this computer: Apple Mail when its mail folder is there,
@@ -178,8 +180,7 @@ checks both and says which is missing.
 
 `sully schedule install` sets up two background jobs for your Mac's own job runner, launchd: the
 watcher (`sully watch`) and the brief (`sully brief --scheduled`). They run as you, only while you
-are signed in. (The watcher files mail. With 0.1.0, use `sully schedule install --no-watch` to set up
-the brief only: see [known limits](filing.md#known-limits).) launchd starts the `sully` program itself, not Terminal or any other app. So for these
+are signed in. (The watcher files mail.) launchd starts the `sully` program itself, not Terminal or any other app. So for these
 jobs, macOS asks about **the `sully` program alone**, and you can give Full Disk Access to it instead
 of to a whole app:
 
@@ -432,7 +433,10 @@ to look the same.
 ## Tried on a real Mac
 
 sully 0.1.0 was run with the real Apple Mail on macOS 27, on a large mailbox with several Gmail and
-Outlook (Exchange) accounts in it. 0.1.1 was then tried on the same Mac, on test messages only.
+Outlook (Exchange) accounts in it. 0.1.1 was then tried on the same Mac, on test messages only. On
+7 and 8 December 2026 a build with the 0.2.0 features ran on that Mac and mailbox again: about 140,000
+messages in five accounts. The numbers below are counts the runs printed. No mail, names or amounts
+from them are kept in this repository.
 
 **What worked:** reading the accounts, folders and messages; search (`sully find`); whole
 conversations; "more like this" (`sully find --similar`); and the list of subscriptions
@@ -448,14 +452,46 @@ conversations; "more like this" (`sully find --similar`); and the list of subscr
 | Undo (`sully unfile`) for Gmail | It did not work. | Fixed in the code and its tests; not yet tried on a real Mac. |
 | The first full sync of a very large mailbox | It was very slow. | Faster, and later syncs skip what is already known. |
 
+### Gmail and Outlook through Apple Mail: the limits at a glance
+
+Both kinds of account were tried for real. Reading and search work on both. Filing works on both, with
+these limits, which come from Apple Mail's scripting and not from sully:
+
+| | Gmail | Outlook (Exchange) |
+| --- | --- | --- |
+| Reading, search, conversations | Work | Work |
+| Filing a message | Adds the month label, but the message also stays in the Inbox. Mail's scripting can add a label and cannot take one off. | A real move. Outlook sees it. |
+| Making the month folder | A label, made by Mail. No extra permission. | Needs the Accessibility permission: sully uses Mail's **Mailbox > New Mailbox** command, in English. A folder made by Mail's scripting stays on the Mac. |
+| Clearing the Inbox | Archive in Mail by hand, or turn on the [archive pass](filing.md#gmail-in-apple-mail-the-archive-pass). That pass has not been run on a real Mac yet. | Nothing to do. |
+| Undo (`sully unfile`) | Fixed in code and its tests; not yet tried on a real Mac. | Works: sully finds the message again by its Message-ID, because Exchange gives it a new id when it moves. |
+| Mail that Mail has not downloaded | Listed by sender and subject only. | The same. On the Mac tested, most of one Outlook.com (Hotmail) account was not downloaded, so little of it can be read or searched by meaning. |
+
+Two more limits that apply to both: reading Mail's files needs Full Disk Access (a mode that works
+without it is still an [open issue](https://github.com/agentic-incubator/sully/issues/3)), and the
+first full sync of a very large mailbox takes a long while.
+
+**What the December 7 and 8 runs showed (0.2.0 features, real mailbox):**
+
+| What | What happened |
+| --- | --- |
+| A weekly brief over 895 messages | Written. The model was shown 167 of the 895, 73 of them with their text; 3 were listed by sender and subject only, because Mail had not downloaded their text. |
+| A monthly brief over a whole calendar month (3,383 messages) | Written. The model was shown 267, 62 of them with their text. One message that looked like instructions to an AI was listed under Heads-up. |
+| Reading a year of receipts, 1,512 receipt-like messages | 391 purchases kept, then 40 repeats (an order and its shipping notice) counted once, so 351 receipts from 99 merchants. sully threw away 367 rows the model wrote: 261 because the amount could not be read as money, 105 because they were card, loan or pay-later payments (counted where the money was spent), and 1 because the amount was not in the message. One message was not downloaded yet and is tried again next time. |
+| Preparing mail for search by meaning | The first run had 139,276 messages waiting after 500 were prepared. A later run prepared 23,306 in 12 minutes (31.6 a second, so 200,000 in about 1 hour 45 minutes). |
+| `sully engine test` against Ollama on this Mac | Every check passed in 38 seconds: writing, not obeying a planted instruction, using tools (a fact found in 2 calls), not obeying one planted in mail read by a tool, and search by meaning. |
+| Comparing models on one frozen copy of the mailbox | Written up in [model-tests.md](model-tests.md). |
+
+What these runs do not cover: the archive pass, Thunderbird, a mail program other than Apple Mail on
+macOS 27, and any model server other than Ollama.
+
 Start with **preview** filing: `sully file --dry-run` and `sully file --backfill --dry-run` show
 what would move, and move nothing. More in [filing.md](filing.md#known-limits).
 
 ## Not yet tried for real
 
-This matters, so here it is plainly. Apart from the Apple Mail run [above](#tried-on-a-real-mac),
-**sully has been built and tested against made-up mail and stand-ins only.** No test reads real mail,
-talks to a real mail program, calls a real model, or uses the network. Each spot in the code that
+This matters, so here it is plainly. Apart from the hand runs [above](#tried-on-a-real-mac),
+**sully has been built and tested against made-up mail and stand-ins only.** No automated test reads
+real mail, talks to a real mail program, calls a real model, or uses the network. Each spot in the code that
 still needs a hands-on trial carries a comment that starts with `UNVERIFIED:`. This section gathers
 them.
 
@@ -463,7 +499,7 @@ them.
 | --- | --- |
 | Real Apple Mail on macOS 15 or 26 (macOS 27 was tried: see [above](#tried-on-a-real-mac)) | A made-up Mail folder and a stand-in for `osascript` |
 | Real Thunderbird | A stand-in for Thunderbird's add-on functions, and a stand-in add-on |
-| A real model server (Ollama, LM Studio, llama.cpp, OpenAI, xAI) or the real Claude Code | A small server inside the tests, and a stand-in `claude` program |
+| A real model server other than Ollama (LM Studio, llama.cpp, OpenAI, xAI) or the real Claude Code | A small server inside the tests, and a stand-in `claude` program |
 | A real agent connected through `sully mcp` | Recorded conversations |
 | Notion | A small server inside the tests |
 | A Linux computer | The tests run on Linux in CI, but the Linux-only parts were written from manuals |
@@ -557,9 +593,10 @@ and sully does not run it hidden.
 
 ### A real model server
 
-`sully ask`, `sully engine test`, search by meaning, the brief writer and the receipt reader have
-only ever talked to a small server inside the tests that answers the way a model server does. So
-these are not confirmed:
+Ollama has now answered real requests from `sully ask`, `sully engine test`, search by meaning, the
+brief writer and the receipt reader (see [above](#tried-on-a-real-mac) and
+[model-tests.md](model-tests.md)). LM Studio, llama.cpp and the cloud engines have only talked to a
+small server inside the tests that answers the way a model server does. So these are not confirmed:
 
 1. That any model named in [engines.md](engines.md) calls sully's tools reliably. `sully engine test`
    is the judge on your computer.

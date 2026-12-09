@@ -257,3 +257,19 @@ read and nothing is noted, so you can try your settings and your model as often 
 
 The yearly review (`sully review --year 2025`) works the same way, with every total added up by sully
 and not by the model.
+
+## What a real run looked like
+
+A brief says how much the model was shown, so you can tell a quiet brief from a short look. On a real
+mailbox, in a December 2026 test:
+
+| Brief | Messages in the span | Shown to the model | Shown with their text |
+| --- | ---: | ---: | ---: |
+| Weekly | 895 | 167 | 73 |
+| Monthly (a whole month) | 3,383 | 267 | 62 |
+
+The rest were mostly bulk mail, which goes in by sender and subject only, and mail Apple Mail had not
+downloaded. A few messages were listed by sender and subject only for that second reason, and the
+brief said so each time. In the monthly brief, one message that looked like instructions to an AI was
+summarized only and listed under Heads-up. How the models compared on the same mail is in
+[model-tests.md](model-tests.md).
