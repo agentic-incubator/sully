@@ -93,6 +93,7 @@ var settings = []setting{
 	textKey("brief.quiet", func(c *Config) *string { return &c.Brief.Quiet }),
 	listKey("brief.skip", func(c *Config) *[]string { return &c.Brief.Skip }),
 	textKey("brief.length", func(c *Config) *string { return &c.Brief.Length }),
+	textKey("brief.requests", func(c *Config) *string { return &c.Brief.Requests }),
 	listKey("brief.deliver", func(c *Config) *[]string { return &c.Brief.Deliver }),
 	{"brief.order",
 		func(c *Config) string { return c.Brief.Order.String() },

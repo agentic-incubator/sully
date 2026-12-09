@@ -164,8 +164,12 @@ type input struct {
 // message stands in full the first time a text names it, so no text points at something only another
 // one shows. A block marked whole is never cut in two.
 //
+// With perSection, a text also ends where the mail for a new section begins, so each call writes one
+// section (with the ones written from all of the mail). Mail kept for no section stays with the text
+// before it.
+//
 // One entry larger than the limit still goes out, alone: there is nothing smaller to send.
-func (b Bundle) inputs(fence agent.Fence, limit int, now time.Time, extra func(section string) int) []input {
+func (b Bundle) inputs(fence agent.Fence, limit int, now time.Time, extra func(section string) int, perSection bool) []input {
 	loc := now.Location()
 	header := b.header(now)
 	var texts []input
@@ -202,6 +206,10 @@ func (b Bundle) inputs(fence agent.Fence, limit int, now time.Time, extra func(s
 		}
 	}
 	for _, bl := range b.blocks {
+		// One request per section: a block for a section the text does not hold yet starts a new text.
+		if perSection && units > 0 && bl.section != "" && len(sections) > 0 && !slices.Contains(sections, bl.section) {
+			flush()
+		}
 		title := "\n" + recipe.Block(bl.title) + "\n"
 		if bl.note != "" {
 			title += bl.note + "\n"

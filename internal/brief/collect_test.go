@@ -502,7 +502,7 @@ func TestCollectStaysInsideTheWindow(t *testing.T) {
 		}
 	}
 	var input string
-	for _, in := range b.inputs(testFence, 0, testEnd, nil) {
+	for _, in := range b.inputs(testFence, 0, testEnd, nil, false) {
 		input += in.text
 	}
 	for _, bad := range []string{"October", "sign-in link", "Just before", "At the end of the window", "a second early", "as the window closes", "has not waited"} {

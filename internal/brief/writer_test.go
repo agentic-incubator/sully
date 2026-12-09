@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -449,6 +450,61 @@ func TestWriteInParts(t *testing.T) {
 	}
 	if got := visible(md, "Needs you"); got != sec.Show+1 {
 		t.Errorf("%d visible lines in Needs you, want %d items and the fold line", got, sec.Show)
+	}
+}
+
+// With PerSection, each call holds the mail of one section and is asked for that section, the dates and,
+// in the first call only, the line on top, even with no budget, where the window would fit in one call.
+func TestWritePerSection(t *testing.T) {
+	r := testRecipe(t, nil)
+	b := testBundle(t, r)
+	model := &fakeModel{answer: func(n int, input string) string {
+		return "## At a glance\nThe venue deposit is due Monday.\n"
+	}}
+	w := Writer{Model: model, Recipe: r, Now: testEnd, Fence: testFence, PerSection: true}
+	if _, err := w.Write(context.Background(), b); err != nil {
+		t.Fatal(err)
+	}
+	var withMail []string // the sections that have a block of mail in the bundle
+	for _, bl := range b.blocks {
+		if bl.section != "" && !slices.Contains(withMail, bl.section) {
+			withMail = append(withMail, bl.section)
+		}
+	}
+	if len(withMail) < 2 {
+		t.Fatalf("the test bundle has mail for %d sections, want several", len(withMail))
+	}
+	if len(model.calls) != len(withMail) {
+		t.Fatalf("%d calls, want one for each of the %d sections with mail", len(model.calls), len(withMail))
+	}
+	header := b.header(testEnd)
+	for i, c := range model.calls {
+		if !strings.HasPrefix(c.input, header) {
+			t.Errorf("call %d does not open with the header", i+1)
+		}
+		if glance := strings.Contains(c.instruction, "`## At a glance`"); glance != (i == 0) {
+			t.Errorf("call %d: only the first call is asked for the line on top (asked: %v)", i+1, glance)
+		}
+		var asked []string
+		for _, s := range r.ModelSections() {
+			if s.Name != recipe.AtAGlance && s.Name != recipe.Deadlines && strings.Contains(c.instruction, "`## "+s.Heading+"`") {
+				asked = append(asked, s.Name)
+			}
+		}
+		if len(asked) != 1 || asked[0] != withMail[i] {
+			t.Errorf("call %d is asked for %v, want only %q", i+1, asked, withMail[i])
+		}
+		if r.Has(recipe.Deadlines) && !strings.Contains(c.instruction, "`## Dates and deadlines`") {
+			t.Errorf("call %d is not asked for the dates", i+1)
+		}
+	}
+	// The default asks once for the same bundle.
+	one := &fakeModel{answer: func(int, string) string { return "" }}
+	if _, err := (Writer{Model: one, Recipe: r, Now: testEnd, Fence: testFence}).Write(context.Background(), b); err != nil {
+		t.Fatal(err)
+	}
+	if len(one.calls) != 1 {
+		t.Errorf("%d calls without PerSection, want 1", len(one.calls))
 	}
 }
 

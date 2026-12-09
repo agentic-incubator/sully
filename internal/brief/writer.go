@@ -32,6 +32,10 @@ type Writer struct {
 	Now time.Time
 	// Fence marks message text as data. The zero value means a fresh one, with a random id.
 	Fence agent.Fence
+	// PerSection sends each section's mail in a request of its own, even when the whole window would fit
+	// in one (brief.requests = "section"). A small model loses its place in a long request and may
+	// repeat itself until its answer is cut off; a request per section keeps each one short.
+	PerSection bool
 	// Logf gets a line when Go took something out of the model's text. Never message text. Optional.
 	Logf func(format string, args ...any)
 }
@@ -84,7 +88,7 @@ func (w Writer) write(ctx context.Context, b Bundle, st *Stats) (string, error) 
 	// it. The instructions are a large part of a call to a model with a small context: what they do not
 	// take is room for mail, so the window goes in fewer calls.
 	p := w.planner(r, fence)
-	inputs := b.inputs(fence, p.limit, now, p.extra)
+	inputs := b.inputs(fence, p.limit, now, p.extra, w.PerSection)
 	texts := make([]string, 0, len(inputs))
 	for i, in := range inputs {
 		input := in.text

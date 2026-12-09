@@ -36,6 +36,17 @@ const (
 // AllLengths lists the brief lengths.
 var AllLengths = []string{LengthShort, LengthStandard, LengthDetailed}
 
+// How a brief asks the model. RequestsFewest sends the mail in as few requests as fit the model's
+// context. RequestsSection sends each section's mail in a request of its own: smaller requests, which a
+// small model keeps its place in, at the cost of more requests.
+const (
+	RequestsFewest  = "fewest"
+	RequestsSection = "section"
+)
+
+// AllRequests lists the ways a brief can ask the model.
+var AllRequests = []string{RequestsFewest, RequestsSection}
+
 // Which mail client sully works through. ClientAuto picks the one that is installed.
 const (
 	ClientAuto        = "auto"
@@ -142,6 +153,7 @@ type Brief struct {
 	Quiet     string   `toml:"quiet"`      // "22:00-06:00"; "" = no quiet hours
 	Skip      []string `toml:"skip"`       // sections to leave out; every section is on otherwise
 	Length    string   `toml:"length"`     // short, standard or detailed
+	Requests  string   `toml:"requests"`   // fewest, or section: one request per section
 	Deliver   []string `toml:"deliver"`    // markdown, html, obsidian, notion
 	Order     Order    `toml:"order"`      // "default", or the sections in the order wanted
 	OutputDir string   `toml:"output_dir"` // where Markdown and HTML briefs are written
@@ -233,6 +245,7 @@ func Default() Config {
 			Quiet:     "22:00-06:00",
 			Skip:      []string{},
 			Length:    LengthStandard,
+			Requests:  RequestsFewest,
 			Deliver:   []string{FormatMarkdown},
 			Order:     Order{},
 			OutputDir: "~/Documents/sully",

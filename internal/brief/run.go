@@ -238,7 +238,8 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 		}
 	}
 
-	writer := Writer{Model: d.Model, Recipe: r, Budget: cfg.Engine.ContextTokens, Now: now, Logf: d.Logf}
+	writer := Writer{Model: d.Model, Recipe: r, Budget: cfg.Engine.ContextTokens, Now: now, Logf: d.Logf,
+		PerSection: cfg.Brief.Requests == config.RequestsSection}
 	// How much message text is read depends on how much the model can take in (engine.context_tokens).
 	limits := writer.Limits(r)
 	if d.ReadReceipts != nil && !o.Preview && !o.DryRun && r.Has(recipe.Money) {

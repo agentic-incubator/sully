@@ -163,6 +163,9 @@ func (b Brief) validate() error {
 	if !slices.Contains(AllLengths, b.Length) {
 		return fmt.Errorf("brief.length must be one of %s, got %q", strings.Join(AllLengths, ", "), b.Length)
 	}
+	if !slices.Contains(AllRequests, b.Requests) {
+		return fmt.Errorf("brief.requests must be one of %s, got %q", strings.Join(AllRequests, ", "), b.Requests)
+	}
 	if len(b.Deliver) == 0 {
 		return fmt.Errorf("brief.deliver is empty: choose at least one of %s", strings.Join(AllFormats, ", "))
 	}
