@@ -31,8 +31,9 @@ default, and cannot send a thing.
 > `sully file --dry-run`, which moves nothing. Use 0.1.1 or newer for filing: 0.1.0 has bugs there.
 > Weekly and monthly briefs, receipt reading and a model on the computer (Ollama) have also been run
 > on a real mailbox of about 140,000 messages ([what the runs showed](docs/bridges.md#tried-on-a-real-mac)).
-> The Gmail archive pass, Thunderbird, live MCP clients and Notion are still untried
-> ([what is still untried](docs/bridges.md#not-yet-tried-for-real)).
+> The Gmail archive pass, live MCP clients and Notion are still untried
+> ([what is still untried](docs/bridges.md#not-yet-tried-for-real)). Thunderbird is built but not
+> supported yet: real trials are planned for 0.3.0.
 
 ## What you get
 

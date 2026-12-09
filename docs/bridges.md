@@ -18,7 +18,9 @@ turn it on: "archive a message sully filed" (the [archive pass](filing.md#gmail-
 > is on; Outlook folders need the Accessibility permission). Weekly and monthly briefs, the yearly
 > review's receipt reading and a local model have also been run on it. See
 > [Tried on a real Mac](#tried-on-a-real-mac). The Thunderbird bridge and the archive pass have still
-> only met stand-ins: see [Not yet tried for real](#not-yet-tried-for-real).
+> only met stand-ins: see [Not yet tried for real](#not-yet-tried-for-real). **Thunderbird is built and
+> ships with sully, but it is not supported yet: real trials on Linux and a Mac are planned for 0.3.0.**
+> Before 0.2.0 is released, every Apple Mail feature gets a real run, and this page is updated with each.
 
 **Which mail program sully uses.** The setting `accounts.client` decides. It starts as `auto`, which
 means every mail program that is set up on this computer: Apple Mail when its mail folder is there,
@@ -546,6 +548,9 @@ answered the first two in part:
     macOS asks about when launchd starts the scheduled pass.
 
 ### Real Thunderbird
+
+**Planned for 0.3.0.** Until then, treat Thunderbird as a preview: it is built and tested against
+stand-ins, and has not been run with a real Thunderbird or a real mailbox.
 
 The Thunderbird bridge was built from Thunderbird's published add-on pages and its source code.
 
