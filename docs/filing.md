@@ -14,8 +14,8 @@ holds both sides of a conversation. Nothing is deleted, and one command moves it
 > - **Gmail: the month label is added, but the message also stays in the Inbox.** Mail's scripting can
 >   add a Gmail label but can't take the Inbox label off. To clear the Inbox, select the messages in
 >   Mail and click Archive: they keep their month label. sully tells you how many messages this
->   happened to, and does not try them again. A later version is planned to do this archiving for you,
->   if you turn it on.
+>   happened to, and does not try them again. The [archive pass](#gmail-in-apple-mail-the-archive-pass)
+>   can do this archiving for you, if you turn it on. It has not been run on a real Mac yet.
 > - **Outlook: creating a month folder needs one more permission.** On Outlook (Exchange) accounts a
 >   folder made by Mail's scripting stays on your Mac and never reaches Outlook. So sully creates each
 >   new month folder with Mail's own **Mailbox > New Mailbox** command, which needs Accessibility (see
@@ -28,8 +28,9 @@ holds both sides of a conversation. Nothing is deleted, and one command moves it
 >   sully 0.1.1 files into a folder that is already there, and can't tell a Mac-only one apart.
 > - **The first full sync of a very large mailbox is slow.** Later syncs skip what is already known.
 >
-> Always start with `sully file --dry-run` to see what would move. It moves nothing. Details:
-> [Tried on a real Mac](bridges.md#tried-on-a-real-mac).
+> Always start with `sully file --dry-run` to see what would move. It moves nothing. Gmail and Outlook side
+> by side: [the limits at a glance](bridges.md#gmail-and-outlook-through-apple-mail-the-limits-at-a-glance).
+> Details: [Tried on a real Mac](bridges.md#tried-on-a-real-mac).
 
 ## How it works
 

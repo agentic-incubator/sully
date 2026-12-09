@@ -29,7 +29,9 @@ default, and cannot send a thing.
 > filed message gets its month label but also stays in the Inbox until you archive it in Mail; on
 > **Outlook**, sully needs the Accessibility permission to create each new month folder. Start with
 > `sully file --dry-run`, which moves nothing. Use 0.1.1 or newer for filing: 0.1.0 has bugs there.
-> Thunderbird, live models, live MCP clients and Notion are still untried
+> Weekly and monthly briefs, receipt reading and a model on the computer (Ollama) have also been run
+> on a real mailbox of about 140,000 messages ([what the runs showed](docs/bridges.md#tried-on-a-real-mac)).
+> The Gmail archive pass, Thunderbird, live MCP clients and Notion are still untried
 > ([what is still untried](docs/bridges.md#not-yet-tried-for-real)).
 
 ## What you get
