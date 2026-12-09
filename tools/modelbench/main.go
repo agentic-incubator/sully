@@ -257,7 +257,10 @@ func (b *bench) step(ctx context.Context, r Run, dir, name string, args []string
 	case err != nil:
 		rec.Exit, rec.Problem = -1, err.Error()
 	}
-	if sctx.Err() != nil {
+	switch {
+	case ctx.Err() != nil:
+		rec.Problem = "the bench was stopped"
+	case sctx.Err() != nil:
 		rec.Problem = "stopped after " + b.timeout.String()
 	}
 	b.proxy.set(callTag{Run: r.Name, Step: "between"}, r.Override)
