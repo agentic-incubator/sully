@@ -18,7 +18,7 @@ evidence, not a guide. [Engines](engines.md) is the guide to choosing a model.
 - **We tested only on a Mac.** Linux and Windows are untested. sully does not run on Windows today.
 - **The way sully asks matters as much as the model.** Today sully sends a whole week or month of
   mail in one request of up to 73,000 tokens. Research and our own numbers both say that is too much
-  for small models. A different design may bring smaller machines back in later. Two partial fixes
+  for small models. A different design may bring 32 GB machines in (see [Recommendations](#recommendations)). Two partial fixes
   are built (see [What we changed](#what-we-changed-in-sully-along-the-way)).
 
 | Your machine | What we can say |
@@ -278,19 +278,55 @@ sampling settings.
 - **Inputs matched.** Every run saw the same messages; prompts differed only by a random marker sully
   adds to each request, which kept prompt sizes within 1%.
 
-## What would bring smaller machines back
+## Recommendations
 
-Both the research and our numbers point the same way: small models do well on short, focused tasks.
-A design for them would:
+The goal is a brief that works on ordinary hardware, with **32 GB of memory as the low end**. Today
+only a 64 GB Mac gets a good brief. Closing that gap needs a smaller model and a different way of
+asking it. None of this is tested yet.
 
-1. **Let fixed rules pick the obvious sections:** deliveries, travel, sign-in alerts and
-   subscriptions, from senders, headers and the markup many companies put in their mail.
-2. **Give the model the hard sections in small batches,** about 10 messages a request, instead of a
-   whole section at once.
-3. **Score it against a hand-marked answer key** of about 50 messages, so "good enough" has a real
-   meaning.
+### 1. Pick a model that fits 32 GB
 
-That is a few days of work, and it is not started.
+On a 32 GB machine the model should stay under about 20 to 22 GB, counting the memory it uses while
+reading. Qwen4 35B does not fit, even at 3-bit. The candidates most often named for 32 GB machines in
+late 2026 guides:
+
+| Model | Download (guides) | Why consider it |
+|---|---|---|
+| **Qwen3.6 27B** | about 17 to 19 GB | Named most often for 32 GB Macs. Every part of the model works on every word, which tends to make it steadier |
+| **Qwen3.6 35B-A3B** | about 23 to 24 GB | The previous version of the one model that did well here. Fits only with short requests |
+| Gemma 4 26B (tested) | 18 GB | Fits, but found 73 to 84% of what Qwen4 found, and looped |
+
+These sizes come from guides, not tests. Check them in Ollama before downloading.
+
+### 2. Change how sully asks
+
+Both the research and our numbers say small models do well on short, focused tasks and badly on one
+very long one. A design for 32 GB machines would:
+
+1. **Let fixed rules fill the obvious sections:** deliveries, travel, sign-in alerts and
+   subscriptions, from senders, headers and the markup many companies put in their mail. No model
+   needed.
+2. **Give the model only the hard sections** (Needs you, People, Threads) **in batches of about 10
+   messages**, with thinking on. Small requests also keep memory low.
+3. **Keep one request per section as the fallback** for models that loop. It is already built.
+
+### 3. Measure against the truth
+
+Mark about 50 messages by hand (about 20 minutes): which section each belongs in, or none. Then
+"accurate" means right, not "agrees with Qwen4", and any model or design can be scored fairly.
+
+### 4. Then test, in this order
+
+1. Both Qwen3.6 models on today's design, one request per section, thinking on.
+2. The better one on the new design (rules plus small batches).
+3. On a real 32 GB machine, to confirm memory.
+4. On Linux.
+
+### Until then
+
+- Recommend **Qwen4 35B, thinking on, on a Mac with 64 GB** for the local brief.
+- Say plainly that machines under 64 GB are not supported for a good local brief yet.
+- Update [Engines](engines.md), which still uses Qwen3.5 9B as its example.
 
 ## Repeating the tests
 
