@@ -365,18 +365,17 @@ func TestJSONRequestHasNoTools(t *testing.T) {
 	}
 }
 
-func TestGemma4Writes(t *testing.T) {
-	// tuning is the only thing a writing request may carry beside model, messages, temperature and stream.
-	tuning := map[string]bool{"top_p": true, "top_k": true, "max_tokens": true, "reasoning_effort": true, "chat_template_kwargs": true}
+func TestLocalAnswerCap(t *testing.T) {
+	// A model on this computer gets the answer cap and nothing else beside model, messages, temperature
+	// and stream. A provider elsewhere gets no cap: it sets its own.
 	for _, c := range []struct {
 		preset, model string
-		want          map[string]string
+		capped        bool
 	}{
-		{"ollama", "gemma4:26b-mlx", map[string]string{"temperature": "1", "top_p": "0.95", "top_k": "64", "max_tokens": "65536", "reasoning_effort": `"none"`}},
-		{"llamacpp", "gemma-4-31B-it-UD-Q4_K_XL", map[string]string{"temperature": "1", "top_p": "0.95", "top_k": "64", "max_tokens": "65536", "chat_template_kwargs": `{"enable_thinking":false}`}},
-		{"lmstudio", "google/gemma-4-12b", map[string]string{"temperature": "1", "top_p": "0.95", "top_k": "64", "max_tokens": "65536"}},
-		{"ollama", "qwen4-128k", map[string]string{"temperature": "0.3", "max_tokens": "65536"}},
-		{"openai", "gemma4-hosted", map[string]string{"temperature": "0.3"}},
+		{"ollama", "qwen4:35b-a3b-q4_K_M", true},
+		{"lmstudio", "qwen4-35b-a3b", true},
+		{"llamacpp", "qwen4-35b-a3b-q3", true},
+		{"openai", "gpt-hosted", false},
 	} {
 		body, err := API{Preset: c.preset, Model: c.model}.Request("sys", "do it", "{}")
 		if err != nil {
@@ -386,18 +385,16 @@ func TestGemma4Writes(t *testing.T) {
 		if err := json.Unmarshal(body, &got); err != nil {
 			t.Fatal(err)
 		}
-		for k, v := range got {
-			if !writingFields[k] && !tuning[k] {
-				t.Errorf("%s %s: unexpected request field %q", c.preset, c.model, k)
-			}
-			if tuning[k] && c.want[k] == "" {
-				t.Errorf("%s %s: %s = %s, want it left out", c.preset, c.model, k, v)
+		for k := range got {
+			if !writingFields[k] && k != "max_tokens" {
+				t.Errorf("%s: unexpected request field %q", c.preset, k)
 			}
 		}
-		for k, want := range c.want {
-			if string(got[k]) != want {
-				t.Errorf("%s %s: %s = %s, want %s", c.preset, c.model, k, got[k], want)
-			}
+		if string(got["temperature"]) != "0.3" {
+			t.Errorf("%s: temperature = %s, want 0.3", c.preset, got["temperature"])
+		}
+		if _, has := got["max_tokens"]; has != c.capped || (c.capped && string(got["max_tokens"]) != "65536") {
+			t.Errorf("%s: max_tokens = %s, want capped %v", c.preset, got["max_tokens"], c.capped)
 		}
 	}
 }

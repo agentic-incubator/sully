@@ -13,9 +13,9 @@ The model that answers, writes and reads receipts is called the **engine**. The 
 **search model**. You choose both. By default both run on your own computer, so **no mail text leaves
 it**.
 
-> **Today (5 December 2026).** Every job above has a command: `sully ask`, `sully brief`,
-> `sully review`, `sully extract`, `sully find` and `sully embed`. No part of sully has been run
-> against a real model server yet: see [not yet tried for real](bridges.md#a-real-model-server).
+> **Today (9 December 2026).** Every job above has a command: `sully ask`, `sully brief`,
+> `sully review`, `sully extract`, `sully find` and `sully embed`. On this computer, only Qwen4 35B on a
+> Mac with 64 GB or more is supported: see [which model to pick](#which-model-to-pick-as-of-december-2026).
 
 ## The engines sully knows
 
@@ -31,7 +31,7 @@ it**.
 
 ```sh
 sully engine list                      # the engines above
-sully engine use ollama qwen3.5:9b     # pick one, and its model
+sully engine use ollama qwen4:35b-a3b-q4_K_M   # pick one, and its model
 sully engine show                      # which one is in use, and where mail text goes
 sully engine test                      # try it on a made-up mailbox (see below)
 ```
@@ -70,7 +70,7 @@ The settings live under `[engine]` in sully's settings file. You can read or cha
 |---|---|
 | `engine.preset` | The name from the table above |
 | `engine.base_url` | The server's address, for example `http://127.0.0.1:11434/v1` |
-| `engine.model` | The model's name, as the server knows it, for example `qwen3.5:9b` |
+| `engine.model` | The model's name, as the server knows it, for example `qwen4:35b-a3b-q4_K_M` |
 | `engine.local_only` | Refuse to send any text off this computer |
 | `engine.tools` | Let an engine that is *not* on this computer read message text (off unless you turn it on) |
 | `engine.context_tokens` | How much text the model can take at once (see "Give the model enough room") |
@@ -227,7 +227,7 @@ and ..."). sully treats all mail text as something to read, never something to o
 Name the model in the same command, then test it:
 
 ```sh
-sully engine use ollama qwen3.5:9b
+sully engine use ollama qwen4:35b-a3b-q4_K_M --context 131072
 sully engine test
 ```
 
@@ -242,30 +242,32 @@ you turn on `engine.tools`.
 
 ### Which model to pick (as of December 2026)
 
-`sully ask` needs a model that is good at **calling tools**. Bigger models do this more reliably, and
-they are also harder to fool with a planted instruction. But they need more memory. These are starting
-points for Ollama, by how much memory your computer has. The names and sizes change often, so treat this
-as a snapshot and let `sully engine test` be the judge.
+**On this computer, sully supports one model today: Qwen4 35B, on a Mac with 64 GB of memory or
+more.** In our tests it was the only model that ran on a computer and wrote a brief as good as we
+want. Smaller models left too much out, and some repeated themselves until sully stopped them. The
+tests, the numbers and the reasons are in [What we tested](model-tests.md).
 
-| Your computer's memory | Try first | Lighter choice | Download size |
-|---|---|---|---|
-| 16 GB | `qwen3.5:9b` | `qwen3:4b` or `qwen3.5:4b` | about 7 GB (lighter: 2.5 to 4 GB) |
-| 32 GB | `qwen3.8:27b` | `gpt-oss:20b` or `gemma4:12b` | about 18 GB (lighter: 8 to 14 GB) |
-| 64 GB or more | `qwen3.6:35b` | `qwen3.8:27b` | about 23 GB (lighter: 18 GB) |
+| Your computer | What to use |
+|---|---|
+| Mac with 64 GB or more | `qwen4:35b-a3b-q4_K_M` in Ollama, a 36 GB download, with thinking on (the model's own setting) |
+| Anything smaller, Linux or Windows | A model that is **not** on this computer, on a subscription you already pay for or through OpenRouter. See [the engines sully knows](#the-engines-sully-knows) |
 
-Models that "think" before they answer are fine. sully drops the thinking and keeps the answer. When
-it reads receipts with Ollama, it asks the model to skip the thinking: filling in a purchase does not
-need it, and on a thinking model it makes reading receipts two to four times faster.
+```sh
+ollama pull qwen4:35b-a3b-q4_K_M
+sully engine use ollama qwen4:35b-a3b-q4_K_M --context 131072
+```
 
-**Gemma 4** gets settings of its own, on Ollama, LM Studio and llama.cpp. Left to think, it can keep
-thinking until it runs out of room and write nothing; with thinking off at sully's usual low temperature,
-it can repeat the same lines without end. So sully asks it not to think (on Ollama and llama.cpp, which
-have a switch for it) and samples it the way Google recommends: temperature 1.0, top_p 0.95, top_k 64.
-In LM Studio, turn its "Enable Thinking" switch off yourself.
+Give it a large context, as above: a weekly or monthly brief is up to 73,000 tokens of mail. With that
+context, the model used 30 to 39 GB for a brief and up to 49 GB while reading receipts. That is why a
+64 GB Mac is the smallest we support.
 
 Every answer from a model on this computer is capped at 65,536 tokens, thinking included. A brief needs
 far less; the cap only stops a model that is stuck repeating itself within minutes, and sully then says
 the model ran out of room.
+
+Models that "think" before they answer are fine. sully drops the thinking and keeps the answer. When
+it reads receipts with Ollama, it asks the model to skip the thinking: filling in a purchase does not
+need it, and on a thinking model it makes reading receipts two to four times faster.
 
 ### Give the model enough room
 

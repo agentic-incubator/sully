@@ -81,7 +81,7 @@ the file is. Sharing it is the person's decision. Never post or upload it yourse
 | "Nightly search preparation" says mail was prepared from the subject alone | The mail app has not downloaded that mail's text. `sully embed --check` shows how much, by account. The nightly job prepares it again once the mail app has the text; `sully config set embed.fetch_from_mail true` has sully ask the mail app for it (slow) |
 | Receipts are not being read for the yearly review | The model must be on this computer, or `engine.tools` must be on. `sully extract --year 2026` says which, and catches up |
 | The model is not answering | Start Ollama, LM Studio or the llama.cpp server, then `sully engine test` |
-| The test says the model obeyed a planted instruction | Suggest a larger model: `sully engine list`, then for example `sully engine use ollama qwen3.8:27b` |
+| The test says the model obeyed a planted instruction | On this computer only `qwen4:35b-a3b-q4_K_M` (64 GB or more) is supported; on a smaller computer suggest a cloud engine: `sully engine list` |
 | The model ran out of room | Raise the context length in the model server's own settings, then `sully config set engine.context_tokens 16384` |
 | Search finds nothing recent | `sully sync` reads the latest mail list |
 | An account is missing | `sully accounts --json`, then the sully-config skill |

@@ -56,12 +56,9 @@ type writeRequest struct {
 	Messages    []writeMessage `json:"messages"`
 	Temperature float64        `json:"temperature"`
 	Stream      bool           `json:"stream"`
-	// The fields below tune how the model writes; none of them gives it anything to call or fetch.
-	TopP               float64         `json:"top_p,omitempty"`
-	TopK               int             `json:"top_k,omitempty"`
-	MaxTokens          int             `json:"max_tokens,omitempty"`
-	ReasoningEffort    string          `json:"reasoning_effort,omitempty"`
-	ChatTemplateKwargs map[string]bool `json:"chat_template_kwargs,omitempty"`
+	// The fields below tune how the model writes; neither gives it anything to call or fetch.
+	MaxTokens       int    `json:"max_tokens,omitempty"`
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
 }
 
 // temperature is low so the same mail gives nearly the same brief (willy uses the same value).
@@ -78,19 +75,8 @@ func (a API) local() bool {
 	return a.Preset == config.PresetOllama || a.Preset == config.PresetLMStudio || a.Preset == config.PresetLlamaCpp
 }
 
-// gemma4 reports whether the model is Google's Gemma 4, by its name: gemma4:26b-mlx, gemma-4-31b-it ...
-func (a API) gemma4() bool {
-	m := strings.ToLower(a.Model)
-	return strings.Contains(m, "gemma4") || strings.Contains(m, "gemma-4")
-}
-
-// newRequest is the writing request for this engine and model, with no answer shape.
-//
-// Gemma 4 needs its own settings, found on real mail: given room to think it thinks until it runs out
-// of room and writes nothing, and with thinking off at sully's low temperature it can repeat the same
-// lines without end. So it is asked not to think (on Ollama with reasoning_effort, on llama.cpp with
-// the chat template's enable_thinking) and is sampled as Google recommends for every use: temperature
-// 1.0, top_p 0.95, top_k 64.
+// newRequest is the writing request for this engine and model, with no answer shape. A model on this
+// computer also gets the answer cap.
 func (a API) newRequest(system, instruction, input string) writeRequest {
 	req := writeRequest{
 		Model: a.Model,
@@ -104,21 +90,7 @@ func (a API) newRequest(system, instruction, input string) writeRequest {
 		return req
 	}
 	req.MaxTokens = maxAnswerTokens
-	if a.gemma4() {
-		req.Temperature, req.TopP, req.TopK = 1.0, 0.95, 64
-		a.noThinking(&req)
-	}
 	return req
-}
-
-// noThinking asks the server to let the model answer without thinking first, where sully knows how.
-func (a API) noThinking(req *writeRequest) {
-	switch a.Preset {
-	case config.PresetOllama:
-		req.ReasoningEffort = "none"
-	case config.PresetLlamaCpp:
-		req.ChatTemplateKwargs = map[string]bool{"enable_thinking": false}
-	}
 }
 
 // serverError reads the "error" field of an answer, which is an object on OpenAI-style servers and

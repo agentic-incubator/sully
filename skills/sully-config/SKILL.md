@@ -127,7 +127,7 @@ can leave the computer.
 | They want | Run |
 | --- | --- |
 | To see the choices | `sully engine list` |
-| A model on this computer | `sully engine use ollama qwen3.5:9b` with their model's name (or `lmstudio`, `llamacpp` in place of `ollama`) |
+| A model on this computer | `sully engine use ollama qwen4:35b-a3b-q4_K_M` with their model's name (or `lmstudio`, `llamacpp` in place of `ollama`) |
 | A cloud provider | First say that the senders, dates and subjects of their mail will go to that company, and wait for a clear yes. Then `sully engine use openai --yes` (or `xai`, `claude-code` in place of `openai`) |
 | A cloud model that may read the full text of messages | `sully config set engine.tools true`, as its own question. Without it a cloud model cannot read receipts for the yearly review |
 | To tell sully about a bigger context window | `sully config set engine.context_tokens 16384` |

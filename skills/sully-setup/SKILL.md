@@ -84,7 +84,7 @@ If sully is present but old, offer `brew upgrade sully`, or the same download ag
 **A model on this computer.** Ask this first:
 
 > sully uses an AI model to answer questions and write your brief. Where should it run?
-> 1. On this computer (recommended): free, and no mail text ever leaves it.
+> 1. On this computer (recommended on a Mac with 64 GB or more): free, and no mail text ever leaves it.
 > 2. I already run LM Studio or llama.cpp here.
 > 3. With a cloud provider: better writing on a small computer, but mail text is sent to that company.
 
@@ -93,17 +93,11 @@ For choice 1, when `ollama.present` is `false`, offer Ollama: the app from https
 Say the download size and ask.
 
 - Search model: `ollama pull nomic-embed-text` (about 0.3 GB).
-- Chat model, by `memory_gb`:
+- Chat model: `ollama pull qwen4:35b-a3b-q4_K_M` (a 36 GB download), only when `memory_gb` is 64 or more.
 
-| Memory | Model | Download |
-| --- | --- | --- |
-| Under 16 GB | `qwen3:4b` | 2.5 GB |
-| 16 GB | `qwen3.5:9b` | 6.6 GB |
-| 32 GB | `qwen3.8:27b` | 18 GB |
-| 64 GB or more | `qwen3.6:35b` | 23 GB |
-
-These are starting points, and model names change often. Step 7 tests whichever one is chosen. On a
-computer with less than 16 GB, say plainly that answers will be basic.
+sully supports a model on this computer only on a Mac with 64 GB or more. On a smaller computer, do not
+offer choice 1 as recommended: say plainly that the models that fit write briefs that leave too much out,
+and recommend choice 3. Step 7 tests whichever one is chosen.
 
 For choices 2 and 3 install nothing here. Step 7 picks the engine.
 
@@ -287,7 +281,7 @@ A setting that would leave sully unable to write a brief is refused when it is s
 Show the current choice with `sully engine show --json`. A fresh install uses Ollama on this computer
 with local-only switched on, so no mail text can leave it.
 
-- **On this computer (recommended).** `sully engine use ollama qwen3.5:9b` with the model from step 2
+- **On this computer (recommended).** `sully engine use ollama qwen4:35b-a3b-q4_K_M --context 131072` (64 GB or more)
   (or `sully engine use lmstudio`, or `sully engine use llamacpp`). The model server has to be running
   when sully needs it. Ollama starts itself.
 - **A cloud provider.** `sully engine list` shows the choices. Say plainly, before changing anything,
