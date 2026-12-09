@@ -72,6 +72,11 @@ const temperature = 0.3
 // says so, instead of holding the computer for an hour.
 const maxAnswerTokens = 65536
 
+// maxPlainAnswerTokens caps an answer written without thinking. On real mail a whole monthly brief
+// written that way took under 4000 tokens; a model that is still writing at four times that is
+// repeating itself, and stops in a few minutes instead of twenty.
+const maxPlainAnswerTokens = 16384
+
 // local reports whether the engine is a model server on this computer, which accepts the sampling
 // fields llama.cpp knows (top_k among them).
 func (a API) local() bool {
@@ -107,6 +112,7 @@ func (a API) newRequest(system, instruction, input string) writeRequest {
 	if a.gemma4() {
 		req.Temperature, req.TopP, req.TopK = 1.0, 0.95, 64
 		a.noThinking(&req)
+		req.MaxTokens = maxPlainAnswerTokens
 	}
 	return req
 }
@@ -465,8 +471,13 @@ func presetOr(p string) string {
 }
 
 func (a API) outOfRoom() error {
-	return fmt.Errorf("%s stopped before the answer was finished: the model ran out of room. Give the model a bigger context window (docs/engines.md says how), or lower engine.context_tokens so sully sends less at a time", a.host())
+	return fmt.Errorf("%s stopped before the answer was finished: %w. Give the model a bigger context window (docs/engines.md says how), or lower engine.context_tokens so sully sends less at a time", a.host(), ErrCutOff)
 }
+
+// ErrCutOff is in the error of an answer the server stopped before the model finished it: the model ran
+// out of room, or kept writing until the answer cap. Asking again may work: a model that repeated
+// itself once often does not the next time.
+var ErrCutOff = errors.New("the model ran out of room")
 
 func isDial(err error) bool {
 	var op *net.OpError

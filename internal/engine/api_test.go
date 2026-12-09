@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -189,6 +190,9 @@ func TestAPIErrorsSayWhatToDo(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("err = %v, want it to mention %q", err, tc.want)
 			}
+			if cut := errors.Is(err, ErrCutOff); cut != (tc.name == "out of room") {
+				t.Errorf("errors.Is(err, ErrCutOff) = %v for %q", cut, tc.name)
+			}
 			if err != nil && strings.Contains(err.Error(), "made-up-secret-value") {
 				t.Errorf("the API key leaked into an error: %v", err)
 			}
@@ -372,12 +376,13 @@ func TestGemma4Writes(t *testing.T) {
 		preset, model string
 		want          map[string]string
 	}{
-		{"ollama", "gemma4:26b-mlx", map[string]string{"temperature": "1", "top_p": "0.95", "top_k": "64", "max_tokens": "65536", "reasoning_effort": `"none"`}},
-		{"llamacpp", "gemma-4-31B-it-UD-Q4_K_XL", map[string]string{"temperature": "1", "top_p": "0.95", "top_k": "64", "max_tokens": "65536", "chat_template_kwargs": `{"enable_thinking":false}`}},
-		{"lmstudio", "google/gemma-4-12b", map[string]string{"temperature": "1", "top_p": "0.95", "top_k": "64", "max_tokens": "65536"}},
+		{"ollama", "gemma4:26b-mlx", map[string]string{"temperature": "1", "top_p": "0.95", "top_k": "64", "max_tokens": "16384", "reasoning_effort": `"none"`}},
+		{"llamacpp", "gemma-4-31B-it-UD-Q4_K_XL", map[string]string{"temperature": "1", "top_p": "0.95", "top_k": "64", "max_tokens": "16384", "chat_template_kwargs": `{"enable_thinking":false}`}},
+		{"lmstudio", "google/gemma-4-12b", map[string]string{"temperature": "1", "top_p": "0.95", "top_k": "64", "max_tokens": "16384"}},
 		{"ollama", "qwen4-128k", map[string]string{"temperature": "0.3", "max_tokens": "65536"}},
 		{"openai", "gemma4-hosted", map[string]string{"temperature": "0.3"}},
 	} {
+		// A Gemma 4 answer is written without thinking, so its cap is the smaller one.
 		body, err := API{Preset: c.preset, Model: c.model}.Request("sys", "do it", "{}")
 		if err != nil {
 			t.Fatal(err)

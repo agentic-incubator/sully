@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -505,6 +506,85 @@ func TestWritePerSection(t *testing.T) {
 	}
 	if len(one.calls) != 1 {
 		t.Errorf("%d calls without PerSection, want 1", len(one.calls))
+	}
+}
+
+// cutModel answers like a model whose answers to some calls run on until the server cuts them off.
+type cutModel struct {
+	cut   func(n int, input string) bool // whether the answer to call n is cut off
+	calls int
+}
+
+func (m *cutModel) Complete(_ context.Context, _, instruction, input string) (string, error) {
+	n := m.calls
+	m.calls++
+	if m.cut(n, input) {
+		return "", fmt.Errorf("the server stopped: %w", engine.ErrCutOff)
+	}
+	var out strings.Builder
+	for _, h := range regexp.MustCompile("`## ([^`]+)`").FindAllStringSubmatch(instruction, -1) {
+		if h[1] != "At a glance" && h[1] != "Dates and deadlines" {
+			out.WriteString("## " + h[1] + "\n- written by call " + itoa(n+1) + "\n")
+		}
+	}
+	return out.String(), nil
+}
+
+// An answer that is cut off is asked for once more. When the second is cut off too, the other calls
+// still make the brief, and the sections of the lost call say they could not be written. When every
+// call is lost, the brief fails as before.
+func TestCutOffAnswers(t *testing.T) {
+	r := testRecipe(t, nil)
+	b := testBundle(t, r)
+	inputs := b.inputs(testFence, 0, testEnd, nil, true)
+	if len(inputs) < 2 {
+		t.Fatalf("%d parts, want several", len(inputs))
+	}
+	lost := inputs[1].sections[0]
+	sec, _ := r.Section(lost)
+	note := "The model could not write all of this section this time"
+
+	// Cut off once: asked again, and nothing is missing.
+	once := &cutModel{cut: func(n int, _ string) bool { return n == 1 }}
+	md, err := (Writer{Model: once, Recipe: r, Now: testEnd, Fence: testFence, PerSection: true}).Write(context.Background(), b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if once.calls != len(inputs)+1 || strings.Contains(md, note) || !strings.Contains(md, "## "+sec.Heading) {
+		t.Errorf("%d calls for %d parts, want one more; the brief:\n%s", once.calls, len(inputs), md)
+	}
+
+	// Cut off twice: the section says so, the others are there.
+	var logs []string
+	twice := &cutModel{cut: func(n int, _ string) bool { return n == 1 || n == 2 }}
+	w := Writer{Model: twice, Recipe: r, Now: testEnd, Fence: testFence, PerSection: true,
+		Logf: func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }}
+	md, err = w.Write(context.Background(), b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := "## " + sec.Heading
+	i := strings.Index(md, head)
+	if i < 0 || !strings.Contains(md[i:], note) {
+		t.Errorf("section %q does not say it could not be written:\n%s", sec.Heading, md)
+	}
+	if strings.Count(md, note) != 1 || !strings.Contains(md, "written by call 1") {
+		t.Errorf("want the note once and the other parts written:\n%s", md)
+	}
+	if len(logs) != 2 {
+		t.Errorf("logs = %q, want a line for each cut-off answer", logs)
+	}
+
+	// Every answer cut off: no brief, and the error says why.
+	all := &cutModel{cut: func(int, string) bool { return true }}
+	_, err = (Writer{Model: all, Recipe: r, Now: testEnd, Fence: testFence, PerSection: true}).Write(context.Background(), b)
+	if !errors.Is(err, engine.ErrCutOff) {
+		t.Errorf("err = %v, want it cut off", err)
+	}
+	// One request, cut off twice: the brief fails as before.
+	one := &cutModel{cut: func(int, string) bool { return true }}
+	if _, err := (Writer{Model: one, Recipe: r, Now: testEnd, Fence: testFence}).Write(context.Background(), b); !errors.Is(err, engine.ErrCutOff) || one.calls != 2 {
+		t.Errorf("one request: err = %v after %d calls, want cut off after 2", err, one.calls)
 	}
 }
 

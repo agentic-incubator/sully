@@ -90,6 +90,8 @@ func (w Writer) write(ctx context.Context, b Bundle, st *Stats) (string, error) 
 	p := w.planner(r, fence)
 	inputs := b.inputs(fence, p.limit, now, p.extra, w.PerSection)
 	texts := make([]string, 0, len(inputs))
+	var missed []string // the sections of calls whose answers were cut off twice
+	var cutErr error
 	for i, in := range inputs {
 		input := in.text
 		// The line on top is written once, from the first and most urgent part of the mail.
@@ -100,6 +102,20 @@ func (w Writer) write(ctx context.Context, b Bundle, st *Stats) (string, error) 
 		system, instruction := w.prompt(part, fence)
 		st.call(system, instruction, input)
 		out, err := w.Model.Complete(ctx, system, instruction, input)
+		if errors.Is(err, engine.ErrCutOff) && ctx.Err() == nil {
+			// The answer went on until it was cut off: the model was most likely repeating itself. It
+			// often does not the second time.
+			w.logf("brief: the model's answer to part %d of %d was cut off; asking once more", i+1, len(inputs))
+			st.call(system, instruction, input)
+			out, err = w.Model.Complete(ctx, system, instruction, input)
+			if errors.Is(err, engine.ErrCutOff) && len(inputs) > 1 {
+				// The other parts can still make a brief: this part's sections say they are missing.
+				w.logf("brief: the model's answer to part %d of %d was cut off again; its sections say so", i+1, len(inputs))
+				missed = append(missed, in.sections...)
+				cutErr = err
+				continue
+			}
+		}
 		if err != nil {
 			if len(inputs) > 1 {
 				return "", fmt.Errorf("the model could not write part %d of %d of the brief: %w", i+1, len(inputs), err)
@@ -115,7 +131,17 @@ func (w Writer) write(ctx context.Context, b Bundle, st *Stats) (string, error) 
 		}
 		texts = append(texts, out)
 	}
-	return stitch(b, r, texts, now), nil
+	if len(texts) == 0 && cutErr != nil {
+		return "", fmt.Errorf("the model could not write the brief: %w", cutErr) // no part came back
+	}
+	return stitch(b, r, texts, now, missed...), nil
+}
+
+// logf passes a line to Logf, when there is one.
+func (w Writer) logf(format string, args ...any) {
+	if w.Logf != nil {
+		w.Logf(format, args...)
+	}
 }
 
 // planner says how the window is split into calls: how many bytes of input and instructions one call

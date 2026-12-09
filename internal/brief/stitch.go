@@ -3,6 +3,7 @@ package brief
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -38,6 +39,7 @@ type sectionText struct {
 }
 
 type stitcher struct {
+	missed   []string // the sections a call was to write and could not: its answer was cut off twice
 	b        Bundle
 	r        recipe.Recipe
 	now      time.Time
@@ -53,9 +55,10 @@ var (
 	msgRefRE  = regexp.MustCompile(`#m\d+`)
 )
 
-// stitch joins what the model wrote, call by call, into the finished Markdown.
-func stitch(b Bundle, r recipe.Recipe, texts []string, now time.Time) string {
-	st := &stitcher{b: b, r: r, now: now, sections: map[string]*sectionText{}}
+// stitch joins what the model wrote, call by call, into the finished Markdown. missed names the sections
+// of a call whose answer never came: each says so in a line.
+func stitch(b Bundle, r recipe.Recipe, texts []string, now time.Time, missed ...string) string {
+	st := &stitcher{b: b, r: r, now: now, sections: map[string]*sectionText{}, missed: missed}
 	for i, text := range texts {
 		st.read(text, i)
 	}
@@ -417,6 +420,14 @@ func (st *stitcher) section(s recipe.Section, limit int) (string, int) {
 	if sec.more > 0 && out.Len() > 0 {
 		// The model said there were more and did not write them: say so, and count only what is here.
 		out.WriteString("\nThe model left " + count(sec.more, "more item") + " out of this section.\n")
+	}
+	if slices.Contains(st.missed, s.Name) {
+		// A call that held this section's mail kept writing until it was cut off, twice. Say so, so
+		// that an empty or short section is not read as "nothing here".
+		if out.Len() > 0 {
+			out.WriteString("\n")
+		}
+		out.WriteString("The model could not write all of this section this time: its answer kept going until sully cut it off. The next brief tries again.\n")
 	}
 	return out.String(), n
 }
