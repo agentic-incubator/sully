@@ -944,3 +944,90 @@ svg { display: block; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }
+
+/* ─────────── 0.2.0 scenes ─────────── */
+
+/* Card 9: Sully presses Archive, one letter at a time. Moxie doubts it, then watches the ticks and comes round. */
+.archive {
+  position: absolute; left: calc(var(--clock-x) - .5cqw); top: calc(var(--clock-y) + var(--clock-w) + .8cqh); width: calc(var(--clock-w) * 1.12); z-index: 6;
+  display: grid; justify-items: center; gap: .7cqh; padding: 1cqh .8cqh 1.1cqh; text-align: center;
+  font: 800 var(--type)/1.1 var(--body); color: var(--ink); background: var(--gold); border: .38cqh solid var(--ink); border-radius: 1.6cqh;
+  box-shadow: .4cqh .5cqh 0 rgba(29, 18, 56, .4); opacity: 0; transform: translateY(-25%) scale(.6) rotate(2deg);
+  transition: opacity .3s, transform .5s var(--pop);
+}
+.archive b { font: 400 1.2em/1 var(--display); letter-spacing: .02em; }
+.archive em { font-style: normal; font-size: .78em; opacity: .85; }
+.a-btn { display: block; width: 4.4cqh; height: 4.4cqh; border-radius: 50%; background: var(--crimson); border: .38cqh solid var(--ink); box-shadow: 0 .6cqh 0 var(--ink); }
+.a-ticks { display: flex; gap: .6cqh; }
+.a-ticks s {
+  text-decoration: none; display: grid; place-items: center; width: 2.3cqh; height: 2.3cqh; border-radius: 50%; background: #fff;
+  border: .3cqh solid var(--ink); font: 900 1.3cqh/1 var(--body); color: transparent;
+}
+.stage[data-step="9"] .archive { opacity: 1; transform: rotate(2deg); transition-delay: .7s; }
+.stage[data-step="9"] .a-btn { animation: press 2.1s ease-in-out 1.6s infinite; }
+.stage[data-step="9"] .a-ticks s { animation: tick-on .3s ease-out var(--d) both; }
+@keyframes press { 0%, 66%, 100% { transform: none; box-shadow: 0 .6cqh 0 var(--ink); } 74%, 88% { transform: translateY(.5cqh); box-shadow: 0 .1cqh 0 var(--ink); } }
+@keyframes tick-on { from { background: #fff; color: transparent; } to { background: #5ee6b5; color: var(--ink); } }
+
+.say-arch { left: calc(var(--mox-x) + 3cqw); }
+.stage[data-step="9"] .say-arch { animation: bubble-out 8s linear both; }
+.tag-sully-arch { z-index: 12; left: calc(var(--sul-x) - 9cqw); }
+.stage[data-step="9"] .tag-sully-arch { animation: bubble-in 8s linear both; }
+@keyframes bubble-out { 0%, 17% { opacity: 0; transform: scale(.5); } 23%, 62% { opacity: 1; transform: none; } 69%, 100% { opacity: 0; transform: scale(.5); } }
+@keyframes bubble-in { 0%, 64% { opacity: 0; transform: translateY(30%) scale(.6) rotate(var(--tr)); } 72%, 100% { opacity: 1; transform: rotate(var(--tr)); } }
+
+/* smug, then arms crossed and the hmph face, then smug again as the evidence piles up */
+.stage[data-step="9"] .moxie { animation: doubt 8s linear both; }
+@keyframes doubt {
+  0%, 14% { --msmile: 1; --m-arms: 1; --m-cross: 0; }
+  15%, 66% { --msmile: 0; --m-arms: 0; --m-cross: 1; }
+  67%, 100% { --msmile: 1; --m-arms: 1; --m-cross: 0; }
+}
+.stage[data-step="9"] .mox-smile, .stage[data-step="9"] .mox-grump, .stage[data-step="9"] .mox-arm-a, .stage[data-step="9"] .mox-arm-b, .stage[data-step="9"] .mox-cross { transition: opacity .3s; }
+.stage[data-step="9"] .jot .actor { animation: jump .55s ease-in-out infinite alternate; }
+
+/* Cards 10 and 12: a tear-off calendar beside the clock says which note comes when */
+.cal {
+  position: absolute; left: calc(var(--clock-x) - var(--clock-w) * 1.05); top: calc(var(--clock-y) + .8cqh); width: calc(var(--clock-w) * .92); aspect-ratio: 1 / 1.08; z-index: 6;
+  display: grid; background: #fff; border: .38cqh solid var(--ink); border-radius: 1.4cqh; overflow: hidden; box-shadow: .4cqh .5cqh 0 rgba(29, 18, 56, .4);
+  opacity: 0; transform: translateY(-20%) scale(.6) rotate(-3deg); transition: opacity .3s, transform .5s var(--pop);
+}
+.cal i { grid-area: 1 / 1; display: grid; grid-template-rows: 28% 1fr; font-style: normal; opacity: 0; }
+.cal u { display: grid; place-items: center; text-decoration: none; background: var(--crimson); color: #fff; font: 900 var(--type)/1 var(--body); border-bottom: .3cqh solid var(--ink); }
+.cal b { display: grid; place-items: center; font: 400 calc(var(--type) * 2.1)/1 var(--display); color: var(--ink); }
+.stage[data-step="10"] .cal, .stage[data-step="12"] .cal { opacity: 1; transform: rotate(-3deg); transition-delay: .4s; }
+.stage[data-step="10"] .cal-a { animation: cal-a 7s linear infinite; }
+.stage[data-step="10"] .cal-b { animation: cal-b 7s linear infinite; }
+.stage[data-step="12"] .cal-c { opacity: 1; }
+@keyframes cal-a { 0%, 42% { opacity: 1; } 48%, 94% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes cal-b { 0%, 42% { opacity: 0; } 48%, 94% { opacity: 1; } 100% { opacity: 0; } }
+.stage[data-step="10"] .jot { --j-grin: 1; --wave: wave; --wave-t: .3s; }
+.stage[data-step="10"] .jot .actor { animation: jump .5s ease-in-out infinite alternate; }
+
+/* Card 11: a few old letters have only an envelope */
+.subj { left: calc(var(--holes-x) + var(--holes-h) * 1.1); top: calc(var(--holes-y) + var(--holes-h) + .1cqh); translate: -50% 0; font-size: calc(var(--type) * .88); }
+@media (max-width: 900px) { .subj { left: calc(var(--holes-x) + var(--holes-w) * .72); top: calc(var(--holes-y) + var(--holes-w) * .654 + .9cqh); } }
+.stage[data-step="11"] .say.say-arch { opacity: 0; transform: scale(.5); }
+.stage[data-step="11"] .subj { opacity: 1; transform: none; transition-delay: .6s; }
+
+/* Two ways to write the brief: Jot and the heavy parcel */
+.path-art { float: right; width: min(34%, 8.5rem); height: auto; margin: -.1rem -.2rem .2rem .5rem; }
+
+/* The honest gaps: the stamp */
+.notyet .eyebrow { display: inline-block; }
+.stamp {
+  display: inline-block; margin: 0 0 .5rem 1.1rem; padding: .3rem .8rem .25rem; transform: rotate(-4deg); vertical-align: middle;
+  font: 400 clamp(.95rem, 2vw, 1.25rem)/1 var(--display); letter-spacing: .04em; text-transform: uppercase; color: var(--crimson);
+  border: .25rem solid var(--crimson); border-radius: .6rem; opacity: .88;
+}
+
+/* motion off, or reduced: the same moods as still poses */
+.no-motion .stage[data-step="9"] .moxie, .no-motion .stage[data-step="9"] .say-arch, .no-motion .stage[data-step="9"] .tag-sully-arch,
+.no-motion .stage[data-step="9"] .a-btn, .no-motion .stage[data-step="9"] .a-ticks s, .no-motion .stage[data-step="9"] .jot .actor,
+.no-motion .stage[data-step="10"] .cal i, .no-motion .stage[data-step="10"] .jot .actor { animation: none; }
+.no-motion .stage[data-step="9"] .moxie { --msmile: 0; --m-arms: 0; --m-cross: 1; }
+.no-motion .stage[data-step="9"] .say-arch { opacity: 1; transform: none; }
+.no-motion .stage[data-step="9"] .tag-sully-arch { opacity: 1; transform: rotate(var(--tr)); }
+.no-motion .stage[data-step="9"] .a-ticks s { background: #5ee6b5; color: var(--ink); }
+.no-motion .stage[data-step="10"] .cal-a { opacity: 1; }
+.no-motion .stage[data-step="10"] .cal-b { opacity: 0; }
