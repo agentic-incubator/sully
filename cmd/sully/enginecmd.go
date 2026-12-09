@@ -22,7 +22,7 @@ var engineCommand = command{
 	},
 	notes: "The engine is the model that answers `sully ask` and writes the brief. sully starts with Ollama on\n" +
 		"this computer and with local-only on: no mail text leaves the computer.\n\n" +
-		"  sully engine use ollama qwen3.5:9b     a model in Ollama on this computer\n" +
+		"  sully engine use ollama qwen4:35b-a3b-q4_K_M   Qwen4 in Ollama (a Mac with 64 GB or more)\n" +
 		"  sully engine use lmstudio <model>      LM Studio on this computer\n" +
 		"  sully engine use llamacpp              llama.cpp's server on this computer\n" +
 		"  sully engine use openai gpt-5.2        a cloud provider: mail text is sent to that company\n\n" +
@@ -228,7 +228,7 @@ func runEngineUse(ctx context.Context, a *app, args []string) error {
 		return err
 	}
 	if len(words) == 0 || len(words) > 2 {
-		return usagef("say which engine, and its model if you have one in mind: sully engine use ollama qwen3.5:9b")
+		return usagef("say which engine, and its model if you have one in mind: sully engine use ollama qwen4:35b-a3b-q4_K_M")
 	}
 	preset, ok := config.FindPreset(words[0])
 	if !ok {

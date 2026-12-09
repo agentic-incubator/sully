@@ -13,9 +13,9 @@ The model that answers, writes and reads receipts is called the **engine**. The 
 **search model**. You choose both. By default both run on your own computer, so **no mail text leaves
 it**.
 
-> **Today (5 December 2026).** Every job above has a command: `sully ask`, `sully brief`,
-> `sully review`, `sully extract`, `sully find` and `sully embed`. No part of sully has been run
-> against a real model server yet: see [not yet tried for real](bridges.md#a-real-model-server).
+> **Today (9 December 2026).** Every job above has a command: `sully ask`, `sully brief`,
+> `sully review`, `sully extract`, `sully find` and `sully embed`. On this computer, only Qwen4 35B on a
+> Mac with 64 GB or more is supported: see [which model to pick](#which-model-to-pick-as-of-december-2026).
 
 ## The engines sully knows
 
@@ -31,7 +31,7 @@ it**.
 
 ```sh
 sully engine list                      # the engines above
-sully engine use ollama qwen3.5:9b     # pick one, and its model
+sully engine use ollama qwen4:35b-a3b-q4_K_M   # pick one, and its model
 sully engine show                      # which one is in use, and where mail text goes
 sully engine test                      # try it on a made-up mailbox (see below)
 ```
@@ -70,7 +70,7 @@ The settings live under `[engine]` in sully's settings file. You can read or cha
 |---|---|
 | `engine.preset` | The name from the table above |
 | `engine.base_url` | The server's address, for example `http://127.0.0.1:11434/v1` |
-| `engine.model` | The model's name, as the server knows it, for example `qwen3.5:9b` |
+| `engine.model` | The model's name, as the server knows it, for example `qwen4:35b-a3b-q4_K_M` |
 | `engine.local_only` | Refuse to send any text off this computer |
 | `engine.tools` | Let an engine that is *not* on this computer read message text (off unless you turn it on) |
 | `engine.context_tokens` | How much text the model can take at once (see "Give the model enough room") |
@@ -216,6 +216,79 @@ and ..."). sully treats all mail text as something to read, never something to o
   exception: when sully only asked "which models do you have?", nothing of yours was sent, so the
   server's words may be shown.)
 
+## A model in the cloud, for smaller computers
+
+On a computer with less than 64 GB, or on Linux, a model in the cloud writes a better brief than any
+model that fits on the computer. You can use a subscription you already pay for, or pay as you go
+through OpenRouter. Either way, **mail goes to that company**: read this before you choose.
+
+### What a cloud model sees
+
+| What you allow | What goes to the company | What you get |
+|---|---|---|
+| Nothing more (the default) | Senders, subjects, dates and folder names | A brief written from those alone. No receipts, so no purchases in the yearly review |
+| `sully config set engine.tools true` | Also the words of messages, cut to a set length, including what other people wrote to you | A full brief, and receipts read for the yearly review |
+
+Read the company's data policy before you turn on `engine.tools`. sully stores no password or key:
+a key stays in an environment variable that you set yourself, and sully's settings hold only its name.
+
+Every cloud model writes with no tools at all, the same as a model on this computer: it gets text and
+gives text back. That is why only the two choices below are supported today.
+
+### Your Claude subscription (Claude Code)
+
+sully runs the Claude Code program on your own Claude sign-in, with every tool and add-on switched off.
+It uses your plan's own limits: there is no separate bill and no key.
+
+1. Install Claude Code and sign in once: [Claude Code](https://code.claude.com/docs/en/overview).
+2. Tell sully, and let it send whole messages if you are happy to:
+
+   ```sh
+   sully engine use claude-code sonnet
+   sully config set engine.context_tokens 200000
+   sully config set engine.tools true
+   sully engine test
+   ```
+
+`sonnet` can be `opus` or `haiku`. A larger `engine.context_tokens` lets sully read more of each message
+in one go. Claude Code writes briefs and reviews, but it does not answer `sully ask`: to ask Claude
+about your mail, register sully with Claude Code instead (see [other agents](#other-agents-sully-mcp)).
+
+### OpenRouter (pay as you go, many models)
+
+[OpenRouter](https://openrouter.ai) sells access to models from many companies through one address
+that speaks the same language as OpenAI's, so sully's `custom` engine works with it.
+
+1. Make an account and a key on OpenRouter. In its privacy settings, turn on **Zero Data Retention**,
+   so it only sends your mail to providers that keep no copy
+   ([how](https://openrouter.ai/docs/guides/features/zdr)).
+2. Keep the key in an environment variable, for example `OPENROUTER_API_KEY`, in your shell's startup
+   file. Never paste it into sully or a chat.
+3. Tell sully, using a model name from [OpenRouter's list](https://openrouter.ai/models):
+
+   ```sh
+   sully engine use custom <model> --base-url https://openrouter.ai/api/v1
+   sully config set engine.api_key_env OPENROUTER_API_KEY
+   sully config set engine.context_tokens <the model's context, from its page>
+   sully config set engine.tools true
+   sully engine test
+   ```
+
+You pay OpenRouter for what you use. A daily brief is a small request; a monthly brief can send about
+70,000 tokens of mail, so check the model's price per million tokens first.
+
+### Not yet
+
+| Subscription | Why not yet |
+|---|---|
+| ChatGPT (Codex) | Codex can sign in with a ChatGPT plan, but we found no way to switch off all its tools ([issue 18](https://github.com/agentic-incubator/sully/issues/18)) |
+| SuperGrok (Grok Build) | Grok Build can sign in with SuperGrok and switch its tools off, but sully cannot run it yet ([issue 17](https://github.com/agentic-incubator/sully/issues/17)) |
+| Google AI Pro (Gemini) | Since June 2026, Gemini CLI no longer accepts a Google AI Pro sign-in, and its replacement has no documented way to switch its tools off |
+
+With an API key instead of a subscription, the `openai` and `xai` engines work today, and Google's
+Gemini models work through `custom` with Google's OpenAI-style address. These bill per use, like
+OpenRouter.
+
 ## A model on this computer
 
 | | Start the server | Tell sully |
@@ -227,7 +300,7 @@ and ..."). sully treats all mail text as something to read, never something to o
 Name the model in the same command, then test it:
 
 ```sh
-sully engine use ollama qwen3.5:9b
+sully engine use ollama qwen4:35b-a3b-q4_K_M --context 131072
 sully engine test
 ```
 
@@ -242,30 +315,32 @@ you turn on `engine.tools`.
 
 ### Which model to pick (as of December 2026)
 
-`sully ask` needs a model that is good at **calling tools**. Bigger models do this more reliably, and
-they are also harder to fool with a planted instruction. But they need more memory. These are starting
-points for Ollama, by how much memory your computer has. The names and sizes change often, so treat this
-as a snapshot and let `sully engine test` be the judge.
+**On this computer, sully supports one model today: Qwen4 35B, on a Mac with 64 GB of memory or
+more.** In our tests it was the only model that ran on a computer and wrote a brief as good as we
+want. Smaller models left too much out, and some repeated themselves until sully stopped them. The
+tests, the numbers and the reasons are in [What we tested](model-tests.md).
 
-| Your computer's memory | Try first | Lighter choice | Download size |
-|---|---|---|---|
-| 16 GB | `qwen3.5:9b` | `qwen3:4b` or `qwen3.5:4b` | about 7 GB (lighter: 2.5 to 4 GB) |
-| 32 GB | `qwen3.8:27b` | `gpt-oss:20b` or `gemma4:12b` | about 18 GB (lighter: 8 to 14 GB) |
-| 64 GB or more | `qwen3.6:35b` | `qwen3.8:27b` | about 23 GB (lighter: 18 GB) |
+| Your computer | What to use |
+|---|---|
+| Mac with 64 GB or more | `qwen4:35b-a3b-q4_K_M` in Ollama, a 36 GB download, with thinking on (the model's own setting) |
+| Anything smaller, Linux or Windows | A model that is **not** on this computer, on a subscription you already pay for or through OpenRouter. See [a model in the cloud](#a-model-in-the-cloud-for-smaller-computers) |
 
-Models that "think" before they answer are fine. sully drops the thinking and keeps the answer. When
-it reads receipts with Ollama, it asks the model to skip the thinking: filling in a purchase does not
-need it, and on a thinking model it makes reading receipts two to four times faster.
+```sh
+ollama pull qwen4:35b-a3b-q4_K_M
+sully engine use ollama qwen4:35b-a3b-q4_K_M --context 131072
+```
 
-**Gemma 4** gets settings of its own, on Ollama, LM Studio and llama.cpp. Left to think, it can keep
-thinking until it runs out of room and write nothing; with thinking off at sully's usual low temperature,
-it can repeat the same lines without end. So sully asks it not to think (on Ollama and llama.cpp, which
-have a switch for it) and samples it the way Google recommends: temperature 1.0, top_p 0.95, top_k 64.
-In LM Studio, turn its "Enable Thinking" switch off yourself.
+Give it a large context, as above: a weekly or monthly brief is up to 73,000 tokens of mail. With that
+context, the model used 30 to 39 GB for a brief and up to 49 GB while reading receipts. That is why a
+64 GB Mac is the smallest we support.
 
 Every answer from a model on this computer is capped at 65,536 tokens, thinking included. A brief needs
 far less; the cap only stops a model that is stuck repeating itself within minutes, and sully then says
 the model ran out of room.
+
+Models that "think" before they answer are fine. sully drops the thinking and keeps the answer. When
+it reads receipts with Ollama, it asks the model to skip the thinking: filling in a purchase does not
+need it, and on a thinking model it makes reading receipts two to four times faster.
 
 ### Give the model enough room
 
