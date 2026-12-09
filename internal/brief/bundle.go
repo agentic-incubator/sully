@@ -144,6 +144,24 @@ func (b Bundle) Messages() (listed, read int) {
 // Cut is how many of the texts read were cut at the limit, so that the model saw only their start.
 func (b Bundle) Cut() int { return b.cut }
 
+// Candidates counts, for each section the model writes, the messages sully handed it for that section;
+// "other" is the mail no section claimed. Counts only: a model that lists fewer left some out.
+func (b Bundle) Candidates() map[string]int {
+	out := map[string]int{}
+	for _, bl := range b.blocks {
+		name := bl.section
+		if name == "" {
+			name = "other"
+		}
+		for _, e := range bl.entries {
+			if e.msg != nil {
+				out[name]++
+			}
+		}
+	}
+	return out
+}
+
 // Empty reports whether nothing arrived and nothing was sent in the window.
 func (b Bundle) Empty() bool { return b.Data.Total == 0 }
 

@@ -61,7 +61,7 @@ Drafts, when they come, stay drafts: saved in the client for the person to revie
 | `internal/schedule` | launchd and systemd user units for `watch`, `brief` and the nightly embed; on macOS the archive pass when `archive.every` is not on-demand |
 | `internal/skills` | Installs the skills for each agent |
 | `internal/textcut`, `internal/atomicfile` | Two small shared helpers: cut text to a length without splitting a character; write a file in one step with its mode |
-| `tools/` | Build and test helpers: `mkxpi` packs the Thunderbird add-on, `fakeosascript` stands in for `osascript` in tests |
+| `tools/` | Build and test helpers: `mkxpi` packs the Thunderbird add-on, `fakeosascript` stands in for `osascript` in tests, `modelbench` scores briefs from several models on the same frozen mail (see its PLAN.md) |
 | `skills/` | Agent Skills: sully-setup, -brief, -find, -subs, -file, -config, -doctor |
 | `scripts/detect.sh` | Read-only "what's installed" check used by setup |
 | `testdata/` | Made-up mailboxes |
