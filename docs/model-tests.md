@@ -222,7 +222,9 @@ request. That is too few runs to prove it fixes the loops. It did not make Gemma
 ## What the research says
 
 We looked for published, recent work on models for this kind of task, and checked each source
-below against its own text. Little of it is about email. Most is about long inputs in general.
+below against its own text. Little of it is about email. Most is about long inputs in general. The
+[appendix](#appendix-every-source-we-used) lists every source, including the ones behind the
+sampling settings.
 
 - **Long inputs hurt nearly every model.** NoLiMa (ICML 2025) tested 13 models that claim to take at
   least 128,000 tokens. At 32,000 tokens, 11 of them fell below half of their score on short text.
@@ -294,3 +296,70 @@ That is a few days of work, and it is not started.
 
 The bench and its plan are in [`tools/modelbench`](../tools/modelbench/PLAN.md). Results, briefs and
 the frozen index stay on the tester's own computer and are never committed.
+
+## Appendix: every source we used
+
+These are all the sources behind the choices in the tests and on this page, grouped by question.
+"Checked" means we read the source itself and the line here matches it. "Guide" means a blog or
+vendor guide, useful for sizes and names, but not a study.
+
+### Does a long request make a model worse?
+
+| Source | What it found | How we used it | |
+|---|---|---|---|
+| Modarressi et al., [NoLiMa: Long-Context Evaluation Beyond Literal Matching](https://arxiv.org/abs/2502.05167), ICML 2025 | 13 models that claim 128,000 tokens: at 32,000, 11 fell below half their short-text score | Why sully should not send 70,000 tokens in one request | Checked |
+| [Context Length Alone Hurts LLM Performance Despite Perfect Retrieval](https://arxiv.org/abs/2510.05381), 2025 | Accuracy fell 14% to 85% from length alone, across five models; 24% for one 8B model at 30,000 tokens | Same | Checked |
+| [A MapReduce Approach to Effectively Utilize Long Context Information](https://arxiv.org/abs/2412.15271), 2024 | Splitting retrieved text into short parts raised accuracy in medical question answering, with no change to the model | The idea behind one request per section, and small batches | Checked |
+
+### How do small models cope?
+
+| Source | What it found | How we used it | |
+|---|---|---|---|
+| [Small Language Models: Survey, Measurements, and Insights](https://arxiv.org/abs/2409.15790), 2024 (revised 2025) | 0.5B models lost most of their accuracy on long inputs; a 3B model held up much better | Why the smallest models are not tried | Checked |
+| Artificial Analysis, [Qwen3.5 small models](https://artificialanalysis.ai/articles/qwen3-5-small-models), March 2026 | Qwen3.5 9B and 4B rated the strongest under 10B and under 5B, on general tests | Why Qwen3.5 9B was the small model we tried | Checked |
+| [Open-Weight Language Models for Long-Context Academic Summarization](https://sol.sbc.org.br/index.php/eniac/article/download/46854/46611/), ENIAC 2026 | gpt-oss-120b stood out among 19 open models run locally to summarize doctoral theses | A candidate for big machines, not tested | Checked |
+
+### Does thinking help?
+
+| Source | What it found | How we used it | |
+|---|---|---|---|
+| [How CoT Reasoning Improves Long-Context Counting](https://arxiv.org/abs/2609.38958), 2026 | Thinking improved counting in long inputs, most for large counts | Thinking on for Qwen | Checked |
+| [RecaLLM: Addressing the Lost-in-Thought Phenomenon](https://arxiv.org/abs/2604.09494), 2026 | Long thinking can make it harder to find things in the input | Why we measured thinking on and off instead of assuming | Checked |
+
+### Which sampling settings, and can a run be repeated?
+
+| Source | What it found | How we used it | |
+|---|---|---|---|
+| Renze and Guven, [The Effect of Sampling Temperature on Problem Solving](https://arxiv.org/abs/2402.05201), Findings of EMNLP 2024 | No significant change in accuracy for temperatures from 0 to 1.0 | Safe to use each maker's own settings (temperature 1.0) instead of sully's 0.3 | Read earlier |
+| Holtzman et al., [The Curious Case of Neural Text Degeneration](https://arxiv.org/abs/1904.09751), ICLR 2020 | Always picking the likeliest next word makes text repeat itself | Why low temperature can cause the loops Gemma showed | Read earlier |
+| Welleck et al., [Neural Text Generation with Unlikelihood Training](https://arxiv.org/abs/1908.04319), ICLR 2020 | Repetition comes from how models are trained, not only from settings | Same | Read earlier |
+| Nguyen et al., [Turning Up the Heat: Min-p Sampling](https://arxiv.org/abs/2407.01082), ICLR 2025 | A sampling method that keeps text coherent at higher temperatures | An option, not used | Read earlier |
+| Atil et al., [Non-Determinism of "Deterministic" LLM Settings](https://arxiv.org/abs/2408.04667), 2024 | Even at temperature 0, answers and accuracy vary from run to run | Why every setup ran several times with fixed seeds | Read earlier |
+| Thinking Machines, [Defeating Nondeterminism in LLM Inference](https://thinkingmachines.ai/blog/defeating-nondeterminism-in-llm-inference/), 2025 | Run-to-run differences come largely from how servers batch requests | Same | Read earlier |
+| Wang et al., [Self-Consistency Improves Chain of Thought Reasoning](https://arxiv.org/abs/2203.11171), ICLR 2023 | Taking the majority of several answers beats one answer | Why the reference is what most of three runs listed | Read earlier |
+
+"Read earlier" means we read these while planning the tests, before this page, and did not check them
+again for this appendix.
+
+### Has anyone studied email?
+
+| Source | What it found | How we used it | |
+|---|---|---|---|
+| [Argo: Efficient Importance Labeling for Enterprise Email Systems](https://arxiv.org/abs/2605.21604), May 2026 | A large model is far too costly at email volume; a chain of small models plus a simple classifier cut the cost about 150 times | Support for rules and small models doing most of the sorting | Checked |
+
+### Which models fit which machine?
+
+| Source | What it says | |
+|---|---|---|
+| Ollama, [gpt-oss:120b](https://ollama.com/library/gpt-oss:120b) | About 65 GB | Checked |
+| Ollama, [qwen3.5:9b](https://ollama.com/library/qwen3.5%3A9b) | Listed at 6.6 GB. The copy we downloaded was 7.6 GB | Checked |
+| Google, [Gemma 4 model card](https://ai.google.dev/gemma/docs/core/model_card_4) | The model family we tested as Gemma | Checked |
+| [Gemma 4 benchmark page](https://gemmai4.com/benchmark/) (not Google's) | Long-input scores for Gemma 4 | Guide, not confirmed at the source |
+| [Best local LLM for a 16 GB laptop](https://www.promptquorum.com/prompt-bites/best-local-llm-16gb-ram-laptop) | Qwen3.5 9B for 16 GB machines | Guide |
+| [ModelFit: Qwen 3.6 on Mac](https://modelfit.io/blog/qwen-36-on-mac/) | Qwen3.6 27B (about 17 to 19 GB) as the pick for 32 GB Macs | Guide |
+| [LLMCheck: running Qwen 3.6 on a Mac](https://llmcheck.net/guides/run-qwen-4-1-mac/) | Qwen3.6 35B-A3B tight on 24 GB, comfortable on 32 GB | Guide |
+| [AI on Mac: Qwen3.6 setup](https://ai-on-mac.com/articles/qwen3-6-mac-setup/) | Qwen3.6 35B-A3B limited to short requests on 32 GB | Guide |
+
+The sampling settings each model ran with (for example temperature 1.0, top_p 0.95, top_k 20 for
+Qwen) are the ones the models carry in Ollama, which follow their makers' published settings. We read
+them with `ollama show`.
