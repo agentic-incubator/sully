@@ -706,6 +706,22 @@
     <p class="tag tag-sully"><b>Sully</b><span>Hello.</span></p>
     <p class="chip minute">about a minute</p>
     <p class="say">The lease from March?</p>
+    <p class="say say-arch">One at a time?</p>
+    <p class="tag tag-sully tag-sully-arch"><b>Sully</b><span>One at a time.</span></p>
+    <p class="chip subj">old letters with only an envelope: found by subject</p>
+
+    <!-- the Archive button (card 9) and the tear-off calendar next to the clock (cards 10 and 12) -->
+    <div class="archive">
+      <b>Archive</b>
+      <i class="a-btn"></i>
+      <span class="a-ticks" style="--d:2.2s"><s style="--d:2.2s">&#10003;</s><s style="--d:4.2s">&#10003;</s><s style="--d:6.2s">&#10003;</s></span>
+      <em>only letters I filed</em>
+    </div>
+    <div class="cal">
+      <i class="cal-a"><u>Weekly</u><b>Mon</b></i>
+      <i class="cal-b"><u>Monthly</u><b>1st</b></i>
+      <i class="cal-c"><u>Yearly</u><b>1 Jan</b></i>
+    </div>
 
     <div class="paper callout">
       <div class="env-big">
@@ -1099,6 +1115,14 @@
       <div class="paths-grid">
         <div class="path-card path-home">
           <span class="path-tag">The default</span>
+          <svg class="path-art" viewBox="0 0 230 130" aria-hidden="true">
+            <svg x="96" y="2" width="82" height="102" viewBox="0 0 200 250" style="transform: rotate(-6deg); transform-origin: 137px 60px"><use href="#jot"/></svg>
+            <path d="M178 22q7 12 0 19q-8-7 0-19Z" fill="#C4F5F8" stroke="#1D1238" stroke-width="3"/>
+            <rect x="14" y="52" width="108" height="70" rx="8" fill="#D59A5B" stroke="#1D1238" stroke-width="5"/>
+            <path d="M68 52v70M14 82h108" stroke="#FFE9A8" stroke-width="9"/>
+            <rect x="30" y="92" width="76" height="22" rx="4" fill="#FFF6E0" stroke="#1D1238" stroke-width="3.5"/>
+            <text x="68" y="110" text-anchor="middle" font-family="Titan One, Nunito, sans-serif" font-weight="900" font-size="19" fill="#1D1238">64 GB</text>
+          </svg>
           <h4>A big desk: your computer writes it</h4>
           <p>On a Mac with 64 GB of memory or more, a model runs on your own computer, in Ollama, LM Studio or llama.cpp. A setting called local-only stays on, and <strong>nothing leaves your computer</strong>: not the text, not the search fingerprints, not the brief. We have tested this on a Mac only, and only one model has written a brief that is good enough.</p>
         </div>
@@ -1298,6 +1322,7 @@ sully skills install --agent all</code></pre>
   <div class="wrap">
     <header class="sec-head">
       <p class="eyebrow">What is not there yet</p>
+      <p class="stamp">Two gaps closed in 0.2.0</p>
       <h2 id="notyet-h">The honest gaps</h2>
       <p class="lede">Everything above is built. These are not. Two gaps from 0.1.0 have closed: a trial with real Apple Mail, and a yearly review that writes itself.</p>
     </header>
