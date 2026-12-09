@@ -216,6 +216,79 @@ and ..."). sully treats all mail text as something to read, never something to o
   exception: when sully only asked "which models do you have?", nothing of yours was sent, so the
   server's words may be shown.)
 
+## A model in the cloud, for smaller computers
+
+On a computer with less than 64 GB, or on Linux, a model in the cloud writes a better brief than any
+model that fits on the computer. You can use a subscription you already pay for, or pay as you go
+through OpenRouter. Either way, **mail goes to that company**: read this before you choose.
+
+### What a cloud model sees
+
+| What you allow | What goes to the company | What you get |
+|---|---|---|
+| Nothing more (the default) | Senders, subjects, dates and folder names | A brief written from those alone. No receipts, so no purchases in the yearly review |
+| `sully config set engine.tools true` | Also the words of messages, cut to a set length, including what other people wrote to you | A full brief, and receipts read for the yearly review |
+
+Read the company's data policy before you turn on `engine.tools`. sully stores no password or key:
+a key stays in an environment variable that you set yourself, and sully's settings hold only its name.
+
+Every cloud model writes with no tools at all, the same as a model on this computer: it gets text and
+gives text back. That is why only the two choices below are supported today.
+
+### Your Claude subscription (Claude Code)
+
+sully runs the Claude Code program on your own Claude sign-in, with every tool and add-on switched off.
+It uses your plan's own limits: there is no separate bill and no key.
+
+1. Install Claude Code and sign in once: [Claude Code](https://code.claude.com/docs/en/overview).
+2. Tell sully, and let it send whole messages if you are happy to:
+
+   ```sh
+   sully engine use claude-code sonnet
+   sully config set engine.context_tokens 200000
+   sully config set engine.tools true
+   sully engine test
+   ```
+
+`sonnet` can be `opus` or `haiku`. A larger `engine.context_tokens` lets sully read more of each message
+in one go. Claude Code writes briefs and reviews, but it does not answer `sully ask`: to ask Claude
+about your mail, register sully with Claude Code instead (see [other agents](#other-agents-sully-mcp)).
+
+### OpenRouter (pay as you go, many models)
+
+[OpenRouter](https://openrouter.ai) sells access to models from many companies through one address
+that speaks the same language as OpenAI's, so sully's `custom` engine works with it.
+
+1. Make an account and a key on OpenRouter. In its privacy settings, turn on **Zero Data Retention**,
+   so it only sends your mail to providers that keep no copy
+   ([how](https://openrouter.ai/docs/guides/features/zdr)).
+2. Keep the key in an environment variable, for example `OPENROUTER_API_KEY`, in your shell's startup
+   file. Never paste it into sully or a chat.
+3. Tell sully, using a model name from [OpenRouter's list](https://openrouter.ai/models):
+
+   ```sh
+   sully engine use custom <model> --base-url https://openrouter.ai/api/v1
+   sully config set engine.api_key_env OPENROUTER_API_KEY
+   sully config set engine.context_tokens <the model's context, from its page>
+   sully config set engine.tools true
+   sully engine test
+   ```
+
+You pay OpenRouter for what you use. A daily brief is a small request; a monthly brief can send about
+70,000 tokens of mail, so check the model's price per million tokens first.
+
+### Not yet
+
+| Subscription | Why not yet |
+|---|---|
+| ChatGPT (Codex) | Codex can sign in with a ChatGPT plan, but we found no way to switch off all its tools ([issue 18](https://github.com/agentic-incubator/sully/issues/18)) |
+| SuperGrok (Grok Build) | Grok Build can sign in with SuperGrok and switch its tools off, but sully cannot run it yet ([issue 17](https://github.com/agentic-incubator/sully/issues/17)) |
+| Google AI Pro (Gemini) | Since June 2026, Gemini CLI no longer accepts a Google AI Pro sign-in, and its replacement has no documented way to switch its tools off |
+
+With an API key instead of a subscription, the `openai` and `xai` engines work today, and Google's
+Gemini models work through `custom` with Google's OpenAI-style address. These bill per use, like
+OpenRouter.
+
 ## A model on this computer
 
 | | Start the server | Tell sully |
@@ -250,7 +323,7 @@ tests, the numbers and the reasons are in [What we tested](model-tests.md).
 | Your computer | What to use |
 |---|---|
 | Mac with 64 GB or more | `qwen4:35b-a3b-q4_K_M` in Ollama, a 36 GB download, with thinking on (the model's own setting) |
-| Anything smaller, Linux or Windows | A model that is **not** on this computer, on a subscription you already pay for or through OpenRouter. See [the engines sully knows](#the-engines-sully-knows) |
+| Anything smaller, Linux or Windows | A model that is **not** on this computer, on a subscription you already pay for or through OpenRouter. See [a model in the cloud](#a-model-in-the-cloud-for-smaller-computers) |
 
 ```sh
 ollama pull qwen4:35b-a3b-q4_K_M
