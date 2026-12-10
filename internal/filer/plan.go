@@ -109,6 +109,18 @@ func (f *Filer) decide(ctx context.Context, o Options) ([]accountWork, error) {
 	if f.Config.Sent {
 		roles = append(roles, bridge.RoleSent)
 	}
+	type candidateOptionsStore interface {
+		CandidatesWithOptions(ctx context.Context, accountID int64, roles []string, limit int, opts store.CandidateOptions) ([]store.Candidate, error)
+	}
+	candOpts := store.CandidateOptions{}
+	for _, r := range f.Config.Rules {
+		if len(r.Label) > 0 {
+			candOpts.NeedLabels = true
+		}
+		if len(r.To) > 0 {
+			candOpts.NeedRecipients = true
+		}
+	}
 	now := f.now()
 	left := o.Limit
 	var work []accountWork
@@ -116,7 +128,13 @@ func (f *Filer) decide(ctx context.Context, o Options) ([]accountWork, error) {
 		if !f.uses(a, o) {
 			continue
 		}
-		cands, err := f.Store.Candidates(ctx, a.ID, roles, 0)
+		var cands []store.Candidate
+		var err error
+		if fast, ok := f.Store.(candidateOptionsStore); ok {
+			cands, err = fast.CandidatesWithOptions(ctx, a.ID, roles, 0, candOpts)
+		} else {
+			cands, err = f.Store.Candidates(ctx, a.ID, roles, 0)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("read the mail waiting to be filed for %s: %w", a.Email, err)
 		}

@@ -263,7 +263,7 @@ func (p *Pass) find(ctx context.Context, o Options, rep *Report) ([]waiting, err
 
 	archivers := map[int64]bridge.Archiver{}
 	notNeeded := map[int64]bool{}
-	var out []waiting
+	var candidates []waiting
 	for _, e := range latest {
 		a := byID[e.AccountID]
 		if notNeeded[a.ID] {
@@ -282,18 +282,62 @@ func (p *Pass) find(ctx context.Context, o Options, rep *Report) ([]waiting, err
 			}
 			archivers[a.ID] = arch
 		}
-		ref := bridge.MessageRef{AccountRef: a.ClientRef, Ref: e.ClientRef, MessageID: e.MessageHdr}
-		there, err := arch.InboxWithLabel(ctx, ref, e.ToFolder)
-		switch {
-		case errors.Is(err, bridge.ErrRefused):
-			// Not Gmail after all, as Mail sees it, or no way to find it again: leave it alone.
-			continue
-		case err != nil:
-			return nil, fmt.Errorf("could not look in your mail app for what is waiting: %w", err)
-		case !there:
+		candidates = append(candidates, waiting{entry: e, account: a, arch: arch})
+	}
+
+	// Group by archiver so a bridge that supports bulk lookups checks all waiting messages in one
+	// pass instead of one query per message. Preserve oldest-first order in out.
+	keep := make([]bool, len(candidates))
+	byArch := map[bridge.Archiver][]int{}
+	var archOrder []bridge.Archiver
+	for i, c := range candidates {
+		if _, ok := byArch[c.arch]; !ok {
+			archOrder = append(archOrder, c.arch)
+		}
+		byArch[c.arch] = append(byArch[c.arch], i)
+	}
+	for _, arch := range archOrder {
+		idxs := byArch[arch]
+		if bulk, ok := arch.(bridge.BulkInboxChecker); ok {
+			checks := make([]bridge.InboxCheck, len(idxs))
+			for j, i := range idxs {
+				c := candidates[i]
+				checks[j] = bridge.InboxCheck{
+					Ref:   bridge.MessageRef{AccountRef: c.account.ClientRef, Ref: c.entry.ClientRef, MessageID: c.entry.MessageHdr},
+					Label: c.entry.ToFolder,
+				}
+			}
+			there, err := bulk.InboxWithLabels(ctx, checks)
+			if err != nil {
+				return nil, fmt.Errorf("could not look in your mail app for what is waiting: %w", err)
+			}
+			for j, i := range idxs {
+				if j < len(there) && there[j] {
+					keep[i] = true
+				}
+			}
 			continue
 		}
-		out = append(out, waiting{entry: e, account: a, arch: arch})
+		for _, i := range idxs {
+			c := candidates[i]
+			ref := bridge.MessageRef{AccountRef: c.account.ClientRef, Ref: c.entry.ClientRef, MessageID: c.entry.MessageHdr}
+			there, err := arch.InboxWithLabel(ctx, ref, c.entry.ToFolder)
+			switch {
+			case errors.Is(err, bridge.ErrRefused):
+				// Not Gmail after all, as Mail sees it, or no way to find it again: leave it alone.
+				continue
+			case err != nil:
+				return nil, fmt.Errorf("could not look in your mail app for what is waiting: %w", err)
+			case there:
+				keep[i] = true
+			}
+		}
+	}
+	var out []waiting
+	for i, c := range candidates {
+		if keep[i] {
+			out = append(out, c)
+		}
 	}
 	rep.Waiting = len(out)
 	return out, nil

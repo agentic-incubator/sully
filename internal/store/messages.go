@@ -115,6 +115,228 @@ func (d *DB) upsertPage(ctx context.Context, accountID int64, msgs []bridge.Mess
 	return out, err
 }
 
+// RefreshMessages records a page from a folder refresh in one transaction. For messages already in
+// the index, it updates only what can change on a refresh (folder, client ref, read/starred/answered
+// flags and labels), skipping listing_hash hashing and immutable header columns so large Inbox/Sent
+// refreshes stay fast even when the bridge skips per-message file reads. Any message new to the index
+// is recorded in full via upsertMessage.
+func (d *DB) RefreshMessages(ctx context.Context, accountID int64, msgs []bridge.Message, clientLinks []string, now time.Time) ([]Upserted, error) {
+	if len(clientLinks) != len(msgs) {
+		return nil, fmt.Errorf("RefreshMessages: %d messages but %d client links", len(msgs), len(clientLinks))
+	}
+	if len(msgs) == 0 {
+		return nil, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	out, err := d.refreshPage(ctx, accountID, msgs, clientLinks, now)
+	if err == nil || errors.Is(err, ErrReadOnly) {
+		return out, err
+	}
+	// Fall back to one-by-one UpsertMessage on page failure for the same partial-progress guarantees.
+	return d.UpsertMessages(ctx, accountID, msgs, clientLinks, now)
+}
+
+func (d *DB) refreshPage(ctx context.Context, accountID int64, msgs []bridge.Message, clientLinks []string, now time.Time) ([]Upserted, error) {
+	out := make([]Upserted, 0, len(msgs))
+	err := d.inQuietTx(ctx, func(quiet context.Context, conn preparer) error {
+		tx := newStmtCache(conn)
+		defer tx.Close()
+		var provider string
+		err := tx.QueryRowContext(quiet, `SELECT provider FROM account WHERE id = ?`, accountID).Scan(&provider)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("account %d: %w", accountID, ErrNotFound)
+		} else if err != nil {
+			return err
+		}
+		// Preload all existing messages for this page by Message-ID in one query, and all of their
+		// labels in one query (2 queries per 500-message page instead of 1,000).
+		keys := make([]string, len(msgs))
+		for i, m := range msgs {
+			hdr := MessageKey(m)
+			if hdr == "" {
+				return errors.New("a message with no Message-ID needs the mail client's own id for it")
+			}
+			keys[i] = hdr
+		}
+		knownByHdr, err := findMessagesByHeader(quiet, tx, accountID, keys)
+		if err != nil {
+			return err
+		}
+		knownIDs := make([]int64, 0, len(knownByHdr))
+		for _, k := range knownByHdr {
+			knownIDs = append(knownIDs, k.id)
+		}
+		haveLabels, err := loadPageLabels(quiet, tx, knownIDs)
+		if err != nil {
+			return err
+		}
+		folders := map[string]int64{}
+		for i, m := range msgs {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			folderID, ok := folders[m.FolderRef]
+			if !ok {
+				err := tx.QueryRowContext(quiet, `SELECT id FROM folder WHERE account_id = ? AND client_ref = ? AND client_ref <> '' ORDER BY id LIMIT 1`,
+					accountID, m.FolderRef).Scan(&folderID)
+				if errors.Is(err, sql.ErrNoRows) {
+					return fmt.Errorf("the folder of this message (%q) is not in the index yet; run `sully sync` to list folders again: %w", m.FolderRef, ErrNotFound)
+				} else if err != nil {
+					return err
+				}
+				folders[m.FolderRef] = folderID
+			}
+			hdr := keys[i]
+			old, found := knownByHdr[hdr]
+			if !found {
+				old, err = findMessage(quiet, tx, accountID, hdr, m.Ref)
+				if err != nil {
+					return err
+				}
+			}
+			if old.id == 0 {
+				id, created, err := upsertMessage(quiet, tx, accountID, m, clientLinks[i], now)
+				if err != nil {
+					return err
+				}
+				out = append(out, Upserted{ID: id, Created: created})
+				continue
+			}
+			targetFolder, clientRef := folderID, m.Ref
+			if old.folderID != targetFolder {
+				stale, err := listedBeforeOwnMove(quiet, tx, old.id, old.folderID, targetFolder, now)
+				if err != nil {
+					return err
+				}
+				if stale {
+					targetFolder, clientRef = old.folderID, old.clientRef
+				}
+			}
+			if old.folderID != targetFolder || old.clientRef != clientRef || old.seen != m.Seen || old.answered != m.Answered || old.flagged != m.Flagged {
+				if _, err := tx.ExecContext(quiet, `
+					UPDATE message SET folder_id = ?, client_ref = ?, seen = ?, answered = ?, flagged = ?
+					WHERE id = ?`,
+					targetFolder, clientRef, schema.BoolInt(m.Seen), schema.BoolInt(m.Answered), schema.BoolInt(m.Flagged), old.id); err != nil {
+					return fmt.Errorf("update message flags: %w", err)
+				}
+			}
+			have, loaded := haveLabels[old.id]
+			if !loaded && !found {
+				if err := syncLabelsIfChanged(quiet, tx, accountID, old.id, provider, m.Labels); err != nil {
+					return err
+				}
+			} else if !slices.Equal(have, cleanSortedLabels(m.Labels)) {
+				if err := setLabels(quiet, tx, accountID, old.id, provider, m.Labels, false); err != nil {
+					return err
+				}
+			}
+			out = append(out, Upserted{ID: old.id, Created: false})
+		}
+		return ctx.Err()
+	})
+	return out, err
+}
+
+func findMessagesByHeader(ctx context.Context, tx sqlRunner, accountID int64, hdrs []string) (map[string]knownMessage, error) {
+	out := make(map[string]knownMessage, len(hdrs))
+	if len(hdrs) == 0 {
+		return out, nil
+	}
+	list, err := jsonList(hdrs)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, `
+		SELECT message_id_hdr, id, folder_id, client_ref, subject, list_id, from_address_id IS NOT NULL, listing_hash, seen, answered, flagged
+		FROM message WHERE account_id = ? AND message_id_hdr IN (SELECT value FROM json_each(?))`, accountID, list)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var hdr string
+		var k knownMessage
+		var seen, answered, flagged int
+		if err := rows.Scan(&hdr, &k.id, &k.folderID, &k.clientRef, &k.subject, &k.listID, &k.hasFrom, &k.hash, &seen, &answered, &flagged); err != nil {
+			return nil, err
+		}
+		k.seen, k.answered, k.flagged = seen != 0, answered != 0, flagged != 0
+		out[hdr] = k
+	}
+	return out, rows.Err()
+}
+
+func loadPageLabels(ctx context.Context, tx sqlRunner, ids []int64) (map[int64][]string, error) {
+	out := make(map[int64][]string, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	list, err := jsonList(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, `
+		SELECT ml.message_id, l.name FROM message_label ml JOIN label l ON l.id = ml.label_id
+		WHERE ml.message_id IN (SELECT value FROM json_each(?)) ORDER BY ml.message_id, l.name`, list)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id int64
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], name)
+	}
+	return out, rows.Err()
+}
+
+func cleanSortedLabels(raw []string) []string {
+	if len(raw) == 0 {
+		return nil
+	}
+	var want []string
+	seen := map[string]bool{}
+	for _, s := range raw {
+		s = strings.TrimSpace(s)
+		if s == "" || seen[s] {
+			continue
+		}
+		seen[s] = true
+		want = append(want, s)
+	}
+	slices.Sort(want)
+	return want
+}
+
+func syncLabelsIfChanged(ctx context.Context, tx sqlRunner, accountID, messageID int64, provider string, raw []string) error {
+	want := cleanSortedLabels(raw)
+	rows, err := tx.QueryContext(ctx, `SELECT l.name FROM message_label ml JOIN label l ON l.id = ml.label_id WHERE ml.message_id = ? ORDER BY l.name`, messageID)
+	if err != nil {
+		return err
+	}
+	var have []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		have = append(have, name)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if slices.Equal(have, want) {
+		return nil
+	}
+	return setLabels(ctx, tx, accountID, messageID, provider, raw, false)
+}
+
 // MessageMoved records that the client moved a message: its folder and its new client ref.
 //
 // An empty newClientRef means the client did not say what the message is called in its new folder

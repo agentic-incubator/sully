@@ -158,34 +158,47 @@ func (b *Bridge) Messages(ctx context.Context, q bridge.ListQuery) (bridge.Page,
 		return page, nil
 	}
 
+	var knownThrough int64
+	if q.KnownThrough != "" {
+		if n, parseErr := strconv.ParseInt(q.KnownThrough, 10, 64); parseErr == nil && n > 0 {
+			knownThrough = n
+		}
+	}
+
 	msgs := make([]bridge.Message, len(picked))
 	position := make(map[int64]int, len(picked))
-	ids := make([]int64, len(picked))
+	var fullIDs []int64
 	for i, r := range picked {
 		msgs[i] = r.message()
-		position[r.rowid] = i
-		ids[i] = r.rowid
-	}
-	if err := ix.attachRecipients(ctx, ids, position, msgs); err != nil {
-		return bridge.Page{}, err
-	}
-	if err := ix.attachAttachments(ctx, ids, position, msgs); err != nil {
-		return bridge.Page{}, err
-	}
-	lister := storeLister{}
-	for i, r := range picked {
-		if fields, ok := b.headers.get(r); ok {
-			fields.apply(&msgs[i])
-			continue
+		if knownThrough == 0 || r.rowid > knownThrough || r.messageID == "" {
+			position[r.rowid] = i
+			fullIDs = append(fullIDs, r.rowid)
 		}
-		// The file belongs to the folder the message is stored in, which for Gmail is All Mail, not
-		// the folder it is reported in. A message that is not downloaded simply has no extra headers.
-		if path, partial, ok := findEmlx(ix.vdir, r.physical, r.rowid, lister); ok {
-			if h, err := readEmlxHeader(path); err == nil {
-				fields := headerFieldsOf(h)
+	}
+	if len(fullIDs) > 0 {
+		if err := ix.attachRecipients(ctx, fullIDs, position, msgs); err != nil {
+			return bridge.Page{}, err
+		}
+		if err := ix.attachAttachments(ctx, fullIDs, position, msgs); err != nil {
+			return bridge.Page{}, err
+		}
+		lister := storeLister{}
+		for _, id := range fullIDs {
+			i := position[id]
+			r := picked[i]
+			if fields, ok := b.headers.get(r); ok {
 				fields.apply(&msgs[i])
-				if !partial {
-					b.headers.put(r, fields)
+				continue
+			}
+			// The file belongs to the folder the message is stored in, which for Gmail is All Mail, not
+			// the folder it is reported in. A message that is not downloaded simply has no extra headers.
+			if path, partial, ok := findEmlx(ix.vdir, r.physical, r.rowid, lister); ok {
+				if h, err := readEmlxHeader(path); err == nil {
+					fields := headerFieldsOf(h)
+					fields.apply(&msgs[i])
+					if !partial {
+						b.headers.put(r, fields)
+					}
 				}
 			}
 		}

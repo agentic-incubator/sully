@@ -147,6 +147,10 @@ func checkAppleScript(name, src string) []string {
 			if !archiveAllowedPipes[t.text] {
 				bad(t, "|%s| is not on the list of keys a script may use", t.text)
 			}
+		case "rawclass":
+			if name != scripts.Archive || t.text != "class mssg" || !word(i+1, "id") {
+				bad(t, "rawclass may only be used as «class mssg» id in archive")
+			}
 		case "word":
 			lower := strings.ToLower(t.text)
 			if archiveDeniedWords[lower] && (!archiveDeniedInCodeExceptions[lower] || !word(i-1, "missing")) {
@@ -307,6 +311,8 @@ func TestArchiveScriptsCatchBadScripts(t *testing.T) {
 		{"close another window", swap("close (first window whose name starts with theSubject)", "close window 1"), "close is only allowed as"},
 		{"a new pipe key", swap(`|clicked|:true`, `|sent|:true`), "|sent| is not on the list"},
 		{"escape", add(`set theShown to "a\u"`), "escapes in strings"},
+		{"other raw chevron", swap(`«class mssg»`, `«event coregetd»`), "only plain ASCII is allowed"},
+		{"rawclass without id", add(`set theShown to «class mssg»`), "rawclass may only be used as"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

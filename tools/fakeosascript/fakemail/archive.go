@@ -13,10 +13,14 @@ import (
 func (s *State) archive(argJSON string) (string, error) {
 	var req struct {
 		AccountID string `json:"accountId"`
+		RowID     int64  `json:"rowId"`
 		MessageID string `json:"messageId"`
 	}
 	if err := json.Unmarshal([]byte(argJSON), &req); err != nil || req.MessageID == "" {
 		return fail("BAD_REQUEST", "The request could not be read.")
+	}
+	if req.RowID < 0 {
+		return fail("BAD_REQUEST", "No message number was given.")
 	}
 	if !s.Running {
 		return fail("MAIL_NOT_RUNNING", "Mail is closed.")
@@ -46,6 +50,8 @@ func (s *State) archive(argJSON string) (string, error) {
 		return fail("NOT_FOUND", "The message is not in the Inbox.")
 	case len(rows) > 1:
 		return fail("TWO_COPIES", "More than one message in the Inbox has this Message-ID.")
+	case req.RowID > 0 && rows[0] != req.RowID:
+		return fail("NOT_FOUND", "The message is not in the Inbox.")
 	}
 	var subject string
 	if err := db.QueryRow(`SELECT coalesce(s.subject, '') FROM messages m LEFT JOIN subjects s ON s.ROWID = m.subject WHERE m.ROWID = ?`, rows[0]).Scan(&subject); err != nil {

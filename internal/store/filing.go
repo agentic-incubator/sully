@@ -18,12 +18,24 @@ const moveInFlight = 10 * time.Minute
 // candidateChunk is how many message ids go into one list when labels and recipients are loaded.
 const candidateChunk = 500
 
+// CandidateOptions controls which secondary tables CandidatesWithOptions loads.
+type CandidateOptions struct {
+	NeedLabels     bool
+	NeedRecipients bool
+}
+
 // Candidates lists the messages the filer may move: mail of an account that is turned on, sitting in a
 // folder with one of the given roles (Inbox and Sent when roles is empty), that has no confirmed filing
 // still in force and no move in flight. Oldest first. accountID 0 means every account; limit 0 means no
 // limit. Labels and recipients are loaded. Mail that was taken back out of a month folder, forgotten and
 // read anew is listed with UndoneAt set, like mail sully moved back (see heldback.go).
 func (d *DB) Candidates(ctx context.Context, accountID int64, roles []string, limit int) ([]Candidate, error) {
+	return d.CandidatesWithOptions(ctx, accountID, roles, limit, CandidateOptions{NeedLabels: true, NeedRecipients: true})
+}
+
+// CandidatesWithOptions is Candidates with optional skipping of label and recipient chunk queries
+// when no filing rule checks them.
+func (d *DB) CandidatesWithOptions(ctx context.Context, accountID int64, roles []string, limit int, opts CandidateOptions) ([]Candidate, error) {
 	if len(roles) == 0 {
 		roles = []string{bridge.RoleInbox, bridge.RoleSent}
 	}
@@ -77,10 +89,17 @@ func (d *DB) Candidates(ctx context.Context, accountID int64, roles []string, li
 	if err := d.markHeldBack(ctx, out); err != nil {
 		return nil, err
 	}
-	if err := d.loadLabels(ctx, out); err != nil {
-		return nil, err
+	if opts.NeedLabels {
+		if err := d.loadLabels(ctx, out); err != nil {
+			return nil, err
+		}
 	}
-	return out, d.loadRecipients(ctx, out)
+	if opts.NeedRecipients {
+		if err := d.loadRecipients(ctx, out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // loadLabels fills Labels on each candidate, a few hundred messages per query.
@@ -176,6 +195,119 @@ func (d *DB) LogFiling(ctx context.Context, messageID int64, fromFolder, toFolde
 		return 0, ErrNotFound
 	}
 	return res.LastInsertId()
+}
+
+// FilingRequest is one row to insert in LogFilingBatch.
+type FilingRequest struct {
+	MessageID  int64
+	FromFolder string
+	ToFolder   string
+	At         time.Time
+}
+
+// LogFilingBatch inserts a batch of filing_log rows in one SQLite transaction instead of one
+// transaction per message.
+func (d *DB) LogFilingBatch(ctx context.Context, reqs []FilingRequest) ([]int64, error) {
+	if len(reqs) == 0 {
+		return nil, nil
+	}
+	ids := make([]int64, len(reqs))
+	err := d.inTx(ctx, func(tx *sql.Tx) error {
+		stmt, err := tx.PrepareContext(ctx, `
+			INSERT INTO filing_log (message_id, from_folder, to_folder, requested_at)
+			SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM message WHERE id = ?)`)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = stmt.Close() }()
+		for i, r := range reqs {
+			res, err := stmt.ExecContext(ctx, r.MessageID, r.FromFolder, r.ToFolder, unix(r.At), r.MessageID)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				return ErrNotFound
+			}
+			id, err := res.LastInsertId()
+			if err != nil {
+				return err
+			}
+			ids[i] = id
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
+// FilingOutcome is the result of one message move to record in FinishFilingBatch.
+type FilingOutcome struct {
+	LogID        int64
+	MessageID    int64
+	FolderID     int64
+	NewClientRef string
+	ConfirmedAt  time.Time
+	FailReason   string // non-empty means FailFiling; empty means ConfirmFiling + MessageMoved
+}
+
+// FinishFilingBatch records confirmations, failures and message moves for a batch in one SQLite
+// transaction instead of two or three transactions per message.
+func (d *DB) FinishFilingBatch(ctx context.Context, outcomes []FilingOutcome) error {
+	if len(outcomes) == 0 {
+		return nil
+	}
+	return d.inTx(ctx, func(tx *sql.Tx) error {
+		confirmStmt, err := tx.PrepareContext(ctx, `UPDATE filing_log SET confirmed_at = ?, error = '' WHERE id = ?`)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = confirmStmt.Close() }()
+		failStmt, err := tx.PrepareContext(ctx, `UPDATE filing_log SET error = ? WHERE id = ?`)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = failStmt.Close() }()
+		moveStmt, err := tx.PrepareContext(ctx, `
+			UPDATE message SET folder_id = ?, client_ref = CASE WHEN ? <> '' THEN ? ELSE client_ref END
+			WHERE id = ? AND EXISTS (SELECT 1 FROM folder f WHERE f.id = ? AND f.account_id = message.account_id)`)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = moveStmt.Close() }()
+		for _, o := range outcomes {
+			if o.FailReason != "" {
+				reason := o.FailReason
+				if strings.TrimSpace(reason) == "" {
+					reason = "the move failed"
+				}
+				res, err := failStmt.ExecContext(ctx, reason, o.LogID)
+				if err != nil {
+					return err
+				}
+				if n, _ := res.RowsAffected(); n == 0 {
+					return ErrNotFound
+				}
+				continue
+			}
+			res, err := confirmStmt.ExecContext(ctx, unix(o.ConfirmedAt), o.LogID)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				return ErrNotFound
+			}
+			res, err = moveStmt.ExecContext(ctx, o.FolderID, o.NewClientRef, o.NewClientRef, o.MessageID, o.FolderID)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				return ErrNotFound
+			}
+		}
+		return nil
+	})
 }
 
 // ConfirmFiling records that the client accepted the move.

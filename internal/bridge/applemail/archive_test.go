@@ -261,3 +261,37 @@ func TestLabelledReasonIsRecognised(t *testing.T) {
 		t.Errorf("an undo that only labelled must not be archived: %q", back.Error)
 	}
 }
+
+func TestArchiveBulkInboxWithLabelsAndRowID(t *testing.T) {
+	var second, outlookID int64
+	a := newArchiveFixture(t, func(md *applemailtest.MailDir) {
+		second = md.AddMessage(applemailtest.Message{Labels: []string{"INBOX", "2026/12"}, MessageID: "filed-2@mail.example.com", Subject: "Second"})
+		outlookID = md.AddMessage(applemailtest.Message{Account: outlook, Mailbox: "Inbox", MessageID: "ex-1@contoso.example", Subject: "Hi"})
+	})
+	checks := []bridge.InboxCheck{
+		{Ref: a.ref, Label: "2026/12"},                                                      // exact rowid hit
+		{Ref: bridge.MessageRef{AccountRef: gmail, Ref: "999999", MessageID: "filed-2@mail.example.com"}, Label: "2026/12"}, // stale rowid -> Message-ID fallback
+		{Ref: bridge.MessageRef{AccountRef: gmail, Ref: itoa(a.other), MessageID: "keep-1@mail.example.com"}, Label: "2026/12"}, // missing label
+		{Ref: outlookRef(a.md, outlookID, "ex-1@contoso.example"), Label: "2026/12"},        // non-Gmail -> false
+		{Ref: a.ref, Label: "[Gmail]/Trash"},                                                // invalid folder -> false
+	}
+	got, err := a.b.InboxWithLabels(ctx, checks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []bool{true, true, false, false, false}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("check[%d] = %v, want %v (second=%d)", i, got[i], want[i], second)
+		}
+	}
+	// Archive sends the exact Envelope Index rowId for O(1) lookup in AppleScript.
+	if err := a.b.Archive(ctx, a.ref, "2026/12"); err != nil {
+		t.Fatal(err)
+	}
+	calls := a.runner.state.CallsOf(scripts.Archive)
+	wantRow := `"rowId":` + itoa(a.filed)
+	if len(calls) != 1 || !strings.Contains(string(calls[0].Arg), wantRow) {
+		t.Errorf("archive call should pass %s, got %+v", wantRow, calls)
+	}
+}

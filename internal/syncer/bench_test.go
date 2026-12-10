@@ -111,6 +111,15 @@ func (w timedWriter) UpsertMessages(ctx context.Context, accountID int64, msgs [
 	return w.Writer.UpsertMessages(ctx, accountID, msgs, links, now)
 }
 
+func (w timedWriter) RefreshMessages(ctx context.Context, accountID int64, msgs []bridge.Message, links []string, now time.Time) ([]store.Upserted, error) {
+	start := time.Now()
+	defer func() { w.t.index += time.Since(start) }()
+	if r, ok := w.Writer.(folderRefresher); ok {
+		return r.RefreshMessages(ctx, accountID, msgs, links, now)
+	}
+	return w.Writer.UpsertMessages(ctx, accountID, msgs, links, now)
+}
+
 // benchSync runs one sync the way the CLI does: with a context that can be cancelled (sully stops on
 // Ctrl-C). The work is labelled with phase in a CPU profile ("sync" for what is timed), so
 // `go tool pprof -tagfocus phase=sync` leaves out the rest. Time spent in the mail client and the

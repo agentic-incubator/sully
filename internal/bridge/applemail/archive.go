@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	scripts "github.com/agentic-incubator/sully/bridges/applemail"
@@ -68,12 +69,13 @@ type archiveTarget struct {
 	ix       *index
 	boxes    []mailbox
 	account  string
-	id       string // Message-ID without angle brackets
-	inbox    int64  // the account's INBOX row (0 when Mail has not listed it)
-	label    int64  // the month folder's row (0 when Mail has not listed it)
-	rows     place  // every row of the account that holds the message
-	labelled bool   // some row carries the month label
-	inInbox  int    // how many rows show in the Inbox
+	id       string  // Message-ID without angle brackets
+	inbox    int64   // the account's INBOX row (0 when Mail has not listed it)
+	label    int64   // the month folder's row (0 when Mail has not listed it)
+	rows     place   // every row of the account that holds the message
+	knownRow []int64 // cached ROWIDs from the first look, for fast indexed refresh polls
+	labelled bool    // some row carries the month label
+	inInbox  int     // how many rows show in the Inbox
 }
 
 // lookArchive finds a message of a Gmail account in the index. It refuses accounts that are not
@@ -118,17 +120,41 @@ func (b *Bridge) lookArchive(ctx context.Context, ref bridge.MessageRef, label s
 	return t, t.refresh(ctx)
 }
 
-// refresh looks the message up again.
+// refresh looks the message up again. Once the first look has found the message's rows, later polls
+// look those rows up directly by PRIMARY KEY (fast on large mailboxes) and only fall back to scanning
+// by Message-ID if none of those rows are live anymore.
 func (t *archiveTarget) refresh(ctx context.Context) error {
 	t.rows, t.labelled, t.inInbox = nil, false, 0
 	if t.inbox == 0 {
 		return nil
 	}
-	found, err := newFinder(t.ix, t.boxes, t.account).find(ctx, []who{{messageID: t.id}}, nil)
-	if err != nil {
-		return err
+	f := newFinder(t.ix, t.boxes, t.account)
+	var found lookup
+	var err error
+	if len(t.knownRow) > 0 {
+		found, err = f.find(ctx, nil, t.knownRow)
+		if err != nil {
+			return err
+		}
+		for _, r := range t.knownRow {
+			if s, ok := found.row(r); ok {
+				t.rows = append(t.rows, s)
+			}
+		}
 	}
-	t.rows = found.place(who{messageID: t.id})
+	if len(t.rows) == 0 {
+		found, err = f.find(ctx, []who{{messageID: t.id}}, nil)
+		if err != nil {
+			return err
+		}
+		t.rows = found.place(who{messageID: t.id})
+	}
+	if len(t.knownRow) == 0 && len(t.rows) > 0 {
+		t.knownRow = make([]int64, len(t.rows))
+		for i, s := range t.rows {
+			t.knownRow[i] = s.rowid
+		}
+	}
 	for _, s := range t.rows {
 		if s.in(t.inbox) {
 			t.inInbox++
@@ -140,6 +166,12 @@ func (t *archiveTarget) refresh(ctx context.Context) error {
 	return nil
 }
 
+// inboxRow returns the Envelope Index ROWID of the message row showing in the Inbox, or 0.
+func (t archiveTarget) inboxRow() int64 {
+	row, _ := t.rows.in(t.inbox)
+	return row
+}
+
 // InboxWithLabel implements bridge.Archiver.
 func (b *Bridge) InboxWithLabel(ctx context.Context, ref bridge.MessageRef, label string) (bool, error) {
 	t, err := b.lookArchive(ctx, ref, label)
@@ -149,8 +181,159 @@ func (b *Bridge) InboxWithLabel(ctx context.Context, ref bridge.MessageRef, labe
 	return t.inInbox > 0 && t.labelled, nil
 }
 
-// inboxSnapshot is which rows show in which Inbox, across every account: row -> Inbox rows.
-type inboxSnapshot map[int64][]int64
+// InboxWithLabels implements bridge.BulkInboxChecker: it checks many messages against Mail's index
+// in chunked queries instead of one look per message, keeping `sully archive` fast on large backlogs.
+func (b *Bridge) InboxWithLabels(ctx context.Context, items []bridge.InboxCheck) ([]bool, error) {
+	out := make([]bool, len(items))
+	if len(items) == 0 {
+		return out, nil
+	}
+	ix, err := b.index(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !ix.schema.hasMessageIDHeader() || !ix.schema.hasLabels() {
+		return nil, fmt.Errorf("%w: this version of Mail does not keep what sully needs in its index to check an archive (Message-IDs and Gmail labels)", bridge.ErrUnsupported)
+	}
+	boxes, err := ix.mailboxes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	type acctInfo struct {
+		inbox  int64
+		byPath map[string]int64
+		gmail  bool
+	}
+	accts := map[string]*acctInfo{}
+	for _, mb := range boxes {
+		info := accts[mb.account]
+		if info == nil {
+			_, isGmail := moverFor(boxes, mb.account).(gmailLabels)
+			info = &acctInfo{byPath: map[string]int64{}, gmail: isGmail}
+			accts[mb.account] = info
+		}
+		if roleOfPath(mb.path) == bridge.RoleInbox {
+			info.inbox = mb.rowid
+		}
+		info.byPath[mb.path] = mb.rowid
+	}
+	type pendingItem struct {
+		idx     int
+		id      string
+		hintRow int64
+		labelID int64
+	}
+	byAcct := map[string][]pendingItem{}
+	for i, it := range items {
+		id := bridge.CleanMessageID(it.Ref.MessageID)
+		if it.Ref.AccountRef == "" || id == "" {
+			continue
+		}
+		if role := roleOfPath(it.Label); it.Label == "" || (role != bridge.RoleYearMonth && role != bridge.RoleOther) {
+			continue
+		}
+		info := accts[it.Ref.AccountRef]
+		if info == nil || !info.gmail || info.inbox == 0 {
+			continue
+		}
+		labelID := info.byPath[it.Label]
+		if labelID == 0 {
+			continue
+		}
+		hintRow, _ := strconv.ParseInt(it.Ref.Ref, 10, 64)
+		byAcct[it.Ref.AccountRef] = append(byAcct[it.Ref.AccountRef], pendingItem{
+			idx: i, id: id, hintRow: hintRow, labelID: labelID,
+		})
+	}
+	const chunkSize = 250
+	for acct, list := range byAcct {
+		info := accts[acct]
+		f := newFinder(ix, boxes, acct)
+		for start := 0; start < len(list); start += chunkSize {
+			chunk := list[start:min(start+chunkSize, len(list))]
+			var hintRows []int64
+			for _, it := range chunk {
+				if it.hintRow > 0 {
+					hintRows = append(hintRows, it.hintRow)
+				}
+			}
+			var byRow lookup
+			if len(hintRows) > 0 {
+				byRow, err = f.find(ctx, nil, hintRows)
+				if err != nil {
+					return nil, err
+				}
+			}
+			// Check whether the hinted ROWID already answers each item (verifying its Message-ID
+			// matches, in case SQLite reused a ROWID); fall back to Message-ID lookup only for items
+			// whose ROWID is missing or did not match.
+			var missing []pendingItem
+			for _, it := range chunk {
+				if it.hintRow > 0 {
+					rows := byRow.place(who{messageID: it.id})
+					if len(rows) > 0 {
+						inInbox, labelled := false, false
+						for _, s := range rows {
+							if s.in(info.inbox) {
+								inInbox = true
+							}
+							if s.in(it.labelID) {
+								labelled = true
+							}
+						}
+						if inInbox && labelled {
+							out[it.idx] = true
+							continue
+						}
+						// A message with a second row not in hintRows could still have the label on
+						// another row; fall through only if only one of the two matched.
+						if !inInbox && !labelled {
+							continue
+						}
+					}
+				}
+				missing = append(missing, it)
+			}
+			if len(missing) == 0 {
+				continue
+			}
+			whos := make([]who, len(missing))
+			for i, it := range missing {
+				whos[i] = who{messageID: it.id}
+			}
+			found, err := f.find(ctx, whos, nil)
+			if err != nil {
+				return nil, err
+			}
+			for _, it := range missing {
+				rows := found.place(who{messageID: it.id})
+				inInbox, labelled := false, false
+				for _, s := range rows {
+					if s.in(info.inbox) {
+						inInbox = true
+					}
+					if s.in(it.labelID) {
+						labelled = true
+					}
+				}
+				out[it.idx] = inInbox && labelled
+			}
+		}
+	}
+	return out, nil
+}
+
+// inboxSpot is one (message row, inbox mailbox) pair in a snapshot. Using a flat struct key avoids
+// allocating one slice per message across tens of thousands of Inbox rows.
+type inboxSpot struct {
+	row, box int64
+}
+
+// inboxSnapshot is which rows show in which Inbox, across every account.
+type inboxSnapshot struct {
+	spots map[inboxSpot]struct{}
+	rows  map[int64]struct{}
+}
 
 // snapshotInboxes reads which messages show in an Inbox of any account, by their own folder or by a
 // Gmail label.
@@ -161,7 +344,7 @@ func snapshotInboxes(ctx context.Context, ix *index, boxes []mailbox) (inboxSnap
 			inboxes = append(inboxes, mb.rowid)
 		}
 	}
-	out := inboxSnapshot{}
+	out := inboxSnapshot{spots: map[inboxSpot]struct{}{}, rows: map[int64]struct{}{}}
 	if len(inboxes) == 0 {
 		return out, nil
 	}
@@ -172,17 +355,16 @@ func snapshotInboxes(ctx context.Context, ix *index, boxes []mailbox) (inboxSnap
 		" WHERE m.deleted = 0 AND l.mailbox_id IN (" + list + ")"
 	rows, err := ix.db.QueryContext(ctx, query)
 	if err != nil {
-		return nil, fmt.Errorf("could not read the Inboxes from Mail's index: %w", err)
+		return inboxSnapshot{}, fmt.Errorf("could not read the Inboxes from Mail's index: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var row, box sql.NullInt64
 		if err := rows.Scan(&row, &box); err != nil {
-			return nil, err
+			return inboxSnapshot{}, err
 		}
-		if !slices.Contains(out[row.Int64], box.Int64) {
-			out[row.Int64] = append(out[row.Int64], box.Int64)
-		}
+		out.spots[inboxSpot{row.Int64, box.Int64}] = struct{}{}
+		out.rows[row.Int64] = struct{}{}
 	}
 	return out, rows.Err()
 }
@@ -191,15 +373,14 @@ func snapshotInboxes(ctx context.Context, ix *index, boxes []mailbox) (inboxSnap
 // message's own rows.
 func (s inboxSnapshot) leftBesides(after inboxSnapshot, own place) []int64 {
 	var gone []int64
-	for row, boxes := range s {
-		if slices.ContainsFunc(own, func(sp spot) bool { return sp.rowid == row }) {
+	seen := map[int64]bool{}
+	for sp := range s.spots {
+		if seen[sp.row] || slices.ContainsFunc(own, func(o spot) bool { return o.rowid == sp.row }) {
 			continue
 		}
-		for _, box := range boxes {
-			if !slices.Contains(after[row], box) {
-				gone = append(gone, row)
-				break
-			}
+		if _, ok := after.spots[sp]; !ok {
+			seen[sp.row] = true
+			gone = append(gone, sp.row)
 		}
 	}
 	slices.Sort(gone)
@@ -229,7 +410,7 @@ func (t archiveTarget) inOtherInbox(ctx context.Context, snap inboxSnapshot) (bo
 		if err := rows.Scan(&row); err != nil {
 			return false, err
 		}
-		if len(snap[row]) > 0 {
+		if _, ok := snap.rows[row]; ok {
 			return true, nil
 		}
 	}
@@ -266,10 +447,11 @@ func (b *Bridge) Archive(ctx context.Context, ref bridge.MessageRef, label strin
 
 	arg := struct {
 		AccountID      string `json:"accountId"`
+		RowID          int64  `json:"rowId"`
 		MessageID      string `json:"messageId"`
 		Timeout        int    `json:"timeout"`
 		TitleSeparator string `json:"titleSeparator"`
-	}{t.account, t.id, b.innerTimeoutSeconds(), messageTitleSeparator}
+	}{t.account, t.inboxRow(), t.id, b.innerTimeoutSeconds(), messageTitleSeparator}
 	var data struct {
 		Clicked bool `json:"clicked"`
 		Closed  bool `json:"closed"`
@@ -315,13 +497,12 @@ func othersLeft(n int) error {
 }
 
 // archiveChecked waits, a bounded number of looks, for the index to show the message out of the
-// Inbox with its label kept, and nothing else gone from any Inbox.
+// Inbox with its label kept, and nothing else gone from any Inbox. While waiting for the one message
+// to leave, only that message's row is refreshed (O(1)); the full Inbox snapshot runs once the
+// message has settled (or timed out), avoiding dozens of 80k-row scans per message.
 func (b *Bridge) archiveChecked(ctx context.Context, t *archiveTarget, before inboxSnapshot) error {
 	settled := -1 // looks since the message was seen out of the Inbox
-	for try := 1; ; try++ {
-		if err := t.refresh(ctx); err != nil {
-			return fmt.Errorf("%w: Mail took the click, but sully could not read Mail's index to check it: %v", bridge.ErrUnexpected, err)
-		}
+	checkOthers := func() error {
 		after, err := snapshotInboxes(ctx, t.ix, t.boxes)
 		if err != nil {
 			return fmt.Errorf("%w: Mail took the click, but sully could not read Mail's index to check it: %v", bridge.ErrUnexpected, err)
@@ -329,17 +510,32 @@ func (b *Bridge) archiveChecked(ctx context.Context, t *archiveTarget, before in
 		if gone := before.leftBesides(after, t.rows); len(gone) > 0 {
 			return othersLeft(len(gone))
 		}
+		return nil
+	}
+	for try := 1; ; try++ {
+		if err := t.refresh(ctx); err != nil {
+			return fmt.Errorf("%w: Mail took the click, but sully could not read Mail's index to check it: %v", bridge.ErrUnexpected, err)
+		}
 		if t.inInbox == 0 {
 			if !t.labelled {
+				if err := checkOthers(); err != nil {
+					return err
+				}
 				return fmt.Errorf("%w: the message left the Inbox but lost the label %s as well", bridge.ErrUnexpected, folderWords(t.labelName()))
 			}
 			if settled++; settled >= archiveSettleTries {
-				return nil
+				return checkOthers()
 			}
 		} else if settled >= 0 {
+			if err := checkOthers(); err != nil {
+				return err
+			}
 			return fmt.Errorf("%w: the message left the Inbox and then came back", bridge.ErrUnexpected)
 		}
 		if settled < 0 && try >= archiveCheckTries {
+			if err := checkOthers(); err != nil {
+				return err
+			}
 			wait := time.Duration(archiveCheckTries) * b.moveCheckEvery
 			return fmt.Errorf("%w: Mail took the click on Archive, but after %s the message is still in the Inbox", bridge.ErrUnexpected, wait.Round(time.Second))
 		}
@@ -378,4 +574,7 @@ func (b *Bridge) ArchiveAccess(ctx context.Context) error {
 	return nil
 }
 
-var _ bridge.Archiver = (*Bridge)(nil)
+var (
+	_ bridge.Archiver         = (*Bridge)(nil)
+	_ bridge.BulkInboxChecker = (*Bridge)(nil)
+)

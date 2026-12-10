@@ -305,3 +305,75 @@ func TestFilingLogUnknownRows(t *testing.T) {
 		}
 	}
 }
+
+func TestLogAndFinishFilingBatch(t *testing.T) {
+	f := newFixture(t)
+	a := f.put(t, mail("b1@example.org", "s@example.org", "One", 0))
+	b := f.put(t, mail("b2@example.org", "s@example.org", "Two", 0))
+	ids, err := f.LogFilingBatch(ctx, []FilingRequest{
+		{MessageID: a, FromFolder: "INBOX", ToFolder: "2026/12", At: t0},
+		{MessageID: b, FromFolder: "INBOX", ToFolder: "2026/12", At: t0},
+	})
+	if err != nil || len(ids) != 2 {
+		t.Fatalf("LogFilingBatch = %v, %v", ids, err)
+	}
+	month, err := f.FolderByPath(ctx, f.gmail.ID, "2026/12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.FinishFilingBatch(ctx, []FilingOutcome{
+		{LogID: ids[0], MessageID: a, FolderID: month.ID, NewClientRef: "a-new", ConfirmedAt: t0.Add(time.Minute)},
+		{LogID: ids[1], FailReason: "could not move"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := f.FilingLog(ctx, FilingFilter{})
+	if err != nil || len(entries) != 2 {
+		t.Fatalf("FilingLog = %+v, %v", entries, err)
+	}
+	if entries[0].Error != "could not move" || !entries[0].ConfirmedAt.IsZero() {
+		t.Errorf("failed entry = %+v", entries[0])
+	}
+	if entries[1].ConfirmedAt.IsZero() || entries[1].ClientRef != "a-new" {
+		t.Errorf("confirmed entry = %+v", entries[1])
+	}
+}
+
+func TestRefreshMessagesPreservesHeadersAndUpdatesFlags(t *testing.T) {
+	f := newFixture(t)
+	m := mail("rf1@example.org", "news@example.org", "Digest", 0)
+	m.ListID = "digest.example.org"
+	m.InReplyTo = "parent@example.org"
+	m.Labels = []string{"News"}
+	id := f.put(t, m)
+
+	// A thin refresh listing has empty immutable headers (skipped .emlx read) but flips Seen and Labels.
+	thin := mail("rf1@example.org", "news@example.org", "Digest", 0)
+	thin.Seen = true
+	thin.Flagged = true
+	thin.Labels = []string{"News", "2026/12"}
+	fresh := mail("rf2@example.org", "new@example.org", "Brand new", time.Minute)
+	fresh.ListID = "fresh.example.org"
+
+	got, err := f.RefreshMessages(ctx, f.gmail.ID, []bridge.Message{thin, fresh}, []string{"", ""}, t0.Add(time.Hour))
+	if err != nil || len(got) != 2 {
+		t.Fatalf("RefreshMessages = %+v, %v", got, err)
+	}
+	if got[0].ID != id || got[0].Created {
+		t.Errorf("existing message = %+v, want id %d created=false", got[0], id)
+	}
+	if !got[1].Created {
+		t.Errorf("new message = %+v, want created=true", got[1])
+	}
+	var listID, inReplyTo string
+	var seen, flagged int
+	if err := f.ro.QueryRowContext(ctx, `SELECT list_id, in_reply_to, seen, flagged FROM message WHERE id = ?`, id).Scan(&listID, &inReplyTo, &seen, &flagged); err != nil {
+		t.Fatal(err)
+	}
+	if listID != "digest.example.org" || inReplyTo != "parent@example.org" {
+		t.Errorf("immutable headers clobbered: list_id=%q in_reply_to=%q", listID, inReplyTo)
+	}
+	if seen != 1 || flagged != 1 {
+		t.Errorf("flags not updated: seen=%d flagged=%d", seen, flagged)
+	}
+}

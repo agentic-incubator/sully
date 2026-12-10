@@ -26,13 +26,28 @@ func (b *Bridge) EnsureFolder(ctx context.Context, accountRef, path string) (bri
 	if err := checkFolderPath(path); err != nil {
 		return bridge.Folder{}, err
 	}
-	if exchange, ix, err := b.isExchange(ctx, accountRef); err != nil {
+	exchange, ix, boxes, err := b.accountBoxes(ctx, accountRef)
+	if err != nil {
 		return bridge.Folder{}, err
-	} else if exchange {
+	}
+	if exchange {
 		if err := b.ensureByMenu(ctx, ix, accountRef, path); err != nil {
 			return bridge.Folder{}, err
 		}
 		return bridge.Folder{AccountRef: accountRef, Ref: b.folderRef(ctx, accountRef, path), Path: path, Role: roleOfPath(path)}, nil
+	}
+	// If Mail's index already lists this folder and scripts are allowed, skip spawning osascript.
+	if !b.scriptsOff {
+		for _, mb := range boxes {
+			if mb.account == accountRef && mb.path == path {
+				return bridge.Folder{
+					AccountRef: accountRef,
+					Ref:        mb.url,
+					Path:       path,
+					Role:       roleOfPath(path),
+				}, nil
+			}
+		}
 	}
 	arg := struct {
 		AccountID string `json:"accountId"`
@@ -55,19 +70,18 @@ func (b *Bridge) EnsureFolder(ctx context.Context, accountRef, path string) (bri
 	}, nil
 }
 
-// isExchange reports whether Mail's index lists the account as an Exchange one. It needs the index:
-// without it sully can't tell, and making a folder the scripted way on Exchange would leave it on the
-// Mac only.
-func (b *Bridge) isExchange(ctx context.Context, account string) (bool, *index, error) {
+// accountBoxes reports whether Mail's index lists the account as an Exchange one, and returns the
+// index handle and mailbox list so EnsureFolder does not query them twice.
+func (b *Bridge) accountBoxes(ctx context.Context, account string) (bool, *index, []mailbox, error) {
 	ix, err := b.index(ctx)
 	if err != nil {
-		return false, nil, err
+		return false, nil, nil, err
 	}
 	boxes, err := ix.mailboxes(ctx)
 	if err != nil {
-		return false, nil, err
+		return false, nil, nil, err
 	}
-	return accountScheme(boxes, account) == "ews", ix, nil
+	return accountScheme(boxes, account) == "ews", ix, boxes, nil
 }
 
 func checkFolderPath(path string) error {

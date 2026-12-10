@@ -214,6 +214,9 @@ func TestDoctorChecksTheArchivePermissions(t *testing.T) {
 	if c["ok"] != true || c["warning"] != true || !strings.Contains(c["detail"].(string), "Accessibility") {
 		t.Errorf("by hand, Accessibility missing: %v", c)
 	}
+	if strings.Contains(c["detail"].(string), "to create a month folder on an Outlook account") {
+		t.Errorf("archive doctor check should not reuse the Outlook folder wording: %v", c["detail"])
+	}
 	w.ok("config", "set", "archive.every", "nightly")
 	if c := w.doctorCheck(name); c["ok"] != false || !strings.Contains(c["fix"].(string), "Grant") {
 		t.Errorf("scheduled, Accessibility missing: %v", c)

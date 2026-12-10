@@ -36,8 +36,8 @@ const (
 	defaultMoveCheckTries = 40
 	defaultMoveCheckEvery = 250 * time.Millisecond
 	// gmailSettleTries is how many checks a Gmail message may show in both folders before sully
-	// decides the move only added a label (about two seconds with the defaults).
-	gmailSettleTries = 8
+	// decides the move only added a label (about one second with the defaults).
+	gmailSettleTries = 4
 )
 
 // ErrLabelledNotMoved means Gmail added the destination label but the message is still in the
@@ -295,47 +295,61 @@ func (f finder) find(ctx context.Context, whos []who, rowids []int64) (lookup, e
 		cols = "m.ROWID, m.mailbox, g.message_id_header, m.global_message_id"
 		join = " LEFT JOIN message_global_data g ON m.global_message_id = g.ROWID"
 	}
-	var match []string
-	if len(headers) > 0 {
-		match = append(match, "g.message_id_header IN ("+strings.TrimSuffix(strings.Repeat("?,", len(headers)), ",")+")")
-	}
-	if len(globals) > 0 {
-		match = append(match, "m.global_message_id IN ("+intList(globals)+")")
-	}
-	if len(rows) > 0 {
-		match = append(match, "m.ROWID IN ("+intList(rows)+")")
-	}
-	//nolint:gosec // G202: fixed column names, whole numbers from intList, every text value a parameter
-	query := "SELECT " + cols + " FROM messages m" + join +
-		" WHERE m.deleted = 0 AND m.mailbox IN (" + intList(f.boxes) + ") AND (" + strings.Join(match, " OR ") + ") ORDER BY m.ROWID"
-	res, err := f.ix.db.QueryContext(ctx, query, headers...)
-	if err != nil {
-		return out, fmt.Errorf("could not look messages up in Mail's index: %w", err)
-	}
 	type found struct {
 		who
 		spot
 	}
+	// Run each lookup predicate as its own query so SQLite uses PRIMARY KEY for ROWID and
+	// messages_global_message_id_mailbox_index for global_message_id, instead of forcing a full
+	// messages_deleted_index scan from an OR across LEFT JOIN message_global_data.
+	seenRow := map[int64]bool{}
 	var hits []found
-	for res.Next() {
-		var (
-			r      found
-			header sql.NullString
-			global sql.NullInt64
-		)
-		if err := res.Scan(&r.rowid, &r.physical, &header, &global); err != nil {
-			_ = res.Close()
+	runQuery := func(clause string, args ...any) error {
+		//nolint:gosec // G202: fixed column names, whole numbers from intList, every text value a parameter
+		query := "SELECT " + cols + " FROM messages m" + join +
+			" WHERE m.deleted = 0 AND m.mailbox IN (" + intList(f.boxes) + ") AND " + clause + " ORDER BY m.ROWID"
+		res, err := f.ix.db.QueryContext(ctx, query, args...)
+		if err != nil {
+			return fmt.Errorf("could not look messages up in Mail's index: %w", err)
+		}
+		for res.Next() {
+			var (
+				r      found
+				header sql.NullString
+				global sql.NullInt64
+			)
+			if err := res.Scan(&r.rowid, &r.physical, &header, &global); err != nil {
+				_ = res.Close()
+				return err
+			}
+			if seenRow[r.rowid] {
+				continue
+			}
+			seenRow[r.rowid] = true
+			if header.Valid {
+				r.messageID = bridge.CleanMessageID(header.String)
+			}
+			r.global = global.Int64
+			hits = append(hits, r)
+		}
+		return res.Close()
+	}
+	if len(rows) > 0 {
+		if err := runQuery("m.ROWID IN ("+intList(rows)+")"); err != nil {
 			return out, err
 		}
-		if header.Valid {
-			r.messageID = bridge.CleanMessageID(header.String)
+	}
+	if len(globals) > 0 {
+		if err := runQuery("m.global_message_id IN ("+intList(globals)+")"); err != nil {
+			return out, err
 		}
-		r.global = global.Int64
-		hits = append(hits, r)
 	}
-	if err := res.Close(); err != nil {
-		return out, err
+	if len(headers) > 0 {
+		if err := runQuery("g.message_id_header IN ("+strings.TrimSuffix(strings.Repeat("?,", len(headers)), ",")+")", headers...); err != nil {
+			return out, err
+		}
 	}
+	slices.SortFunc(hits, func(a, b found) int { return int(a.rowid - b.rowid) })
 	if len(hits) > 0 && f.ix.schema.hasLabels() {
 		ids := make([]int64, len(hits))
 		at := map[int64]int{}
@@ -501,7 +515,13 @@ func (b *Bridge) moveChecked(ctx context.Context, account, source, destination s
 		for i, k := range pending {
 			rows[i] = row[k]
 		}
-		after, err := look.find(keep, whosOf(whos, pending), rows)
+		// On Gmail, moves only add a label and never renumber a row: polling by ROWID alone uses
+		// PRIMARY KEY (<0.2ms) instead of scanning message_global_data on every 250ms tick.
+		var pollWhos []who
+		if _, isGmail := how.(gmailLabels); !isGmail {
+			pollWhos = whosOf(whos, pending)
+		}
+		after, err := look.find(keep, pollWhos, rows)
 		if err != nil {
 			for _, k := range pending {
 				out[k].err = fmt.Errorf("not checked: Mail said the move was done, but sully could not read Mail's index to see: %w", err)
