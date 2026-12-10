@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.2.0](https://github.com/agentic-incubator/sully/compare/v0.1.1...v0.2.0) (2026-12-10)
+
+
+### ✨ Features
+
+* **engine:** support only Qwen4 35B on this computer, and drop Gemma 4's settings ([#16](https://github.com/agentic-incubator/sully/issues/16)) ([fbe317e](https://github.com/agentic-incubator/sully/commit/fbe317ed1edb3736f4511cb57439dadb94814a31))
+* Gmail archive pass and weekly, monthly and yearly briefs ([#10](https://github.com/agentic-incubator/sully/issues/10)) ([4f49505](https://github.com/agentic-incubator/sully/commit/4f495052b510c03692a91b1eef46fc7c02395ca3))
+* hover lines on the contents list, and fewer money headings in the review ([#13](https://github.com/agentic-incubator/sully/issues/13)) ([04c863c](https://github.com/agentic-incubator/sully/commit/04c863cc2d9d50fcd98c196a18f49b81c6aa8441))
+* prepare search from mail already on this computer, in a pipeline ([#7](https://github.com/agentic-incubator/sully/issues/7)) ([f1c0769](https://github.com/agentic-incubator/sully/commit/f1c0769fbf87a12a2a406eb836e81d2c0fad3dae))
+
+
+### ⚡ Performance
+
+* **applemail:** speed up archive, filing and refresh + consolidate 0.2.0 docs ([#23](https://github.com/agentic-incubator/sully/issues/23)) ([7c1dedf](https://github.com/agentic-incubator/sully/commit/7c1dedf57b0342414dcf688be6374415b1672915))
+* **review:** read receipts with the model's thinking off and its answer held to the purchase shape ([#12](https://github.com/agentic-incubator/sully/issues/12)) ([4466ed4](https://github.com/agentic-incubator/sully/commit/4466ed4e84964176880aa97e6b11bff43d46724b))
+
+
+### 📚 Documentation
+
+* say plainly what keeps mail text on the computer ([#9](https://github.com/agentic-incubator/sully/issues/9)) ([2e8e5e5](https://github.com/agentic-incubator/sully/commit/2e8e5e5d33b98c9712cc6929bfb2e13841aaabed))
+* what we found testing local models for the brief, and the bench that measured it ([#15](https://github.com/agentic-incubator/sully/issues/15)) ([deb11aa](https://github.com/agentic-incubator/sully/commit/deb11aae4b4528cac622c88c24179abb146529a0))
+
 ## [0.1.1](https://github.com/agentic-incubator/sully/compare/v0.1.0...v0.1.1) (2026-12-07)
 
 

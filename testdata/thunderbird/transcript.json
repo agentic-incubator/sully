@@ -10,7 +10,7 @@
         "ok": true,
         "result": {
           "protocol": 1,
-          "addon": "0.1.1",
+          "addon": "0.2.0",
           "app": "Thunderbird",
           "app_version": "161.0"
         }

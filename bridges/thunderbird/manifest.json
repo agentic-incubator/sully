@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "sully companion",
   "description": "Lets the sully tool on this computer read message details and file mail into Year/Month folders. It cannot send, write, delete or flag mail.",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "browser_specific_settings": {
     "gecko": {
       "id": "sully@agentic-incubator.github.io",
