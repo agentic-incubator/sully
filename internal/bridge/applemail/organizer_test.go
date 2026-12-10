@@ -127,8 +127,11 @@ func TestEnsureFolderReturnsTheIndexReference(t *testing.T) {
 	if folder.Ref != f.md.MailboxURL(gmail, "2026/11") || folder.Role != bridge.RoleYearMonth {
 		t.Errorf("got %+v", folder)
 	}
-	// "2026" itself was never a folder in the made-up Mail, so that one level is added.
-	if got := len(f.runner.state.Mailboxes) - before; got > 1 {
+	// The folder is already in Mail's index, so no osascript call is needed.
+	if got := f.runner.calls(scripts.EnsureMailbox); got != 0 {
+		t.Errorf("EnsureMailbox ran %d times for a folder already in the index, want 0", got)
+	}
+	if got := len(f.runner.state.Mailboxes) - before; got != 0 {
 		t.Errorf("created %d folders for one that exists", got)
 	}
 	// An Outlook account keeps its own kind of address.

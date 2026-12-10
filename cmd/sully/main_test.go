@@ -179,7 +179,8 @@ func (w *world) sullyWith(ctx context.Context, typed string, args ...string) res
 	w.t.Helper()
 	before := w.mailFolder()
 	changesBefore, textsBefore := w.asked()
-	archivesBefore, looksBefore := w.requests()[scripts.Archive], w.requests()[scripts.ArchiveCheck]
+	reqsBefore := w.requests()
+	archivesBefore, looksBefore := reqsBefore[scripts.Archive]+reqsBefore[scripts.ArchiveBatch], reqsBefore[scripts.ArchiveCheck]
 	if len(args) > 0 {
 		w.ran = append(w.ran, args[0])
 	}
@@ -187,8 +188,9 @@ func (w *world) sullyWith(ctx context.Context, typed string, args ...string) res
 	code := run(ctx, append([]string{"--config", w.config, "--db", w.db}, args...), strings.NewReader(typed), &stdout, &stderr)
 	res := result{code: code, stdout: stdout.String(), stderr: stderr.String()}
 	changes, texts := w.asked()
-	archives := w.requests()[scripts.Archive] - archivesBefore
-	if looks := w.requests()[scripts.ArchiveCheck] - looksBefore; looks > 0 && (len(args) == 0 || args[0] != "doctor") {
+	reqsAfter := w.requests()
+	archives := reqsAfter[scripts.Archive] + reqsAfter[scripts.ArchiveBatch] - archivesBefore
+	if looks := reqsAfter[scripts.ArchiveCheck] - looksBefore; looks > 0 && (len(args) == 0 || args[0] != "doctor") {
 		w.t.Errorf("sully %s asked System Events about Mail's Archive menu %d time(s); only `sully doctor` may", strings.Join(args, " "), looks)
 	}
 	if after := w.mailFolder(); after != before {
@@ -355,10 +357,10 @@ func (w *world) onlyEnsureAndMove() {
 	for script, n := range w.requests() {
 		switch script {
 		case scripts.Ping, scripts.Accounts, scripts.Body, scripts.ArchiveCheck: // these only ask
-		case scripts.EnsureMailbox, scripts.NewMailbox, scripts.Move, scripts.Archive: // the only changes sully may ask for: a folder (by script, or through the menu on Exchange), a move, and Mail's Archive command for filed Gmail mail
+		case scripts.EnsureMailbox, scripts.NewMailbox, scripts.Move, scripts.Archive, scripts.ArchiveBatch: // the only changes sully may ask for: a folder (by script, or through the menu on Exchange), a move, and Mail's Archive command for filed Gmail mail
 		default:
-			w.t.Errorf("sully ran the script %q %d time(s); it may only run %s, %s, %s, %s, %s, %s, %s and %s",
-				script, n, scripts.Ping, scripts.Accounts, scripts.Body, scripts.ArchiveCheck, scripts.EnsureMailbox, scripts.NewMailbox, scripts.Move, scripts.Archive)
+			w.t.Errorf("sully ran the script %q %d time(s); it may only run %s, %s, %s, %s, %s, %s, %s, %s and %s",
+				script, n, scripts.Ping, scripts.Accounts, scripts.Body, scripts.ArchiveCheck, scripts.EnsureMailbox, scripts.NewMailbox, scripts.Move, scripts.Archive, scripts.ArchiveBatch)
 		}
 	}
 }

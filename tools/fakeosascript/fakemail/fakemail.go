@@ -58,9 +58,11 @@ type State struct {
 	// takes the message's Inbox label off and keeps the rest, as Mail does for Gmail.
 	//
 	// ArchiveFail makes archive answer with this code before it clicks anything ("NEEDS_ACCESSIBILITY",
-	// "NEEDS_AUTOMATION", "ARCHIVE_DISABLED", "WRONG_WINDOW" ...). ArchiveCheckFail does the same for
+	// "NEEDS_AUTOMATION", "ARCHIVE_DISABLED", "WRONG_WINDOW" ...). ArchiveBatchFail does the same for
+	// archive_batch ("NO_VIEWER", "SELECTION_MISMATCH", ...). ArchiveCheckFail does the same for
 	// archive_check, and ArchiveNoMenu makes archive_check find no Archive menu item.
 	ArchiveFail      string `json:"archive_fail,omitempty"`
+	ArchiveBatchFail string `json:"archive_batch_fail,omitempty"`
 	ArchiveCheckFail string `json:"archive_check_fail,omitempty"`
 	ArchiveNoMenu    bool   `json:"archive_no_menu,omitempty"`
 	// ArchiveDoesNothing makes the click change nothing at all.
@@ -226,6 +228,8 @@ func Run(s *State, source, argJSON string) (string, error) {
 		return s.newMailbox(argJSON)
 	case scripts.Archive:
 		return s.archive(argJSON)
+	case scripts.ArchiveBatch:
+		return s.archiveBatch(argJSON)
 	case scripts.ArchiveCheck:
 		if !s.Running {
 			return fail("MAIL_NOT_RUNNING", "Mail is closed.")

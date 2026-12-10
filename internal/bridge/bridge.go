@@ -64,6 +64,10 @@ var (
 	// ErrUnexpected means the mail client did not do what it was asked, or did more, in a way that
 	// could touch other mail. A caller stops at once and asks for nothing more in that run.
 	ErrUnexpected = errors.New("the mail app did something unexpected")
+	// ErrBatchFallback means a batch archive could not verify a clean selection in the mail client
+	// (no viewer window open, threaded conversation with non-batch siblings, or selection mismatch),
+	// so nothing was clicked and the caller should fall back to archiving one message at a time.
+	ErrBatchFallback = errors.New("batch archive fell back to one message at a time")
 )
 
 // Account is one mail account as the client knows it.
@@ -158,11 +162,15 @@ type Body struct {
 
 // ListQuery asks for message metadata. FolderRef "" means every folder of the account. Cursor "" starts
 // from the beginning; pass Page.Next to continue or to ask later for what arrived since.
+// KnownThrough, when set during a folder refresh, is the account's saved cursor up to which the caller
+// already recorded immutable headers; a bridge may skip reading per-message files on disk for messages
+// at or before KnownThrough whose Message-ID is already in its index.
 type ListQuery struct {
-	AccountRef string
-	FolderRef  string
-	Cursor     string
-	Limit      int // 0 lets the bridge choose
+	AccountRef   string
+	FolderRef    string
+	Cursor       string
+	Limit        int // 0 lets the bridge choose
+	KnownThrough string
 }
 
 // Page is one batch of messages, oldest first. Next is the cursor for the following call; it is also the
@@ -255,6 +263,35 @@ type Archiver interface {
 	// ArchiveAccess checks, changing nothing, that the computer lets sully use the client's Archive
 	// command. nil means it does.
 	ArchiveAccess(ctx context.Context) error
+}
+
+// InboxCheck is one message to look for in a Gmail Inbox with its month label.
+type InboxCheck struct {
+	Ref   MessageRef
+	Label string
+}
+
+// BulkInboxChecker is an optional fast path on an Archiver: it checks many messages in one look at
+// the mail client's index instead of one by one. Items from non-Gmail accounts or without a usable
+// Message-ID or folder are reported as false rather than failing the whole batch.
+type BulkInboxChecker interface {
+	InboxWithLabels(ctx context.Context, items []InboxCheck) ([]bool, error)
+}
+
+// BatchArchiveResult reports what happened to one batch of Gmail messages in ArchiveBatch.
+type BatchArchiveResult struct {
+	// ItemErrs is aligned with items: nil means archived, ErrNotFound/ErrRefused means left alone,
+	// ErrBatchFallback means excluded from the batch so the caller should archive it one at a time.
+	ItemErrs []error
+	// Lag is how long the mail client's index took to reflect the archive (for adaptive pacing).
+	Lag time.Duration
+}
+
+// BatchArchiver is an optional fast path on an Archiver: it archives many filed Gmail messages of
+// one account in one verified Message > Archive click, falling back cleanly when a clean selection
+// cannot be verified.
+type BatchArchiver interface {
+	ArchiveBatch(ctx context.Context, items []InboxCheck) (BatchArchiveResult, error)
 }
 
 // Check is one line of `sully doctor` for a bridge.

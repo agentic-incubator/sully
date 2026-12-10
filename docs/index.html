@@ -706,6 +706,22 @@
     <p class="tag tag-sully"><b>Sully</b><span>Hello.</span></p>
     <p class="chip minute">about a minute</p>
     <p class="say">The lease from March?</p>
+    <p class="say say-arch">One at a time?</p>
+    <p class="tag tag-sully tag-sully-arch"><b>Sully</b><span>One at a time.</span></p>
+    <p class="chip subj">old letters with only an envelope: found by subject</p>
+
+    <!-- the Archive button (card 9) and the tear-off calendar next to the clock (cards 10 and 12) -->
+    <div class="archive">
+      <b>Archive</b>
+      <i class="a-btn"></i>
+      <span class="a-ticks" style="--d:2.2s"><s style="--d:2.2s">&#10003;</s><s style="--d:4.2s">&#10003;</s><s style="--d:6.2s">&#10003;</s></span>
+      <em>only letters I filed</em>
+    </div>
+    <div class="cal">
+      <i class="cal-a"><u>Weekly</u><b>Mon</b></i>
+      <i class="cal-b"><u>Monthly</u><b>1st</b></i>
+      <i class="cal-c"><u>Yearly</u><b>1 Jan</b></i>
+    </div>
 
     <div class="paper callout">
       <div class="env-big">
@@ -825,6 +841,7 @@
         <p class="kicker"><span>What</span> 4 of 9</p>
         <h2>The counter is clear again.</h2>
         <p>The Inbox drawer holds just the newest letters, and any you asked Sully to leave there. Moxie can see the counter. Jot can deliver as much as Jot likes.</p>
+        <p>On Gmail, a filed letter can linger in the drawer, because Apple Mail can only stick a label on it. If you ask, Sully presses Archive for each letter she filed, one at a time, and checks that only that letter moved. &ldquo;One at a time?&rdquo; says Moxie. &ldquo;One at a time.&rdquo;</p>
       </div>
     </article>
     <article class="step" data-step="10">
@@ -832,7 +849,8 @@
         <p class="kicker"><span>What</span> 5 of 9</p>
         <h2>In the morning, a note.</h2>
         <p>Every morning at 6:00, or when you choose, Sully writes a short note. Today: <strong>Dana Reyes</strong> needs the venue deposit confirmed by Monday 7 December. The <strong>Northwind Energy</strong> bill is due on Friday 11 December. You&rsquo;re waiting on <strong>Sam Okafor</strong> for the kitchen quote.</p>
-        <p>To write it, a model reads the letters most likely to matter, in memory, and sully keeps no copy of them. By default that model runs on your own computer, so nothing leaves it.</p>
+        <p>If you like, Monday brings a longer note, and the 1st of the month brings a note for the whole month. Jot carries in the week&rsquo;s sack in one go, and is delighted about it.</p>
+        <p>To write it, a reader (a model) goes through the letters most likely to matter, in memory, and sully keeps no copy of them. On a Mac with plenty of memory, that reader lives on your own computer, so nothing leaves it.</p>
       </div>
     </article>
     <article class="step" data-step="11">
@@ -841,6 +859,7 @@
         <h2>&ldquo;The lease from March?&rdquo;</h2>
         <p>Ask in your own words. <code>sully find</code> searches by words and by meaning, so &ldquo;lease&rdquo; can find the tenancy agreement too. <code>sully ask</code> answers in a few lines, with a link to each letter it used.</p>
         <p>There it was, in 2026/03, right where she put it.</p>
+        <p>A few old letters had only an envelope, because Mail never kept their words. Sully found those by their subject. She will read them properly the day you open them.</p>
       </div>
     </article>
     <article class="step" data-step="12">
@@ -849,6 +868,7 @@
         <h2>And when the year is done, the receipts.</h2>
         <p>Ask, and Sully goes through the year&rsquo;s receipts: what you spent each month, on what, and where. In 2025 that came to 18,240.55 USD from 214 receipts, and the biggest was Contoso Air, 1,420.00 USD, in April.</p>
         <p>Every total is added up by sully itself, not by the model.</p>
+        <p>On 1 January, if you ask, the year&rsquo;s book arrives by itself. Jot counts the receipts on his fingers and gives up at 214. Sully does the adding.</p>
       </div>
     </article>
     <article class="step" data-step="13">
@@ -939,8 +959,8 @@
         </li>
         <li class="get">
           <span class="get-ico" aria-hidden="true"><svg viewBox="0 0 64 64"><rect class="k" stroke-width="4" x="12" y="5" width="40" height="54" rx="5" fill="#FFF6E0"/><path d="M20 18h24M20 28h20M20 38h24M20 48h14" stroke="#1D1238" stroke-width="4" stroke-linecap="round" opacity=".5"/></svg></span>
-          <h3>A brief, each morning</h3>
-          <p>At 6:00, or the days and times you choose. Every section starts on, and you drop the ones you don&rsquo;t want. Heads-up, which lists mail that tried to give the AI orders, always stays.</p>
+          <h3>A brief, when you want it</h3>
+          <p>Each morning at 6:00, or the days and times you choose. Add a weekly brief, a monthly one, and the year in review on 1 January. Every section starts on, and you drop the ones you don&rsquo;t want. Heads-up, which lists mail that tried to give the AI orders, always stays.</p>
           <ul class="chips" aria-label="The sections a brief can have">
             <li>At a glance</li><li>Needs you</li><li>Dates and deadlines</li><li>Waiting on</li><li>Money</li><li>Subscriptions</li><li>Threads that moved</li><li>New people</li><li>Travel</li><li>Deliveries</li><li>Attachments</li><li>Newsletters</li><li>Security</li><li>Filed</li><li>Heads-up</li>
           </ul>
@@ -954,7 +974,7 @@
         <li class="get">
           <span class="get-ico" aria-hidden="true"><svg viewBox="0 0 64 64"><rect class="k" stroke-width="4" x="6" y="8" width="52" height="50" rx="7" fill="#fff"/><g stroke="#1D1238" stroke-width="3"><rect x="14" y="34" width="8" height="16" fill="#53D8E8"/><rect x="28" y="20" width="8" height="30" fill="#FFD23F"/><rect x="42" y="28" width="8" height="22" fill="#53D8E8"/></g></svg></span>
           <h3>The year in review</h3>
-          <p>What you spent each month, on what and where, from the receipts in your mail. sully adds up every total itself. Run it when you want it: <code>sully review --year 2025</code>.</p>
+          <p>What you spent each month, on what and where, from the receipts in your mail. sully adds up every total itself. Run it when you want it, <code>sully review --year 2025</code>, or have it written on 1 January.</p>
         </li>
       </ul>
     </div>
@@ -1014,7 +1034,7 @@
         <div class="stop-text">
           <span class="stop-n">3</span>
           <h3>It notes down the outside</h3>
-          <p>Who wrote, when, the subject, the folder and the names of attachments go into a small index on your computer that only you can read. So does a search fingerprint: a row of numbers made from the start of each message, so sully can find mail by meaning. The words of a message are never kept.</p>
+          <p>Who wrote, when, the subject, the folder and the names of attachments go into a small index on your computer that only you can read. So does a search fingerprint: a row of numbers made from the text Mail already keeps on your computer, or from the subject alone when Mail kept nothing, so sully can find mail by meaning. The words of a message are never kept.</p>
         </div>
       </li>
       <li class="stop stop-r">
@@ -1025,7 +1045,7 @@
         <div class="stop-text">
           <span class="stop-n">4</span>
           <h3>A minute later, its month</h3>
-          <p>When the wait is over (a minute, unless you change it), sully asks your mail program for the only two things it ever asks: create this month&rsquo;s folder, and move this message into it. Gmail or Outlook gets the move as if you had dragged it yourself. Every move goes in a log, so <code>sully unfile</code> can put it back.</p>
+          <p>When the wait is over (a minute, unless you change it), sully asks your mail program for two things: create this month&rsquo;s folder, and move this message into it. Gmail or Outlook gets the move as if you had dragged it yourself. If you switch on the Gmail archive pass, there is a third: archive a message she filed. Every move goes in a log, so <code>sully unfile</code> can put it back.</p>
         </div>
       </li>
 
@@ -1061,7 +1081,7 @@
         <div class="stop-text">
           <span class="stop-n">6</span>
           <h3>A model writes the brief</h3>
-          <p>At 6:00, or on the days and times you choose. The model that writes it gets no tools at all: just the facts about each message and, if it is allowed to read mail, a short piece of each letter likely to matter. The brief goes to a Markdown file, an HTML page, an Obsidian note or a Notion page.</p>
+          <p>At 6:00, or on the days and times you choose, with a weekly brief, a monthly one and the year in review on 1 January if you want them. The model that writes it gets no tools at all: just the facts about each message and, if it is allowed to read mail, a short piece of each letter likely to matter. The brief goes to a Markdown file, an HTML page, an Obsidian note or a Notion page.</p>
         </div>
       </li>
       <li class="stop">
@@ -1076,7 +1096,7 @@
         <div class="stop-text">
           <span class="stop-n">7</span>
           <h3>Receipts, added up</h3>
-          <p>While it watches, sully notes the purchase in receipt-like mail, a few at a time. <code>sully review --year 2025</code> adds the year up. Only purchases that sent you an email can be counted.</p>
+          <p>While it watches, sully notes the purchase in receipt-like mail, a few at a time. <code>sully review --year 2025</code> adds the year up, or it arrives on 1 January if you switch the yearly review on. Only purchases that sent you an email can be counted.</p>
         </div>
       </li>
       <li class="route-line" aria-hidden="true"><i></i><b></b></li>
@@ -1095,16 +1115,24 @@
       <div class="paths-grid">
         <div class="path-card path-home">
           <span class="path-tag">The default</span>
-          <h4>Your computer writes it</h4>
-          <p>A model runs on your own computer, in Ollama, LM Studio or llama.cpp. A setting called local-only stays on, and <strong>nothing leaves your computer</strong>: not the text, not the search fingerprints, not the brief. It needs a reasonably powerful computer.</p>
+          <svg class="path-art" viewBox="0 0 230 130" aria-hidden="true">
+            <svg x="96" y="2" width="82" height="102" viewBox="0 0 200 250" style="transform: rotate(-6deg); transform-origin: 137px 60px"><use href="#jot"/></svg>
+            <path d="M178 22q7 12 0 19q-8-7 0-19Z" fill="#C4F5F8" stroke="#1D1238" stroke-width="3"/>
+            <rect x="14" y="52" width="108" height="70" rx="8" fill="#D59A5B" stroke="#1D1238" stroke-width="5"/>
+            <path d="M68 52v70M14 82h108" stroke="#FFE9A8" stroke-width="9"/>
+            <rect x="30" y="92" width="76" height="22" rx="4" fill="#FFF6E0" stroke="#1D1238" stroke-width="3.5"/>
+            <text x="68" y="110" text-anchor="middle" font-family="Titan One, Nunito, sans-serif" font-weight="900" font-size="19" fill="#1D1238">64 GB</text>
+          </svg>
+          <h4>A big desk: your computer writes it</h4>
+          <p>On a Mac with 64 GB of memory or more, a model runs on your own computer, in Ollama, LM Studio or llama.cpp. A setting called local-only stays on, and <strong>nothing leaves your computer</strong>: not the text, not the search fingerprints, not the brief. We have tested this on a Mac only, and only one model has written a brief that is good enough.</p>
         </div>
         <div class="path-card">
           <span class="path-tag">Your choice</span>
-          <h4>A cloud model writes it</h4>
-          <p>Claude Code with your Claude subscription, or OpenAI or xAI with your own key. It then gets the facts about your mail: who wrote, when, and the subject. Letting it read the text of your mail is a second, separate yes, a setting called <code>engine.tools</code>.</p>
+          <h4>A reader in the cloud</h4>
+          <p>For smaller computers and Linux. Use your Claude subscription (Claude Code), or OpenRouter with Zero Data Retention, or OpenAI or xAI with your own key. By default it sees who wrote, when, and the subject. Letting it read the words of your mail is a second, separate yes, a setting called <code>engine.tools</code>.</p>
         </div>
       </div>
-      <p class="paths-note">Which one to pick, and exactly what each one sees, is in the <a href="https://github.com/agentic-incubator/sully/blob/main/docs/engines.md">engines guide</a> and the <a href="https://github.com/agentic-incubator/sully/blob/main/docs/privacy.md#what-leaves-your-computer">privacy guide</a>.</p>
+      <p class="paths-note">Not yet: a ChatGPT, SuperGrok or Google AI Pro subscription as the reader, and a computer with less than about 48 GB of memory writing the brief on its own. Which one to pick, and exactly what each one sees, is in the <a href="https://github.com/agentic-incubator/sully/blob/main/docs/engines.md">engines guide</a> and the <a href="https://github.com/agentic-incubator/sully/blob/main/docs/privacy.md#what-leaves-your-computer">privacy guide</a>.</p>
     </div>
   </div>
 </section>
@@ -1126,20 +1154,20 @@
       <div>
         <h3>Filing moves your real mail</h3>
         <p>When sully files, the messages really move, at Gmail or Outlook too: out of the Inbox and into month folders. On your phone and on the web, your Inbox will look shorter. Mail that was already in your Inbox before setup is left alone unless you ask for a backfill.</p>
-        <p>Try <code>sully file --dry-run</code> first to see what would move. <code>sully unfile</code> moves a day, a month or everything back. <strong>In 0.1.0, only preview filing:</strong> a Gmail message also stays in the Inbox, and <code>sully unfile</code> does not work for Gmail or Outlook. Both are being fixed in 0.1.1. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/filing.md#known-issues-in-010">Known issues</a>.</p>
+        <p>Try <code>sully file --dry-run</code> first to see what would move. <code>sully unfile</code> moves a day, a month or everything back. <strong>On Gmail in Apple Mail,</strong> Mail can only stick the month label on a message, so it also stays in the Inbox until you switch on the archive pass, which archives each letter sully filed, one at a time. Use 0.1.1 or newer: 0.1.0 reported some moves that never happened. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/filing.md#known-limits">Known limits</a>.</p>
       </div>
     </div>
 
     <div class="warn-pair">
       <div class="warn-card">
         <span class="sign" aria-hidden="true"><svg viewBox="0 0 64 64"><path class="k" d="M32 6L60 55H4Z" fill="#FFD23F"/><path d="M32 24v15" stroke="#1D1238" stroke-width="6" stroke-linecap="round"/><circle cx="32" cy="47" r="3.5" fill="#1D1238"/></svg></span>
-        <h3>Only partly tried for real</h3>
-        <p>sully has been run with the real Apple Mail on macOS 27: reading, search, threads, &ldquo;more like this&rdquo; and subscriptions work; filing has known issues until 0.1.1 (<a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md#tried-on-a-real-mac">what the test showed</a>). Thunderbird, live models, live MCP clients and Notion were tested against stand-ins only. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md#not-yet-tried-for-real">What is still untried</a>.</p>
+        <h3>Partly tried for real</h3>
+        <p>sully has been run with the real Apple Mail on macOS 27: reading, search, threads, &ldquo;more like this&rdquo; and subscriptions worked, and the fixes in 0.1.1 were tried on test messages (<a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md#tried-on-a-real-mac">what the test showed</a>). Models on a real computer were compared on one real mailbox (<a href="https://github.com/agentic-incubator/sully/blob/main/docs/model-tests.md">what we found</a>). Thunderbird, live MCP clients and Notion were tested against stand-ins only. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md#not-yet-tried-for-real">What is still untried</a>.</p>
       </div>
       <div class="warn-card">
         <span class="sign" aria-hidden="true"><svg viewBox="0 0 64 64"><path class="k" d="M32 6L60 55H4Z" fill="#FFD23F"/><path d="M32 24v15" stroke="#1D1238" stroke-width="6" stroke-linecap="round"/><circle cx="32" cy="47" r="3.5" fill="#1D1238"/></svg></span>
         <h3>A cloud model sees your mail</h3>
-        <p>If you choose a model that is not on your computer, it gets who wrote to you, when, and the subjects. With <code>engine.tools</code> on, it also reads the text of messages, <strong>including what other people wrote to you</strong>. The default keeps all of this on your computer. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/privacy.md#what-leaves-your-computer">What leaves, engine by engine</a>.</p>
+        <p>If you pick a reader that is not on your computer, it sees who wrote to you, when, and the subjects. With a second yes, <code>engine.tools</code>, it also reads the words of messages, <strong>including what other people wrote to you</strong>. A big enough Mac keeps all of this at home. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/privacy.md#what-leaves-your-computer">What leaves, engine by engine</a>.</p>
       </div>
     </div>
 
@@ -1157,7 +1185,7 @@
     <div class="safe">
       <h3>What sully does to keep the risk small</h3>
       <ul>
-        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l6 6L20 6" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>It only files.</strong> It asks your mail program for two things only: &ldquo;create this folder&rdquo; and &ldquo;move this message&rdquo;.</span></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l6 6L20 6" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>It only files.</strong> It asks your mail program to create a folder and move a message. On Gmail, if you turn it on, it can also archive a message it filed.</span></li>
         <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l6 6L20 6" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>The model cannot file.</strong> Filing runs from fixed rules. Every tool a model gets can only read.</span></li>
         <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l6 6L20 6" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>No password.</strong> Your mail program holds the sign-in. sully has none to lose.</span></li>
         <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l6 6L20 6" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>No message text on disk.</strong> Facts about each message, yes. The words, never.</span></li>
@@ -1182,13 +1210,13 @@
         <p class="prog-where">On a Mac with macOS 15, 26 or 27</p>
         <dl>
           <dt>What you set up</dt>
-          <dd>Nothing inside Mail. You give two permissions in System Settings: <strong>Full Disk Access</strong>, so sully can read Mail&rsquo;s files, and <strong>Automation</strong>, so it can ask Mail to make folders and move mail.</dd>
+          <dd>Nothing inside Mail. You give two permissions in System Settings: <strong>Full Disk Access</strong>, so sully can read Mail&rsquo;s files, and <strong>Automation</strong>, so it can ask Mail to make folders and move mail. The Gmail archive pass, if you switch it on, needs two more: Automation for System Events, and Accessibility.</dd>
           <dt>How sully hears about new mail</dt>
           <dd>It checks Mail&rsquo;s index every 15 seconds, and every 5 minutes when things are quiet.</dd>
           <dt>When Mail is closed</dt>
           <dd>Reading still works. To move mail, sully opens Mail in the background and waits for it.</dd>
           <dt>Tried for real?</dt>
-          <dd>Yes, on macOS 27: reading works; filing has known issues until 0.1.1. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md#tried-on-a-real-mac">What the test showed</a>.</dd>
+          <dd>Yes, on macOS 27: reading worked, and the 0.1.1 fixes were tried on test messages. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md#tried-on-a-real-mac">What the test showed</a>.</dd>
         </dl>
       </article>
       <article class="prog prog-thunder">
@@ -1208,7 +1236,7 @@
         </dl>
       </article>
     </div>
-    <p class="progs-note">Both can do the same two things and nothing else: create a month folder, and move a message into it. The whole story is in the <a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md">bridges guide</a>.</p>
+    <p class="progs-note">Both do the same two things: create a month folder, and move a message into it. Apple Mail can do one more, only if you switch it on: archive a Gmail message sully filed. (Thunderbird moves Gmail mail out of the Inbox itself.) The whole story is in the <a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md">bridges guide</a>.</p>
   </div>
 </section>
 
@@ -1263,7 +1291,7 @@ sully skills install --agent all</code></pre>
           <li><div class="code" data-copy="sully bridge install --client thunderbird"><pre><code>sully bridge install --client thunderbird</code></pre><button type="button" class="copy" hidden>Copy</button></div><span>For Thunderbird only: writes the helper file and saves the add-on for you to add.</span></li>
           <li><div class="code" data-copy="sully file --dry-run"><pre><code>sully file --dry-run</code></pre><button type="button" class="copy" hidden>Copy</button></div><span>Shows what would be filed. Nothing moves.</span></li>
           <li><div class="code" data-copy="sully brief preview"><pre><code>sully brief preview</code></pre><button type="button" class="copy" hidden>Copy</button></div><span>Tries your brief&rsquo;s settings on a made-up mailbox.</span></li>
-          <li><div class="code" data-copy="sully schedule install"><pre><code>sully schedule install</code></pre><button type="button" class="copy" hidden>Copy</button></div><span>Watches your mail and writes your brief in the background. In 0.1.0, add <code>--no-watch</code> to set up the brief only, until 0.1.1 fixes filing.</span></li>
+          <li><div class="code" data-copy="sully schedule install"><pre><code>sully schedule install</code></pre><button type="button" class="copy" hidden>Copy</button></div><span>Watches your mail and writes your brief in the background.</span></li>
         </ol>
       </article>
     </div>
@@ -1294,13 +1322,16 @@ sully skills install --agent all</code></pre>
   <div class="wrap">
     <header class="sec-head">
       <p class="eyebrow">What is not there yet</p>
+      <p class="stamp">Two gaps closed in 0.2.0</p>
       <h2 id="notyet-h">The honest gaps</h2>
-      <p class="lede">Everything above is built. These are not.</p>
+      <p class="lede">Everything above is built. These are not. Two gaps from 0.1.0 have closed: a trial with real Apple Mail, and a yearly review that writes itself.</p>
     </header>
     <ul class="notyet-list">
-      <li><strong>A run on real mail</strong>No real Apple Mail, Thunderbird, model server, MCP client or Notion has been used yet. Only made-up mail and stand-ins.</li>
+      <li><strong>A run with Thunderbird, an agent or Notion</strong>No real Thunderbird, live agent over MCP or Notion has been used yet. Only made-up mail and stand-ins.</li>
+      <li><strong>A small computer writing it alone</strong>Only one model wrote a brief that was good enough, and it needs about 64 GB of memory. Smaller Macs and Linux use a reader in the cloud for now. Windows is not supported.</li>
+      <li><strong>Other subscriptions</strong>ChatGPT, SuperGrok and Google AI Pro cannot be the reader yet, because there is no way to switch every tool off. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/engines.md#a-model-in-the-cloud-for-smaller-computers">Why, one by one</a>.</li>
       <li><strong>Apple&rsquo;s signature</strong>sully is not signed by Apple yet. Homebrew clears the mark that makes a Mac refuse a downloaded program; a file you download with a browser needs one command to clear it (the <a href="https://github.com/agentic-incubator/sully/blob/main/docs/install.md#without-homebrew">install guide</a> has it).</li>
-      <li><strong>A yearly review that runs by itself</strong>No job writes it for you. Run <code>sully review --year 2025</code> when you want it.</li>
+      <li><strong>The archive pass beyond Apple Mail</strong>It works for Gmail in Apple Mail only. Thunderbird moves Gmail mail out of the Inbox by itself.</li>
       <li><strong>Thunderbird from Flatpak or Snap</strong>Not supported: there the add-on cannot reach sully. Install Thunderbird another way.</li>
       <li><strong>Folders inside the Inbox</strong>Some mail servers only allow folders inside the Inbox. There, making a month folder fails with a message that says so; sully does not yet make it inside the Inbox instead.</li>
       <li><strong>A computer with no screen</strong>sully never signs in itself, so it needs a mail program that someone has signed in to.</li>

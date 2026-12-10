@@ -13,10 +13,14 @@ import (
 func (s *State) archive(argJSON string) (string, error) {
 	var req struct {
 		AccountID string `json:"accountId"`
+		RowID     int64  `json:"rowId"`
 		MessageID string `json:"messageId"`
 	}
 	if err := json.Unmarshal([]byte(argJSON), &req); err != nil || req.MessageID == "" {
 		return fail("BAD_REQUEST", "The request could not be read.")
+	}
+	if req.RowID < 0 {
+		return fail("BAD_REQUEST", "No message number was given.")
 	}
 	if !s.Running {
 		return fail("MAIL_NOT_RUNNING", "Mail is closed.")
@@ -46,6 +50,8 @@ func (s *State) archive(argJSON string) (string, error) {
 		return fail("NOT_FOUND", "The message is not in the Inbox.")
 	case len(rows) > 1:
 		return fail("TWO_COPIES", "More than one message in the Inbox has this Message-ID.")
+	case req.RowID > 0 && rows[0] != req.RowID:
+		return fail("NOT_FOUND", "The message is not in the Inbox.")
 	}
 	var subject string
 	if err := db.QueryRow(`SELECT coalesce(s.subject, '') FROM messages m LEFT JOIN subjects s ON s.ROWID = m.subject WHERE m.ROWID = ?`, rows[0]).Scan(&subject); err != nil {
@@ -85,6 +91,85 @@ func (s *State) archive(argJSON string) (string, error) {
 		}
 	}
 	return done(map[string]any{"clicked": true, "closed": true})
+}
+
+// archiveBatch plays archive_batch.applescript: verify every (rowId, messageId) pair is in the
+// account's Inbox, then take the Inbox label off all of them in one click.
+func (s *State) archiveBatch(argJSON string) (string, error) {
+	var req struct {
+		AccountID  string   `json:"accountId"`
+		RowIDs     []int64  `json:"rowIds"`
+		MessageIDs []string `json:"messageIds"`
+	}
+	if err := json.Unmarshal([]byte(argJSON), &req); err != nil || len(req.RowIDs) == 0 || len(req.RowIDs) != len(req.MessageIDs) {
+		return fail("BAD_REQUEST", "The batch request is empty or mismatched.")
+	}
+	if !s.Running {
+		return fail("MAIL_NOT_RUNNING", "Mail is closed.")
+	}
+	if !s.hasAccount(req.AccountID) {
+		return fail("-1728", "Mail did not do what was asked.")
+	}
+	if s.Index == "" {
+		return "", fmt.Errorf("fakemail: the archive_batch script needs a made-up index")
+	}
+	db, err := s.openIndex()
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = db.Close() }()
+
+	inbox, err := mailboxRow(db, req.AccountID, "INBOX")
+	if err != nil {
+		return "", err
+	}
+	for i := range req.RowIDs {
+		if req.RowIDs[i] <= 0 || req.MessageIDs[i] == "" {
+			return fail("BAD_REQUEST", "A batch entry is missing its message id.")
+		}
+		rows, err := rowsInInbox(db, req.AccountID, req.MessageIDs[i], inbox)
+		if err != nil {
+			return "", err
+		}
+		if len(rows) != 1 || rows[0] != req.RowIDs[i] {
+			return fail("NOT_FOUND", "A message in the batch is no longer in the Inbox.")
+		}
+	}
+	if s.ArchiveBatchFail != "" {
+		return fail(s.ArchiveBatchFail, "made-up batch failure")
+	}
+	if s.ArchiveFail != "" {
+		return fail(s.ArchiveFail, "made-up failure")
+	}
+	if s.ArchiveDoesNothing {
+		return done(map[string]any{"clicked": true, "count": len(req.RowIDs)})
+	}
+	s.wrote(s.Index)
+	for _, row := range req.RowIDs {
+		if err := takeOutOfInbox(db, row, inbox); err != nil {
+			return "", err
+		}
+		if shown, err := keptLabel(db, row, req.AccountID); err != nil {
+			return "", err
+		} else if shown != "" {
+			for i := range s.Messages {
+				if s.Messages[i].ID == row && s.Messages[i].Account == req.AccountID {
+					s.Messages[i].Mailbox = shown
+				}
+			}
+		}
+		if s.ArchiveDropsLabels {
+			if _, err := db.Exec(`DELETE FROM labels WHERE message_id = ?`, row); err != nil {
+				return "", err
+			}
+		}
+	}
+	if s.ArchiveAlsoTakes != "" {
+		if err := alsoTake(db, s.ArchiveAlsoTakes); err != nil {
+			return "", err
+		}
+	}
+	return done(map[string]any{"clicked": true, "count": len(req.RowIDs)})
 }
 
 // keptLabel returns the path of a label a row still has, "" when it has none.

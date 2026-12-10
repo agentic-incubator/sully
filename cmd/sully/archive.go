@@ -199,6 +199,9 @@ func printArchive(a *app, r archive.Report) {
 	if r.Remaining > 0 {
 		a.out("Still in the Inbox: %s. Run `sully archive` again for more.\n", count(r.Remaining, "message"))
 	}
+	if r.Waiting >= 1000 && (r.DryRun || r.Remaining > 0) {
+		a.out("Tip: `sully archive` works through large backlogs in paced batches (stop and resume anytime), or for a one-time Gmail backlog you can search `in:inbox has:userlabels` on the Gmail website and click Archive.\n")
+	}
 	if !r.DryRun && r.Archived > 0 {
 		a.out("Archived mail is not gone: search All Mailboxes in Mail, use `sully find`, or search on the Gmail website.\n")
 	}

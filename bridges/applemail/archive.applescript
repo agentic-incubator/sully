@@ -7,15 +7,16 @@
 -- clicks that menu item, once. It is the only change sully asks Mail for besides creating a folder
 -- and moving a message, and sully runs it only when the person turned the archive pass on.
 --
--- Input:  one JSON argument {accountId, messageId, timeout, titleSeparator}. messageId is the Message-ID without
---         angle brackets; timeout is in seconds.
+-- Input:  one JSON argument {accountId, rowId, messageId, timeout, titleSeparator}. rowId is the
+--         Envelope Index ROWID; messageId is the Message-ID without angle brackets; timeout is in seconds.
 -- Output: {ok, data: {clicked, closed}, error: {code, message}}
 --
--- Each step is checked before the next: exactly one message with that Message-ID in the account's
--- Inbox; no window with its title open already; open it; the front window shows it (its title is the
--- message's subject, and no other window has that title); Mail is in front; the Archive menu item is
--- there and enabled; click it; close the message's window if it stayed open. Afterwards sully checks
--- in Mail's index that this message, and nothing else, left the Inbox.
+-- Each step is checked before the next: look the message up directly in the account's Inbox by its
+-- Envelope Index ROWID (avoiding a full Inbox scan) and verify its Message-ID matches; no window with
+-- its title open already; open it; the front window shows it (its title is the message's subject, and
+-- no other window has that title); Mail is in front; the Archive menu item is there and enabled; click
+-- it; close the message's window if it stayed open. Afterwards sully checks in Mail's index that this
+-- message, and nothing else, left the Inbox.
 --
 -- What comes back never carries anything from the mail (no subject, address or text, and none of
 -- Mail's own error text): only fixed words and error numbers.
@@ -76,10 +77,11 @@ on closeShown(theSubject)
 end closeShown
 
 on run argv
-	local theRequest, theAccountId, theMessageId, theTimeout, theAccount, theFound, theMessage, theSubject, theTries, theShown, theClosed, theSeparator
+	local theRequest, theAccountId, theRowId, theMessageId, theTimeout, theAccount, theMessage, theSubject, theTries, theShown, theClosed, theSeparator
 	try
 		set theRequest to my readRequest(item 1 of argv)
 		set theAccountId to (theRequest's objectForKey:"accountId") as text
+		set theRowId to (theRequest's objectForKey:"rowId") as integer
 		set theMessageId to (theRequest's objectForKey:"messageId") as text
 		set theTimeout to (theRequest's objectForKey:"timeout") as integer
 		set theSeparator to (theRequest's objectForKey:"titleSeparator") as text
@@ -87,18 +89,19 @@ on run argv
 		return my fail("BAD_REQUEST", "The request was not understood.")
 	end try
 	if theMessageId is "" then return my fail("BAD_REQUEST", "No Message-ID was given.")
+	if theRowId is 0 then return my fail("BAD_REQUEST", "No message number was given.")
 	if theSeparator is "" then return my fail("BAD_REQUEST", "No window title separator was given.")
 	if not (application "Mail" is running) then return my fail("MAIL_NOT_RUNNING", "Mail is closed.")
 
-	-- In Mail: find the one message, and open it in a window of its own.
+	-- In Mail: look up the one message directly by its index ROWID (raw class code avoids the
+	-- "message id" property name collision in AppleScript and skips scanning the whole Inbox),
+	-- confirm its Message-ID matches, and open it in a window of its own.
 	try
 		with timeout of theTimeout seconds
 			tell application "Mail"
 				set theAccount to account id theAccountId
-				set theFound to (messages of mailbox "INBOX" of theAccount whose message id is theMessageId)
-				if (count of theFound) is 0 then return my fail("NOT_FOUND", "The message is not in the Inbox.")
-				if (count of theFound) is not 1 then return my fail("TWO_COPIES", "More than one message in the Inbox has this Message-ID.")
-				set theMessage to item 1 of theFound
+				set theMessage to «class mssg» id theRowId of mailbox "INBOX" of theAccount
+				if (message id of theMessage) is not theMessageId then return my fail("NOT_FOUND", "The message is not in the Inbox.")
 				set theSubject to subject of theMessage
 				if theSubject is "" then return my fail("NO_SUBJECT", "The message has no subject, so its window can't be told apart from others.")
 				if (count of (windows whose name starts with theSubject)) is not 0 then return my fail("WINDOW_IN_THE_WAY", "A window with the same title is open already.")

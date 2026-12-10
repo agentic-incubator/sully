@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
+	"github.com/agentic-incubator/sully/internal/bridge/applemail"
 	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/store"
 )
@@ -48,7 +49,14 @@ func checkArchive(ctx context.Context, a *app, cfg config.Config) []checkView {
 		c.Fix = "Open Mail and run `sully doctor` again."
 		return []checkView{c}
 	}
-	c.Detail = "The archive pass could not use Mail's Archive command: " + explain(err)
+	if errors.Is(err, applemail.ErrNeedsAccessibility) || errors.Is(err, applemail.ErrNeedsAutomation) {
+		c.Detail = "The archive pass could not use Mail's Archive command: sully needs a permission it does not have yet.\n" +
+			"  What happened: " + err.Error() + "\n" +
+			"  What to do: switch it on as the line above says, quit and reopen the app you run sully from, then run\n" +
+			"  sully again."
+	} else {
+		c.Detail = "The archive pass could not use Mail's Archive command: " + explain(err)
+	}
 	c.Fix = "Grant the permission named above, then run `sully doctor` again."
 	if !scheduled {
 		// Only `sully archive` needs it, and only if the person wants it.

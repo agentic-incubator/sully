@@ -110,6 +110,12 @@ func tokenizeAS(src string) (tokens []asToken, problems []string) {
 			}
 			tokens = append(tokens, asToken{"number", src[i:j], line})
 			i = j
+		case strings.HasPrefix(src[i:], "«class mssg»"):
+			// The one raw Apple Event class code allowed (for O(1) by-id message lookup in
+			// archive.applescript, because AppleScript parses "message id" as a property name).
+			// Only archive.applescript accepts this token; every other chevron is rejected below.
+			tokens = append(tokens, asToken{"rawclass", "class mssg", line})
+			i += len("«class mssg»")
 		case c >= 0x80:
 			problems = append(problems, fmt.Sprintf("line %d: only plain ASCII is allowed outside comments", line))
 			i++
@@ -255,6 +261,8 @@ func checkMenuScript(name, src string) []string {
 			if !asAllowedPipes[t.text] {
 				bad(t, "|%s| is not on the list of keys a script may use", t.text)
 			}
+		case "rawclass":
+			bad(t, "raw Apple Event class codes are not allowed in new_mailbox")
 		case "word":
 			lower := strings.ToLower(t.text)
 			if asDeniedWords[lower] {
@@ -391,11 +399,11 @@ func contains(list []string, s string) bool {
 }
 
 // checkAppleScriptNames fails unless the embedded AppleScript scripts are exactly the ones a guard
-// test covers: TestMenuScripts (new_mailbox) and TestArchiveScripts (archive, archive_check).
+// test covers: TestMenuScripts (new_mailbox) and TestArchiveScripts (archive, archive_batch, archive_check).
 func checkAppleScriptNames(t *testing.T) {
 	t.Helper()
 	names := scripts.AppleScriptNames()
-	want := []string{scripts.Archive, scripts.ArchiveCheck, scripts.NewMailbox}
+	want := []string{scripts.Archive, scripts.ArchiveBatch, scripts.ArchiveCheck, scripts.NewMailbox}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Fatalf("embedded AppleScript scripts are %v, want exactly %v: a new one must be added to a guard test on purpose", names, want)
 	}

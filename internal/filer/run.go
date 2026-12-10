@@ -184,20 +184,41 @@ func groupBySource(items []decision) [][]decision {
 	return out
 }
 
+// batchFilingStore is an optional fast path on Store that writes a batch's filing_log and move
+// updates in one SQLite transaction instead of two or three per message.
+type batchFilingStore interface {
+	LogFilingBatch(ctx context.Context, reqs []store.FilingRequest) ([]int64, error)
+	FinishFilingBatch(ctx context.Context, outcomes []store.FilingOutcome) error
+}
+
 // moveBatch logs, moves and confirms one batch.
 func (r *runState) moveBatch(ctx context.Context, account store.Account, batch []decision, target bridge.Folder, folderID int64) error {
 	// Once a batch has started, its bookkeeping is finished even if the run is stopped meanwhile: a move
 	// the client made must not go unrecorded.
 	keep := context.WithoutCancel(ctx)
+	batchStore, hasBatch := r.f.Store.(batchFilingStore)
 	logIDs := make([]int64, len(batch))
 	refs := make([]bridge.MessageRef, len(batch))
-	for i, d := range batch {
-		id, err := r.f.Store.LogFiling(keep, d.cand.MessageID, d.cand.FolderPath, target.Path, r.f.now())
+	if hasBatch {
+		reqs := make([]store.FilingRequest, len(batch))
+		for i, d := range batch {
+			reqs[i] = store.FilingRequest{MessageID: d.cand.MessageID, FromFolder: d.cand.FolderPath, ToFolder: target.Path, At: r.f.now()}
+			refs[i] = d.cand.Ref()
+		}
+		var err error
+		logIDs, err = batchStore.LogFilingBatch(keep, reqs)
 		if err != nil {
 			return fmt.Errorf("write to sully's filing log: %w", err)
 		}
-		logIDs[i] = id
-		refs[i] = d.cand.Ref()
+	} else {
+		for i, d := range batch {
+			id, err := r.f.Store.LogFiling(keep, d.cand.MessageID, d.cand.FolderPath, target.Path, r.f.now())
+			if err != nil {
+				return fmt.Errorf("write to sully's filing log: %w", err)
+			}
+			logIDs[i] = id
+			refs[i] = d.cand.Ref()
+		}
 	}
 	doing := fmt.Sprintf("move mail into %s for %s", target.Path, account.Email)
 	results, err := r.f.Client.Move(ctx, refs, target)
@@ -208,12 +229,28 @@ func (r *runState) moveBatch(ctx context.Context, account store.Account, batch [
 		// Anything else is counted against each message of the request, and sully waits before asking
 		// for them again.
 		if ctx.Err() == nil {
-			for i, id := range logIDs {
-				if ferr := r.f.Store.FailFiling(keep, id, plainReason(err)); ferr != nil {
+			reason := plainReason(err)
+			if hasBatch {
+				outcomes := make([]store.FilingOutcome, len(logIDs))
+				for i, id := range logIDs {
+					outcomes[i] = store.FilingOutcome{LogID: id, FailReason: reason}
+				}
+				if ferr := batchStore.FinishFilingBatch(keep, outcomes); ferr != nil {
 					return fmt.Errorf("write to sully's filing log: %w", ferr)
 				}
 				if !stopsRun(err) {
-					r.failed(account, batch[i], target.Path, err)
+					for i := range logIDs {
+						r.failed(account, batch[i], target.Path, err)
+					}
+				}
+			} else {
+				for i, id := range logIDs {
+					if ferr := r.f.Store.FailFiling(keep, id, reason); ferr != nil {
+						return fmt.Errorf("write to sully's filing log: %w", ferr)
+					}
+					if !stopsRun(err) {
+						r.failed(account, batch[i], target.Path, err)
+					}
 				}
 			}
 		}
@@ -221,45 +258,94 @@ func (r *runState) moveBatch(ctx context.Context, account store.Account, batch [
 	}
 	moved := 0
 	var stop error // the client went away or refused sully part-way: the reason the run ends here
-	for i, d := range batch {
-		res := bridge.MoveResult{Err: errNoAnswer}
-		if i < len(results) {
-			res = results[i]
-		}
-		if res.Err != nil {
-			// A move the mail app cannot make is asked for this once and never again: the reason
-			// written here is how a later run, or a restarted sully, knows (see retry.go).
-			final := cantMove(res.Err)
-			reason := plainReason(res.Err)
-			if final {
-				reason = notAgainReason(res.Err)
+	if hasBatch {
+		outcomes := make([]store.FilingOutcome, len(batch))
+		for i, d := range batch {
+			res := bridge.MoveResult{Err: errNoAnswer}
+			if i < len(results) {
+				res = results[i]
 			}
-			if ferr := r.f.Store.FailFiling(keep, logIDs[i], reason); ferr != nil {
-				return fmt.Errorf("write to sully's filing log: %w", ferr)
-			}
-			switch {
-			case stopsRun(res.Err):
-				if stop == nil {
-					stop = res.Err // not this message's fault: it stays due
+			if res.Err != nil {
+				final := cantMove(res.Err)
+				reason := plainReason(res.Err)
+				if final {
+					reason = notAgainReason(res.Err)
 				}
-			case final:
-				r.f.noteCantMove(d.cand.MessageID)
-				r.count(account, d, target.Path, reason)
-			default:
-				r.failed(account, d, target.Path, res.Err)
+				outcomes[i] = store.FilingOutcome{LogID: logIDs[i], FailReason: reason}
+				continue
 			}
-			continue
+			outcomes[i] = store.FilingOutcome{
+				LogID: logIDs[i], MessageID: d.cand.MessageID, FolderID: folderID, NewClientRef: res.NewRef, ConfirmedAt: r.f.now(),
+			}
 		}
-		at := r.f.now()
-		if err := r.f.Store.ConfirmFiling(keep, logIDs[i], at); err != nil {
+		if err := batchStore.FinishFilingBatch(keep, outcomes); err != nil {
 			return fmt.Errorf("write to sully's filing log: %w", err)
 		}
-		if err := r.f.Store.MessageMoved(keep, d.cand.MessageID, folderID, res.NewRef); err != nil {
-			return fmt.Errorf("record a move in sully's index: %w", err)
+		for i, d := range batch {
+			res := bridge.MoveResult{Err: errNoAnswer}
+			if i < len(results) {
+				res = results[i]
+			}
+			if res.Err != nil {
+				final := cantMove(res.Err)
+				switch {
+				case stopsRun(res.Err):
+					if stop == nil {
+						stop = res.Err
+					}
+				case final:
+					r.f.noteCantMove(d.cand.MessageID)
+					r.count(account, d, target.Path, outcomes[i].FailReason)
+				default:
+					r.failed(account, d, target.Path, res.Err)
+				}
+				continue
+			}
+			r.f.noteMoved(d.cand.MessageID)
+			r.rep.Moved++
+			moved++
 		}
-		r.f.noteMoved(d.cand.MessageID)
-		r.rep.Moved++
-		moved++
+	} else {
+		for i, d := range batch {
+			res := bridge.MoveResult{Err: errNoAnswer}
+			if i < len(results) {
+				res = results[i]
+			}
+			if res.Err != nil {
+				// A move the mail app cannot make is asked for this once and never again: the reason
+				// written here is how a later run, or a restarted sully, knows (see retry.go).
+				final := cantMove(res.Err)
+				reason := plainReason(res.Err)
+				if final {
+					reason = notAgainReason(res.Err)
+				}
+				if ferr := r.f.Store.FailFiling(keep, logIDs[i], reason); ferr != nil {
+					return fmt.Errorf("write to sully's filing log: %w", ferr)
+				}
+				switch {
+				case stopsRun(res.Err):
+					if stop == nil {
+						stop = res.Err // not this message's fault: it stays due
+					}
+				case final:
+					r.f.noteCantMove(d.cand.MessageID)
+					r.count(account, d, target.Path, reason)
+				default:
+					r.failed(account, d, target.Path, res.Err)
+				}
+				continue
+			}
+			at := r.f.now()
+			if err := r.f.Store.ConfirmFiling(keep, logIDs[i], at); err != nil {
+				return fmt.Errorf("write to sully's filing log: %w", err)
+			}
+			if err := r.f.Store.MessageMoved(keep, d.cand.MessageID, folderID, res.NewRef); err != nil {
+				return fmt.Errorf("record a move in sully's index: %w", err)
+			}
+			r.f.noteMoved(d.cand.MessageID)
+			r.rep.Moved++
+			moved++
+		}
 	}
 	if moved > 0 {
 		r.rep.Moves = append(r.rep.Moves, MoveCount{AccountID: account.ID, Email: account.Email, From: batch[0].cand.FolderPath, To: target.Path, Count: moved})
