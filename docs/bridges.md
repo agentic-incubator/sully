@@ -432,21 +432,40 @@ to look the same.
 ## Tried on a real Mac
 
 sully 0.1.0 was run with the real Apple Mail on macOS 27, on a large mailbox with several Gmail and
-Outlook (Exchange) accounts in it. 0.1.1 was then tried on the same Mac, on test messages only.
+Outlook (Exchange) accounts in it. 0.1.1 was then tried on the same Mac, on test messages only. On
+9 December 2026, a build of 0.2.0 (`origin/main`) was tried on the same Mac and mailbox (five accounts,
+about 140,000 messages; filing, archive and undo ran on 4 test messages only). Only counts appear here:
+no mail, names, addresses or amounts are kept in this repository.
 
 **What worked:** reading the accounts, folders and messages; search (`sully find`); whole
 conversations; "more like this" (`sully find --similar`); and the list of subscriptions
 (`sully subs`).
 
-**What 0.1.0 got wrong, and what 0.1.1 does:**
+**What 0.1.0 got wrong, and what 0.1.1 and 0.2.0 do:**
 
-| What | In 0.1.0 | In 0.1.1 |
+| What | In 0.1.0 | In 0.1.1 and 0.2.0 |
 | --- | --- | --- |
-| Filing a Gmail message out of the Inbox | The month label was added, the message also stayed in the Inbox, and sully said it had moved. | The same in Mail, which can only add a label by script, but sully now says so and does not try again. Archive it in Mail to clear the Inbox. |
+| Filing a Gmail message out of the Inbox | The month label was added, the message also stayed in the Inbox, and sully said it had moved. | The same in Mail, which can only add a label by script, but sully now says so and does not try again. In 0.2.0, `sully archive` clears the Inbox (below). |
 | Creating a folder on Outlook | The folder was made on the Mac only (and, once, a stray extra level). Outlook never saw it, and a "moved" message stayed in Outlook's Inbox. | Made with Mail's New Mailbox command, one level at a time, and checked in the index. |
 | Undo (`sully unfile`) for Outlook | It failed: Exchange gives a message a new id when it moves. | sully finds the message by its Message-ID. Filing a test message and moving it back both worked. |
-| Undo (`sully unfile`) for Gmail | It did not work. | Fixed in the code and its tests; not yet tried on a real Mac. |
+| Undo (`sully unfile`) for Gmail | It did not work. | Tried on 4 archived test messages in 0.2.0: Mail adds the Inbox label back while keeping the month label, sully reports that honestly, and `sully archive` never archives those messages a second time. Label-only filings that never left the Inbox are skipped as nothing to move back. |
 | The first full sync of a very large mailbox | It was very slow. | Faster, and later syncs skip what is already known. |
+
+**What the 0.2.0 real-Mac run checked (macOS 27.2.1, Apple Mail, local Ollama):**
+
+| Capability | Result |
+| --- | --- |
+| Gmail filing (`file`, `--backfill`, `watch`) | 4 test messages got the `2026/12` label (watcher filed a new test message in about 12 seconds); stayed in Inbox as documented. |
+| Gmail archive pass (`sully archive`) | 4 of 4 test messages archived (1 via `--limit 1` in 55 seconds, then 3 via `--limit 5` in 68 seconds): left the Inbox, kept `2026/12`, stayed in All Mail, and nothing else left any Inbox. `archive --dry-run` then showed 0 waiting. Missing Accessibility permission returned `-25211` and was caught by `sully doctor`. Open message windows with matching titles caused `sully archive` to leave those messages alone until the windows were closed. |
+| Gmail undo (`sully unfile`) | Before archive: 0 to move back (still in Inbox). After archive: 4 found; Mail added Inbox back while keeping `2026/12`, reported honestly; `sully archive --dry-run` stayed at 0. |
+| Watcher back-off (`sully watch`) | Stepped down from fast polling to the idle interval after a slow check and stopped cleanly on interrupt. |
+| Background jobs (`sully schedule install/show/remove`) | Installed and loaded all 4 launchd agents (`watch`, `brief`, `embed`, `archive`), reported their state, and removed all 4 cleanly. |
+| Briefs, rhythms and delivery (`sully brief`) | `--next` showed all 4 rhythms; `preview` wrote Markdown and HTML from the made-up mailbox; a live brief (39 messages) delivered Markdown, HTML and an Obsidian vault note with front matter. Email delivery was refused as unavailable (sully sends no mail). |
+| Search by meaning (`sully embed`, `sully find`) | `embed --check` scanned 140,382 messages; `embed` prepared 356 waiting messages in 17 seconds (21.2/s); `embed --recheck` finished in 0.6 seconds with 0 waiting. `find` returned 5 semantic results (`words_only: false`); `find --similar` returned 3. |
+| Yearly review (`sully review --year`) | Wrote the Markdown and HTML review page for 352 receipts from 100 merchants in 19 seconds. |
+| Engine check (`sully engine test`) | All 9 checks passed against Ollama on the same Mac. |
+| Forgetting mail (`sully forget`) | Refused without `--yes`; removed 2 synthetic test messages and their address on an isolated copy of the index. |
+| MCP server (`sully mcp`) | Over stdio JSON-RPC, listed 9 read-only tools, answered `stats` and `search`, and refused `read_message` while reading message text was off. |
 
 Start with **preview** filing: `sully file --dry-run` and `sully file --backfill --dry-run` show
 what would move, and move nothing. More in [filing.md](filing.md#known-limits).
@@ -502,12 +521,10 @@ answered the first two in part:
 9. Folder names on a Mac set to a language other than English.
 10. Whether Mail leaves SQLite's two helper files in place when it quits. If it does, reading never
     creates anything in Mail's folder.
-11. **The archive pass, all of it.** Its two scripts compile, but have never been run with the real
-    Mail. Still to confirm: that `osascript` runs them as AppleScript; that Mail finds a message by
-    account and Message-ID; that the window Mail opens is titled with the subject; that
-    **Message > Archive** on that window takes only the Inbox label off a Gmail message; the error
-    numbers macOS gives when Automation for System Events or Accessibility is missing; and which app
-    macOS asks about when launchd starts the scheduled pass.
+11. **The archive pass under launchd.** Running `sully archive` from a terminal was tried on macOS 27
+    (4 of 4 test messages archived, `-25211` confirmed for missing Accessibility). Still untried:
+    which app macOS asks about for System Events and Accessibility when launchd starts the scheduled
+    archive pass, and running the archive pass on macOS 15 or 26.
 
 ### Real Thunderbird
 
