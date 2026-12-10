@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	scripts "github.com/agentic-incubator/sully/bridges/applemail"
@@ -60,6 +61,10 @@ func archiveScriptError(code string) error {
 		return fmt.Errorf("%w: Mail's Message menu has no Archive item, so sully did not click anything", bridge.ErrUnexpected)
 	case "ARCHIVE_DISABLED":
 		return fmt.Errorf("%w: Mail's Archive menu item was greyed out for the message, so sully did not click it", bridge.ErrUnexpected)
+	case "NO_ARCHIVE_VIEWER":
+		return fmt.Errorf("%w: Mail has no message viewer window open for batch archiving", bridge.ErrBatchFallback)
+	case "SELECTION_MISMATCH":
+		return fmt.Errorf("%w: Mail selected a different set of messages than asked, so sully did not click Archive", bridge.ErrBatchFallback)
 	}
 	return nil
 }
@@ -574,7 +579,422 @@ func (b *Bridge) ArchiveAccess(ctx context.Context) error {
 	return nil
 }
 
+// ArchiveBatch implements bridge.BatchArchiver: it archives a verified batch of filed Gmail
+// messages of one account in a single Message > Archive click in Mail's message viewer, then checks
+// in the index that every message in the batch left the Inbox keeping its month label and that no
+// other message left any Inbox.
+//
+// Any message sharing an Inbox conversation with a non-batch message is marked ErrBatchFallback so
+// Organize by Conversation can never select a sibling; if the viewer is missing or the selection
+// read-back does not match 1-to-1, nothing is clicked and the batch returns ErrBatchFallback so the
+// caller falls back seamlessly to archiving one message at a time.
+func (b *Bridge) ArchiveBatch(ctx context.Context, items []bridge.InboxCheck) (bridge.BatchArchiveResult, error) {
+	res := bridge.BatchArchiveResult{ItemErrs: make([]error, len(items))}
+	if len(items) == 0 {
+		return res, nil
+	}
+	account := items[0].Ref.AccountRef
+	if account == "" {
+		return res, fmt.Errorf("%w: no account was given", bridge.ErrNotFound)
+	}
+	ix, err := b.index(ctx)
+	if err != nil {
+		return res, err
+	}
+	if !ix.schema.hasMessageIDHeader() || !ix.schema.hasLabels() {
+		return res, fmt.Errorf("%w: this version of Mail does not keep what sully needs in its index to check an archive (Message-IDs and Gmail labels)", bridge.ErrUnsupported)
+	}
+	boxes, err := ix.mailboxes(ctx)
+	if err != nil {
+		return res, err
+	}
+	if _, gmail := moverFor(boxes, account).(gmailLabels); !gmail {
+		return res, fmt.Errorf("%w: only Gmail accounts need the archive pass; a move in other accounts takes the message out of the Inbox already", bridge.ErrRefused)
+	}
+	var inbox int64
+	byPath := map[string]int64{}
+	for _, mb := range boxes {
+		if mb.account != account {
+			continue
+		}
+		if roleOfPath(mb.path) == bridge.RoleInbox {
+			inbox = mb.rowid
+		}
+		byPath[mb.path] = mb.rowid
+	}
+	if inbox == 0 {
+		for i := range items {
+			res.ItemErrs[i] = fmt.Errorf("%w: the message is no longer in the Inbox", bridge.ErrNotFound)
+		}
+		return res, nil
+	}
+
+	type batchEntry struct {
+		idx     int
+		id      string
+		label   string
+		labelID int64
+		rowID   int64
+		rows    place
+	}
+	var pending []batchEntry
+	var hintRows []int64
+	for i, it := range items {
+		if it.Ref.AccountRef != account {
+			res.ItemErrs[i] = bridge.ErrBatchFallback
+			continue
+		}
+		id := bridge.CleanMessageID(it.Ref.MessageID)
+		if id == "" {
+			res.ItemErrs[i] = fmt.Errorf("%w: the message has no Message-ID, so sully can't find it again safely and left it alone", bridge.ErrRefused)
+			continue
+		}
+		if role := roleOfPath(it.Label); it.Label == "" || (role != bridge.RoleYearMonth && role != bridge.RoleOther) {
+			res.ItemErrs[i] = fmt.Errorf("%w: %q is not a folder sully files into", bridge.ErrRefused, it.Label)
+			continue
+		}
+		labelID := byPath[it.Label]
+		if labelID == 0 {
+			res.ItemErrs[i] = fmt.Errorf("%w: the message no longer has the label %s", bridge.ErrNotFound, folderWords(it.Label))
+			continue
+		}
+		hint, _ := strconv.ParseInt(it.Ref.Ref, 10, 64)
+		if hint > 0 {
+			hintRows = append(hintRows, hint)
+		}
+		pending = append(pending, batchEntry{idx: i, id: id, label: it.Label, labelID: labelID, rowID: hint})
+	}
+	if len(pending) == 0 {
+		return res, nil
+	}
+
+	// Look up all pending messages in the account (by Message-ID, so multi-copy detection is exact).
+	whos := make([]who, len(pending))
+	for i, p := range pending {
+		whos[i] = who{messageID: p.id}
+	}
+	found, err := newFinder(ix, boxes, account).find(ctx, whos, hintRows)
+	if err != nil {
+		return res, err
+	}
+
+	var active []batchEntry
+	seenRow := map[int64]bool{}
+	for _, p := range pending {
+		p.rows = found.place(who{messageID: p.id})
+		inInbox := 0
+		labelled := false
+		var inboxRow int64
+		for _, s := range p.rows {
+			if s.in(inbox) {
+				inInbox++
+				inboxRow = s.rowid
+			}
+			if s.in(p.labelID) {
+				labelled = true
+			}
+		}
+		switch {
+		case inInbox == 0:
+			res.ItemErrs[p.idx] = fmt.Errorf("%w: the message is no longer in the Inbox", bridge.ErrNotFound)
+		case !labelled:
+			res.ItemErrs[p.idx] = fmt.Errorf("%w: the message no longer has the label %s", bridge.ErrNotFound, folderWords(p.label))
+		case inInbox > 1:
+			res.ItemErrs[p.idx] = fmt.Errorf("%w: the message is in the Inbox more than once, so sully can't tell which to archive and left it alone", bridge.ErrRefused)
+		case seenRow[inboxRow]:
+			res.ItemErrs[p.idx] = fmt.Errorf("%w: the message is no longer in the Inbox", bridge.ErrNotFound)
+		default:
+			seenRow[inboxRow] = true
+			p.rowID = inboxRow
+			active = append(active, p)
+		}
+	}
+	if len(active) == 0 {
+		return res, nil
+	}
+
+	before, err := snapshotInboxes(ctx, ix, boxes)
+	if err != nil {
+		return res, err
+	}
+	// Exclude any message that also shows in another account's Inbox.
+	idsForOther := make([]string, len(active))
+	for i, p := range active {
+		idsForOther[i] = p.id
+	}
+	otherIDs, err := inOtherInboxes(ctx, ix, boxes, account, idsForOther, before)
+	if err != nil {
+		return res, err
+	}
+	filtered := active[:0]
+	for _, p := range active {
+		if otherIDs[p.id] {
+			res.ItemErrs[p.idx] = fmt.Errorf("%w: the same message is in the Inbox of another account too, so sully left it alone to be safe", bridge.ErrRefused)
+			continue
+		}
+		filtered = append(filtered, p)
+	}
+	active = filtered
+	if len(active) == 0 {
+		return res, nil
+	}
+
+	// Conversation-safety guard: exclude any message whose conversation has a non-batch sibling
+	// currently in the Inbox, so Organize by Conversation can never expand selection onto it.
+	if ix.schema.has("messages", "conversation_id") {
+		batchRows := make([]int64, len(active))
+		for i, p := range active {
+			batchRows[i] = p.rowID
+		}
+		partial, err := partialInboxThreads(ctx, ix, inbox, batchRows)
+		if err != nil {
+			return res, err
+		}
+		safe := active[:0]
+		for _, p := range active {
+			if partial[p.rowID] {
+				res.ItemErrs[p.idx] = bridge.ErrBatchFallback
+				continue
+			}
+			safe = append(safe, p)
+		}
+		active = safe
+	}
+	if len(active) < 2 {
+		for _, p := range active {
+			res.ItemErrs[p.idx] = bridge.ErrBatchFallback
+		}
+		return res, nil
+	}
+
+	rowIDs := make([]int64, len(active))
+	msgIDs := make([]string, len(active))
+	var ownRows place
+	for i, p := range active {
+		rowIDs[i] = p.rowID
+		msgIDs[i] = p.id
+		ownRows = append(ownRows, p.rows...)
+	}
+	arg := struct {
+		AccountID  string   `json:"accountId"`
+		RowIDs     []int64  `json:"rowIds"`
+		MessageIDs []string `json:"messageIds"`
+		Timeout    int      `json:"timeout"`
+	}{account, rowIDs, msgIDs, b.innerTimeoutSeconds()}
+	var data struct {
+		Clicked bool `json:"clicked"`
+		Count   int  `json:"count"`
+	}
+	keep := context.WithoutCancel(ctx)
+	if err := b.runScriptWithMail(ctx, scripts.ArchiveBatch, arg, &data); err != nil {
+		if changed := b.archiveBatchChanged(keep, ix, boxes, account, inbox, rowIDs, ownRows, before); changed != nil {
+			return res, fmt.Errorf("%w (and Mail reported: %v)", changed, err)
+		}
+		// Clean pre-click refusals in viewer mode (no viewer open, threaded selection mismatch,
+		// or disabled menu on multi-selection) fall back safely to one-at-a-time window mode.
+		if errors.Is(err, bridge.ErrBatchFallback) || errors.Is(err, bridge.ErrUnexpected) {
+			for _, p := range active {
+				res.ItemErrs[p.idx] = bridge.ErrBatchFallback
+			}
+			return res, nil
+		}
+		return res, err
+	}
+	if !data.Clicked {
+		return res, fmt.Errorf("%w: Mail answered without saying it clicked Archive", bridge.ErrUnexpected)
+	}
+	clickedAt := time.Now()
+	labelByRow := make(map[int64]int64, len(active))
+	labelNameByRow := make(map[int64]string, len(active))
+	for _, p := range active {
+		labelByRow[p.rowID] = p.labelID
+		labelNameByRow[p.rowID] = p.label
+	}
+	lag, err := b.archiveBatchChecked(keep, ix, boxes, account, inbox, rowIDs, labelByRow, labelNameByRow, ownRows, before, clickedAt)
+	if err != nil {
+		return res, err
+	}
+	res.Lag = lag
+	return res, nil
+}
+
+// inOtherInboxes reports which Message-IDs show in the Inbox of any other account.
+func inOtherInboxes(ctx context.Context, ix *index, boxes []mailbox, account string, ids []string, snap inboxSnapshot) (map[string]bool, error) {
+	out := map[string]bool{}
+	var others []int64
+	for _, mb := range boxes {
+		if mb.account != account {
+			others = append(others, mb.rowid)
+		}
+	}
+	if len(others) == 0 || len(ids) == 0 {
+		return out, nil
+	}
+	params := make([]any, 0, len(ids)*2)
+	for _, id := range ids {
+		params = append(params, id, "<"+id+">")
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(params)), ",")
+	//nolint:gosec // G202: intList writes whole numbers only; Message-IDs are parameters
+	query := "SELECT m.ROWID, g.message_id_header FROM messages m JOIN message_global_data g ON m.global_message_id = g.ROWID" +
+		" WHERE m.deleted = 0 AND m.mailbox IN (" + intList(others) + ") AND g.message_id_header IN (" + placeholders + ")"
+	rows, err := ix.db.QueryContext(ctx, query, params...)
+	if err != nil {
+		return nil, fmt.Errorf("could not look the messages up in Mail's index: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var row int64
+		var hdr sql.NullString
+		if err := rows.Scan(&row, &hdr); err != nil {
+			return nil, err
+		}
+		if _, ok := snap.rows[row]; ok && hdr.Valid {
+			out[bridge.CleanMessageID(hdr.String)] = true
+		}
+	}
+	return out, rows.Err()
+}
+
+// partialInboxThreads returns the subset of batchRows that share a non-zero conversation_id with
+// another message currently in the Inbox that is NOT in batchRows.
+func partialInboxThreads(ctx context.Context, ix *index, inbox int64, batchRows []int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	if len(batchRows) == 0 {
+		return out, nil
+	}
+	inBatch := make(map[int64]bool, len(batchRows))
+	for _, r := range batchRows {
+		inBatch[r] = true
+	}
+	//nolint:gosec // G202: intList writes whole numbers only
+	rows, err := ix.db.QueryContext(ctx, "SELECT ROWID, conversation_id FROM messages WHERE ROWID IN ("+intList(batchRows)+") AND conversation_id > 0")
+	if err != nil {
+		return nil, fmt.Errorf("could not check conversations in Mail's index: %w", err)
+	}
+	convToRows := map[int64][]int64{}
+	var convs []int64
+	for rows.Next() {
+		var r, c int64
+		if err := rows.Scan(&r, &c); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		if _, seen := convToRows[c]; !seen {
+			convs = append(convs, c)
+		}
+		convToRows[c] = append(convToRows[c], r)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if len(convs) == 0 {
+		return out, nil
+	}
+	// Find any message in those conversations that currently shows in INBOX.
+	//nolint:gosec // G202: intList writes whole numbers only
+	q := "SELECT m.ROWID, m.conversation_id FROM messages m WHERE m.deleted = 0 AND m.conversation_id IN (" + intList(convs) + ")" +
+		" AND (m.mailbox = ? OR EXISTS (SELECT 1 FROM labels l WHERE l.message_id = m.ROWID AND l.mailbox_id = ?))"
+	crows, err := ix.db.QueryContext(ctx, q, inbox, inbox)
+	if err != nil {
+		return nil, fmt.Errorf("could not check Inbox conversations in Mail's index: %w", err)
+	}
+	defer func() { _ = crows.Close() }()
+	for crows.Next() {
+		var r, c int64
+		if err := crows.Scan(&r, &c); err != nil {
+			return nil, err
+		}
+		if !inBatch[r] {
+			for _, br := range convToRows[c] {
+				out[br] = true
+			}
+		}
+	}
+	return out, crows.Err()
+}
+
+func (b *Bridge) archiveBatchChanged(ctx context.Context, ix *index, boxes []mailbox, account string, inbox int64, rowIDs []int64, ownRows place, before inboxSnapshot) error {
+	found, err := newFinder(ix, boxes, account).find(ctx, nil, rowIDs)
+	if err != nil {
+		return fmt.Errorf("%w: sully could not read Mail's index to check what changed: %v", bridge.ErrUnexpected, err)
+	}
+	after, err := snapshotInboxes(ctx, ix, boxes)
+	if err != nil {
+		return fmt.Errorf("%w: sully could not read Mail's index to check what changed: %v", bridge.ErrUnexpected, err)
+	}
+	if gone := before.leftBesides(after, ownRows); len(gone) > 0 {
+		return othersLeft(len(gone))
+	}
+	for _, r := range rowIDs {
+		if s, ok := found.row(r); !ok || !s.in(inbox) {
+			return fmt.Errorf("%w: a message left the Inbox although Mail reported a problem", bridge.ErrUnexpected)
+		}
+	}
+	return nil
+}
+
+func (b *Bridge) archiveBatchChecked(ctx context.Context, ix *index, boxes []mailbox, account string, inbox int64, rowIDs []int64, labelByRow map[int64]int64, labelNameByRow map[int64]string, ownRows place, before inboxSnapshot, clickedAt time.Time) (time.Duration, error) {
+	f := newFinder(ix, boxes, account)
+	settled := -1
+	var lag time.Duration
+	checkOthers := func() error {
+		after, err := snapshotInboxes(ctx, ix, boxes)
+		if err != nil {
+			return fmt.Errorf("%w: Mail took the click, but sully could not read Mail's index to check it: %v", bridge.ErrUnexpected, err)
+		}
+		if gone := before.leftBesides(after, ownRows); len(gone) > 0 {
+			return othersLeft(len(gone))
+		}
+		return nil
+	}
+	for try := 1; ; try++ {
+		found, err := f.find(ctx, nil, rowIDs)
+		if err != nil {
+			return 0, fmt.Errorf("%w: Mail took the click, but sully could not read Mail's index to check it: %v", bridge.ErrUnexpected, err)
+		}
+		stillInInbox := 0
+		for _, r := range rowIDs {
+			s, ok := found.row(r)
+			if ok && s.in(inbox) {
+				stillInInbox++
+				continue
+			}
+			if !ok || !s.in(labelByRow[r]) {
+				if err := checkOthers(); err != nil {
+					return 0, err
+				}
+				return 0, fmt.Errorf("%w: a message left the Inbox but lost the label %s as well", bridge.ErrUnexpected, folderWords(labelNameByRow[r]))
+			}
+		}
+		if stillInInbox == 0 {
+			if settled < 0 {
+				lag = time.Since(clickedAt)
+			}
+			if settled++; settled >= archiveSettleTries {
+				return lag, checkOthers()
+			}
+		} else if settled >= 0 {
+			if err := checkOthers(); err != nil {
+				return 0, err
+			}
+			return 0, fmt.Errorf("%w: a message left the Inbox and then came back", bridge.ErrUnexpected)
+		}
+		if settled < 0 && try >= archiveCheckTries {
+			if err := checkOthers(); err != nil {
+				return 0, err
+			}
+			wait := time.Duration(archiveCheckTries) * b.moveCheckEvery
+			return 0, fmt.Errorf("%w: Mail took the click on Archive, but after %s %d message(s) are still in the Inbox", bridge.ErrUnexpected, wait.Round(time.Second), stillInInbox)
+		}
+		if err := b.sleep(ctx, b.moveCheckEvery); err != nil {
+			return 0, err
+		}
+	}
+}
+
 var (
 	_ bridge.Archiver         = (*Bridge)(nil)
 	_ bridge.BulkInboxChecker = (*Bridge)(nil)
+	_ bridge.BatchArchiver    = (*Bridge)(nil)
 )

@@ -43,7 +43,7 @@ func TestArchiveDryRunChangesNothing(t *testing.T) {
 			t.Errorf("%s = %v, want %v", key, path(t, v, key), want)
 		}
 	}
-	if n := w.requests()[scripts.Archive]; n != 0 {
+	if n := w.requests()[scripts.Archive] + w.requests()[scripts.ArchiveBatch]; n != 0 {
 		t.Errorf("a dry run asked Mail to archive %d times", n)
 	}
 	res := w.ok("archive", "--dry-run")
@@ -58,8 +58,9 @@ func TestArchiveTakesFiledGmailMailOutOfTheInbox(t *testing.T) {
 	if !strings.Contains(res.stdout, "Archived 2 messages") || !strings.Contains(res.stdout, "All Mailboxes") {
 		t.Errorf("output:\n%s", res.stdout)
 	}
-	if n := w.requests()[scripts.Archive]; n != 2 {
-		t.Errorf("Mail was asked to archive %d times, want 2", n)
+	// Both messages are archived together in one verified viewer batch click.
+	if n := w.requests()[scripts.ArchiveBatch]; n != 1 {
+		t.Errorf("Mail was asked to batch-archive %d times, want 1 (single=%d)", n, w.requests()[scripts.Archive])
 	}
 	// Nothing is left in the Inbox, as Mail's own index shows it, and filing does not take the archive for mail the person moved.
 	v := w.object(exitOK, "archive", "--json")
@@ -92,7 +93,7 @@ func TestArchiveStopsOnAMissingPermission(t *testing.T) {
 	if res.code != exitFailure || !strings.Contains(res.stderr, "Accessibility") || !strings.Contains(res.stderr, "permission") {
 		t.Errorf("exit %d\nstdout:\n%s\nstderr:\n%s", res.code, res.stdout, res.stderr)
 	}
-	if n := w.requests()[scripts.Archive]; n != 1 {
+	if n := w.requests()[scripts.Archive] + w.requests()[scripts.ArchiveBatch]; n != 1 {
 		t.Errorf("asked %d times after a permission error, want 1", n)
 	}
 	v := w.parse("archive", w.sully("archive", "--json").stdout)
@@ -110,7 +111,7 @@ func TestArchiveStopsAtASurprise(t *testing.T) {
 	if res.code != exitFailure || !strings.Contains(res.stderr, "first surprise") {
 		t.Errorf("exit %d\nstdout:\n%s\nstderr:\n%s", res.code, res.stdout, res.stderr)
 	}
-	if n := w.requests()[scripts.Archive]; n != 1 {
+	if n := w.requests()[scripts.Archive] + w.requests()[scripts.ArchiveBatch]; n != 1 {
 		t.Errorf("sully went on after the surprise: %d archive requests", n)
 	}
 }
@@ -118,13 +119,13 @@ func TestArchiveStopsAtASurprise(t *testing.T) {
 func TestScheduledArchiveDoesNothingWhenOnDemand(t *testing.T) {
 	w := archiveWorld(t)
 	res := w.ok("archive", "--scheduled")
-	if !strings.Contains(res.stderr, "did nothing") || w.requests()[scripts.Archive] != 0 {
-		t.Errorf("stderr:\n%s, %d requests", res.stderr, w.requests()[scripts.Archive])
+	if !strings.Contains(res.stderr, "did nothing") || w.requests()[scripts.Archive]+w.requests()[scripts.ArchiveBatch] != 0 {
+		t.Errorf("stderr:\n%s, %d requests", res.stderr, w.requests()[scripts.Archive]+w.requests()[scripts.ArchiveBatch])
 	}
 	w.ok("config", "set", "archive.every", "nightly")
 	w.ok("archive", "--scheduled")
-	if n := w.requests()[scripts.Archive]; n != 2 {
-		t.Errorf("the scheduled pass asked %d times, want 2", n)
+	if n := w.requests()[scripts.ArchiveBatch]; n != 1 {
+		t.Errorf("the scheduled pass asked %d batch times, want 1 (single=%d)", n, w.requests()[scripts.Archive])
 	}
 }
 
@@ -142,7 +143,7 @@ func TestArchiveWaitsForFiling(t *testing.T) {
 	if res.code != exitFailure || !strings.Contains(res.stderr, "another sully is filing or archiving") {
 		t.Errorf("exit %d\n%s", res.code, res.stderr)
 	}
-	if n := w.requests()[scripts.Archive]; n != 0 {
+	if n := w.requests()[scripts.Archive] + w.requests()[scripts.ArchiveBatch]; n != 0 {
 		t.Errorf("archived %d while filing held the lock", n)
 	}
 }
@@ -227,7 +228,7 @@ func TestDoctorChecksTheArchivePermissions(t *testing.T) {
 	if c := w.doctorCheck(name); c["ok"] != true || c["warning"] != true || !strings.Contains(c["detail"].(string), "Mail is closed") {
 		t.Errorf("Mail closed: %v", c)
 	}
-	if n := w.requests()[scripts.Archive]; n != 0 {
+	if n := w.requests()[scripts.Archive] + w.requests()[scripts.ArchiveBatch]; n != 0 {
 		t.Errorf("doctor asked Mail to archive %d times", n)
 	}
 }

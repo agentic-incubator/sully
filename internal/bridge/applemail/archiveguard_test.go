@@ -32,11 +32,11 @@ var archiveAllowedWords = set(
 	"true", "false", "missing", "value", "local", "set", "to", "try", "error", "if", "then", "else", "not",
 	"is", "and", "or", "of", "item", "count", "tell", "with", "timeout", "seconds", "repeat", "from", "exit",
 	"delay", "number", "as", "text", "integer", "contains", "first", "exists", "run", "argv", "current",
-	"starts", "length", "thru",
+	"starts", "length", "thru", "in", "list",
 	"application",
 	// Mail
-	"running", "account", "id", "mailbox", "messages", "message", "whose", "subject", "windows", "window",
-	"name", "activate", "open", "close",
+	"running", "account", "id", "mailbox", "mailboxes", "messages", "message", "whose", "subject", "windows", "window",
+	"name", "activate", "open", "close", "viewer", "viewers", "selected",
 	// System Events
 	"process", "frontmost", "menu", "bar", "enabled", "click",
 	// Objective-C, for JSON only
@@ -46,7 +46,14 @@ var archiveAllowedWords = set(
 )
 
 // Names in |pipes|: the keys of the JSON the scripts read and write.
-var archiveAllowedPipes = set("ok", "data", "error", "code", "message", "clicked", "closed", "archiveItem")
+var archiveAllowedPipes = set("ok", "data", "error", "code", "message", "clicked", "closed", "count", "archiveItem")
+
+// archiveBatchSets are the only Mail viewer properties archive_batch may set besides its own locals.
+var archiveBatchSets = set(
+	`set selected mailboxes of message viewer 1 to { theInbox }`,
+	`set selected mailboxes of message viewer 1 to theOldBoxes`,
+	`set selected messages of message viewer 1 to theMessages`,
+)
 
 // Words that may never appear, in code or in a string, whatever the case.
 var archiveDeniedWords = set(
@@ -148,8 +155,8 @@ func checkAppleScript(name, src string) []string {
 				bad(t, "|%s| is not on the list of keys a script may use", t.text)
 			}
 		case "rawclass":
-			if name != scripts.Archive || t.text != "class mssg" || !word(i+1, "id") {
-				bad(t, "rawclass may only be used as «class mssg» id in archive")
+			if (name != scripts.Archive && name != scripts.ArchiveBatch) || t.text != "class mssg" || !word(i+1, "id") {
+				bad(t, "rawclass may only be used as «class mssg» id in archive scripts")
 			}
 		case "word":
 			lower := strings.ToLower(t.text)
@@ -218,6 +225,8 @@ func checkAppleScript(name, src string) []string {
 				switch {
 				case target.kind == "word" && strings.EqualFold(target.text, "frontmost") && word(i+2, "to") && word(i+3, "true"):
 				case target.kind == "word" && declared[strings.ToLower(target.text)] && word(i+2, "to"):
+				case name == scripts.ArchiveBatch && word(i+1, "end") && word(i+2, "of") && at(i+3).kind == "word" && declared[strings.ToLower(at(i+3).text)] && word(i+4, "to"):
+				case name == scripts.ArchiveBatch && archiveBatchSets[lineFrom(tokens, i)]:
 				default:
 					bad(t, "set is only allowed on the script's own locals (and as set frontmost to true)")
 				}
@@ -231,6 +240,13 @@ func checkAppleScript(name, src string) []string {
 		}
 		if opens != 1 {
 			problems = append(problems, fmt.Sprintf("archive must open exactly one message, found %d opens", opens))
+		}
+	case scripts.ArchiveBatch:
+		if clicks != 1 {
+			problems = append(problems, fmt.Sprintf("archive_batch must click exactly once, found %d clicks", clicks))
+		}
+		if opens != 0 {
+			problems = append(problems, fmt.Sprintf("archive_batch must not open message windows, found %d opens", opens))
 		}
 	default:
 		if clicks != 0 || opens != 0 {
@@ -247,7 +263,7 @@ func lineFrom(tokens []asToken, i int) string { return lineText(tokens, i) }
 // archive may only click Mail's Message > Archive menu item, once.
 func TestArchiveScripts(t *testing.T) {
 	checkAppleScriptNames(t)
-	for _, name := range []string{scripts.Archive, scripts.ArchiveCheck} {
+	for _, name := range []string{scripts.Archive, scripts.ArchiveBatch, scripts.ArchiveCheck} {
 		t.Run(name, func(t *testing.T) {
 			src := scripts.MustSource(name)
 			for _, problem := range checkAppleScript(name, src) {
@@ -331,5 +347,15 @@ func TestArchiveScriptsCatchBadScripts(t *testing.T) {
 	}
 	if problems := checkAppleScript(scripts.Archive, strings.Replace(src, archiveClick, "", 1)); len(problems) == 0 {
 		t.Error("archive without its click was accepted")
+	}
+	batch := scripts.MustSource(scripts.ArchiveBatch)
+	if problems := checkAppleScript(scripts.ArchiveBatch, batch); len(problems) > 0 {
+		t.Fatalf("the real archive_batch script was refused: %v", problems)
+	}
+	if problems := checkAppleScript(scripts.ArchiveBatch, strings.Replace(batch, "set selected messages of message viewer 1 to theMessages", "set selected messages of message viewer 1 to {}", 1)); len(problems) == 0 {
+		t.Error("archive_batch with unexpected selection set was accepted")
+	}
+	if problems := checkAppleScript(scripts.ArchiveBatch, strings.Replace(batch, archiveClick, "", 1)); len(problems) == 0 {
+		t.Error("archive_batch without its click was accepted")
 	}
 }

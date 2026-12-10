@@ -303,3 +303,59 @@ func TestALookThatFailsIsNotNothingToDo(t *testing.T) {
 		t.Errorf("asked %d times", w.client.ArchiveCalls)
 	}
 }
+
+type batchFakeArchiver struct {
+	bridge.Archiver
+	batchCalls  int
+	singleCalls int
+	lag         time.Duration
+	fallbackAt  map[string]bool
+}
+
+func (b *batchFakeArchiver) Archive(ctx context.Context, ref bridge.MessageRef, label string) error {
+	b.singleCalls++
+	return b.Archiver.Archive(ctx, ref, label)
+}
+
+func (b *batchFakeArchiver) ArchiveBatch(ctx context.Context, items []bridge.InboxCheck) (bridge.BatchArchiveResult, error) {
+	b.batchCalls++
+	res := bridge.BatchArchiveResult{ItemErrs: make([]error, len(items)), Lag: b.lag}
+	for i, it := range items {
+		if b.fallbackAt[it.Ref.MessageID] {
+			res.ItemErrs[i] = bridge.ErrBatchFallback
+			continue
+		}
+		if err := b.Archiver.Archive(ctx, it.Ref, it.Label); err != nil {
+			res.ItemErrs[i] = err
+		}
+	}
+	return res, nil
+}
+
+func TestPassUsesBatchArchiverWithFallbackAndPacing(t *testing.T) {
+	w := newWorld(t, 30)
+	ba := &batchFakeArchiver{
+		Archiver:   w.client,
+		lag:        5 * time.Second,
+		fallbackAt: map[string]bool{"g2@mail.example.com": true},
+	}
+	var slept []time.Duration
+	p := w.pass()
+	p.For = func(context.Context, store.Account) (bridge.Archiver, error) { return ba, nil }
+	p.Sleep = func(_ context.Context, d time.Duration) error { slept = append(slept, d); return nil }
+	rep, err := p.Run(w.ctx, archive.Options{})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if rep.Archived != 30 || rep.Skipped != 0 || rep.Remaining != 0 {
+		t.Fatalf("report = %+v, want 30 archived", rep)
+	}
+	// Initial batch size is 25, leaving 5 for batch 2; 1 item fell back to single-message mode.
+	if ba.batchCalls != 2 || ba.singleCalls != 1 {
+		t.Errorf("batchCalls=%d singleCalls=%d, want 2 batches and 1 fallback single", ba.batchCalls, ba.singleCalls)
+	}
+	// Slow lag (5s > 4s) between batch 1 and batch 2 triggers one 5s cooldown pause.
+	if len(slept) != 1 || slept[0] != 5*time.Second {
+		t.Errorf("slept = %v, want [5s]", slept)
+	}
+}

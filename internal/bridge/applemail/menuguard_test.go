@@ -399,11 +399,11 @@ func contains(list []string, s string) bool {
 }
 
 // checkAppleScriptNames fails unless the embedded AppleScript scripts are exactly the ones a guard
-// test covers: TestMenuScripts (new_mailbox) and TestArchiveScripts (archive, archive_check).
+// test covers: TestMenuScripts (new_mailbox) and TestArchiveScripts (archive, archive_batch, archive_check).
 func checkAppleScriptNames(t *testing.T) {
 	t.Helper()
 	names := scripts.AppleScriptNames()
-	want := []string{scripts.Archive, scripts.ArchiveCheck, scripts.NewMailbox}
+	want := []string{scripts.Archive, scripts.ArchiveBatch, scripts.ArchiveCheck, scripts.NewMailbox}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Fatalf("embedded AppleScript scripts are %v, want exactly %v: a new one must be added to a guard test on purpose", names, want)
 	}

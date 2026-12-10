@@ -50,6 +50,9 @@ type Pass struct {
 	// filing. It returns the function that lets go.
 	Lock func(ctx context.Context) (func(), error)
 	Now  func() time.Time
+	// Sleep waits between batches when adaptive back-pressure pauses for Mail's sync queue.
+	// nil uses a context-aware timer.
+	Sleep func(context.Context, time.Duration) error
 	// Progress, when set, is told about each message as it is done (or would be, in a dry run).
 	Progress func(Item)
 }
@@ -135,8 +138,8 @@ func (p *Pass) Run(ctx context.Context, o Options) (Report, error) {
 		}
 	}
 	done := 0
-	for _, w := range work {
-		count := &rep.Accounts[at[w.account.ID]]
+	pacer := newBatchPacer()
+	for i := 0; i < len(work); {
 		if err := ctx.Err(); err != nil {
 			rep.Paused, rep.Stopped, rep.Reason = true, true, "stopped before this message"
 			rep.Remaining = rep.Waiting - rep.Archived - rep.Skipped
@@ -146,42 +149,219 @@ func (p *Pass) Run(ctx context.Context, o Options) (Report, error) {
 			rep.Remaining = rep.Waiting - done - rep.Skipped
 			return rep, nil
 		}
-		item := Item{AccountID: w.account.ID, Email: w.account.Email, Folder: w.entry.ToFolder}
 		if o.DryRun {
-			item.Outcome = WouldArchive
-			p.note(&rep, item)
+			w := work[i]
+			p.note(&rep, Item{AccountID: w.account.ID, Email: w.account.Email, Folder: w.entry.ToFolder, Outcome: WouldArchive})
 			done++
+			i++
 			continue
 		}
-		err := p.one(ctx, w)
-		switch {
-		case err == nil:
-			item.Outcome = Archived
-			rep.Archived++
-			count.Archived++
-			done++
-		case errors.Is(err, bridge.ErrNotFound) || errors.Is(err, bridge.ErrRefused):
-			// Nothing was asked of Mail: the message left the Inbox meanwhile, or it is one sully
-			// leaves alone on purpose.
-			item.Outcome, item.Reason = Skipped, plain(err)
-			rep.Skipped++
-			count.Skipped++
-		default:
-			item.Outcome, item.Reason = Failed, plain(err)
-			p.note(&rep, item)
-			rep.Stopped, rep.Reason = true, plain(err)
-			rep.NeedsPermission = errors.Is(err, bridge.ErrPermission)
-			rep.ClientDown = errors.Is(err, bridge.ErrClientNotRunning)
-			rep.Paused = errors.Is(err, context.Canceled)
-			rep.Remaining = rep.Waiting - rep.Archived - rep.Skipped
+
+		// When the archiver supports batched viewer archiving and at least two consecutive items
+		// belong to the same account (within Limit), archive them in one paced batch.
+		batchArch, canBatch := work[i].arch.(bridge.BatchArchiver)
+		remainingCap := len(work) - i
+		if o.Limit > 0 {
+			remainingCap = min(remainingCap, o.Limit-done)
+		}
+		if canBatch && remainingCap >= 2 && pacer.size >= 2 {
+			end := i + 1
+			maxEnd := min(i+pacer.size, i+remainingCap)
+			for end < maxEnd && work[end].account.ID == work[i].account.ID && work[end].arch == work[i].arch {
+				end++
+			}
+			if end-i >= 2 {
+				chunk := work[i:end]
+				lag, fallbacks, err := p.runBatch(ctx, batchArch, chunk, &rep, at, &done)
+				if err != nil {
+					rep.Stopped, rep.Reason = true, plain(err)
+					rep.NeedsPermission = errors.Is(err, bridge.ErrPermission)
+					rep.ClientDown = errors.Is(err, bridge.ErrClientNotRunning)
+					rep.Paused = errors.Is(err, context.Canceled)
+					rep.Remaining = rep.Waiting - rep.Archived - rep.Skipped
+					return rep, err
+				}
+				// Any item excluded from the batch (partial Inbox thread, viewer fallback) runs
+				// safely one message at a time through its own window.
+				for _, fw := range fallbacks {
+					if o.Limit > 0 && done >= o.Limit {
+						rep.Remaining = rep.Waiting - done - rep.Skipped
+						return rep, nil
+					}
+					if err := p.runOneItem(ctx, fw, &rep, at, &done); err != nil {
+						return rep, err
+					}
+				}
+				i = end
+				_, pause := pacer.observe(lag)
+				if pause > 0 && i < len(work) && (o.Limit == 0 || done < o.Limit) {
+					if err := p.sleep(ctx, pause); err != nil {
+						rep.Paused, rep.Stopped, rep.Reason = true, true, "stopped between batches"
+						rep.Remaining = rep.Waiting - rep.Archived - rep.Skipped
+						return rep, err
+					}
+				}
+				continue
+			}
+		}
+
+		if err := p.runOneItem(ctx, work[i], &rep, at, &done); err != nil {
 			return rep, err
 		}
-		p.note(&rep, item)
+		i++
 	}
 	if o.DryRun {
 		rep.Remaining = rep.Waiting - done
 	}
 	return rep, nil
+}
+
+func (p *Pass) runOneItem(ctx context.Context, w waiting, rep *Report, at map[int64]int, done *int) error {
+	count := &rep.Accounts[at[w.account.ID]]
+	item := Item{AccountID: w.account.ID, Email: w.account.Email, Folder: w.entry.ToFolder}
+	err := p.one(ctx, w)
+	switch {
+	case err == nil:
+		item.Outcome = Archived
+		rep.Archived++
+		count.Archived++
+		*done++
+	case errors.Is(err, bridge.ErrNotFound) || errors.Is(err, bridge.ErrRefused):
+		// Nothing was asked of Mail: the message left the Inbox meanwhile, or it is one sully
+		// leaves alone on purpose.
+		item.Outcome, item.Reason = Skipped, plain(err)
+		rep.Skipped++
+		count.Skipped++
+	default:
+		item.Outcome, item.Reason = Failed, plain(err)
+		p.note(rep, item)
+		rep.Stopped, rep.Reason = true, plain(err)
+		rep.NeedsPermission = errors.Is(err, bridge.ErrPermission)
+		rep.ClientDown = errors.Is(err, bridge.ErrClientNotRunning)
+		rep.Paused = errors.Is(err, context.Canceled)
+		rep.Remaining = rep.Waiting - rep.Archived - rep.Skipped
+		return err
+	}
+	p.note(rep, item)
+	return nil
+}
+
+type batchArchiveStore interface {
+	ConfirmArchiveBatch(ctx context.Context, items []store.ArchiveConfirm) error
+}
+
+func (p *Pass) runBatch(ctx context.Context, batchArch bridge.BatchArchiver, chunk []waiting, rep *Report, at map[int64]int, done *int) (time.Duration, []waiting, error) {
+	checks := make([]bridge.InboxCheck, len(chunk))
+	for i, w := range chunk {
+		checks[i] = bridge.InboxCheck{
+			Ref:   bridge.MessageRef{AccountRef: w.account.ClientRef, Ref: w.entry.ClientRef, MessageID: w.entry.MessageHdr},
+			Label: w.entry.ToFolder,
+		}
+	}
+	var release func()
+	if p.Lock != nil {
+		var err error
+		release, err = p.Lock(ctx)
+		if err != nil {
+			return 0, nil, err
+		}
+	}
+	res, err := batchArch.ArchiveBatch(ctx, checks)
+	if release != nil {
+		release()
+	}
+	if err != nil {
+		w := chunk[0]
+		p.note(rep, Item{AccountID: w.account.ID, Email: w.account.Email, Folder: w.entry.ToFolder, Outcome: Failed, Reason: plain(err)})
+		return 0, nil, err
+	}
+
+	var archived []waiting
+	var fallbacks []waiting
+	for i, w := range chunk {
+		var itemErr error
+		if i < len(res.ItemErrs) {
+			itemErr = res.ItemErrs[i]
+		}
+		switch {
+		case itemErr == nil:
+			archived = append(archived, w)
+		case errors.Is(itemErr, bridge.ErrBatchFallback):
+			fallbacks = append(fallbacks, w)
+		case errors.Is(itemErr, bridge.ErrNotFound) || errors.Is(itemErr, bridge.ErrRefused):
+			count := &rep.Accounts[at[w.account.ID]]
+			rep.Skipped++
+			count.Skipped++
+			p.note(rep, Item{AccountID: w.account.ID, Email: w.account.Email, Folder: w.entry.ToFolder, Outcome: Skipped, Reason: plain(itemErr)})
+		default:
+			p.note(rep, Item{AccountID: w.account.ID, Email: w.account.Email, Folder: w.entry.ToFolder, Outcome: Failed, Reason: plain(itemErr)})
+			return 0, nil, itemErr
+		}
+	}
+	if len(archived) > 0 {
+		keep := context.WithoutCancel(ctx)
+		if err := p.confirmArchived(keep, archived); err != nil {
+			return 0, nil, err
+		}
+		for _, w := range archived {
+			count := &rep.Accounts[at[w.account.ID]]
+			rep.Archived++
+			count.Archived++
+			*done++
+			p.note(rep, Item{AccountID: w.account.ID, Email: w.account.Email, Folder: w.entry.ToFolder, Outcome: Archived})
+		}
+	}
+	return res.Lag, fallbacks, nil
+}
+
+func (p *Pass) confirmArchived(ctx context.Context, archived []waiting) error {
+	now := p.now()
+	if batchStore, ok := p.Store.(batchArchiveStore); ok {
+		items := make([]store.ArchiveConfirm, len(archived))
+		for i, w := range archived {
+			items[i] = store.ArchiveConfirm{
+				LogID:       w.entry.ID,
+				MessageID:   w.entry.MessageID,
+				AccountID:   w.account.ID,
+				ToFolder:    w.entry.ToFolder,
+				ConfirmedAt: now,
+				NeedConfirm: w.entry.ConfirmedAt.IsZero(),
+			}
+		}
+		if err := batchStore.ConfirmArchiveBatch(ctx, items); err != nil {
+			return fmt.Errorf("the messages were archived, but sully could not write that in its index: %w", err)
+		}
+		return nil
+	}
+	for _, w := range archived {
+		if w.entry.ConfirmedAt.IsZero() {
+			if err := p.Store.ConfirmFiling(ctx, w.entry.ID, now); err != nil {
+				return fmt.Errorf("the message was archived, but sully could not write that in its filing log: %w", err)
+			}
+		}
+		folder, err := p.Store.FolderByPath(ctx, w.account.ID, w.entry.ToFolder)
+		if err != nil {
+			return fmt.Errorf("the message was archived, but sully could not find %s in its index: %w", w.entry.ToFolder, err)
+		}
+		if err := p.Store.MessageMoved(ctx, w.entry.MessageID, folder.ID, ""); err != nil {
+			return fmt.Errorf("the message was archived, but sully could not record where it is now: %w", err)
+		}
+	}
+	return nil
+}
+
+func (p *Pass) sleep(ctx context.Context, d time.Duration) error {
+	if p.Sleep != nil {
+		return p.Sleep(ctx, d)
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }
 
 func (p *Pass) note(rep *Report, item Item) {

@@ -41,9 +41,10 @@ const (
 	EnsureMailbox = "ensure_mailbox"
 	Move          = "move"
 	Body          = "body"
-	// NewMailbox, Archive and ArchiveCheck are the AppleScript ones.
+	// NewMailbox, Archive, ArchiveBatch and ArchiveCheck are the AppleScript ones.
 	NewMailbox   = "new_mailbox"
 	Archive      = "archive"
+	ArchiveBatch = "archive_batch"
 	ArchiveCheck = "archive_check"
 )
 

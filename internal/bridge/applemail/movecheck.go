@@ -335,12 +335,12 @@ func (f finder) find(ctx context.Context, whos []who, rowids []int64) (lookup, e
 		return res.Close()
 	}
 	if len(rows) > 0 {
-		if err := runQuery("m.ROWID IN ("+intList(rows)+")"); err != nil {
+		if err := runQuery("m.ROWID IN (" + intList(rows) + ")"); err != nil {
 			return out, err
 		}
 	}
 	if len(globals) > 0 {
-		if err := runQuery("m.global_message_id IN ("+intList(globals)+")"); err != nil {
+		if err := runQuery("m.global_message_id IN (" + intList(globals) + ")"); err != nil {
 			return out, err
 		}
 	}

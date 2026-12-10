@@ -310,6 +310,78 @@ func (d *DB) FinishFilingBatch(ctx context.Context, outcomes []FilingOutcome) er
 	})
 }
 
+// ArchiveConfirm is one archived Gmail message to confirm and move in ConfirmArchiveBatch.
+type ArchiveConfirm struct {
+	LogID       int64
+	MessageID   int64
+	AccountID   int64
+	ToFolder    string
+	ConfirmedAt time.Time
+	NeedConfirm bool
+}
+
+// ConfirmArchiveBatch records confirmations and folder moves for a batch of archived messages in
+// one SQLite transaction instead of two transactions per message.
+func (d *DB) ConfirmArchiveBatch(ctx context.Context, items []ArchiveConfirm) error {
+	if len(items) == 0 {
+		return nil
+	}
+	return d.inTx(ctx, func(tx *sql.Tx) error {
+		confirmStmt, err := tx.PrepareContext(ctx, `UPDATE filing_log SET confirmed_at = ?, error = '' WHERE id = ?`)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = confirmStmt.Close() }()
+		folderStmt, err := tx.PrepareContext(ctx, `SELECT id FROM folder WHERE account_id = ? AND path = ?`)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = folderStmt.Close() }()
+		moveStmt, err := tx.PrepareContext(ctx, `
+			UPDATE message SET folder_id = ?
+			WHERE id = ? AND EXISTS (SELECT 1 FROM folder f WHERE f.id = ? AND f.account_id = message.account_id)`)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = moveStmt.Close() }()
+		type folderKey struct {
+			accountID int64
+			path      string
+		}
+		folderCache := map[folderKey]int64{}
+		for _, it := range items {
+			if it.NeedConfirm {
+				res, err := confirmStmt.ExecContext(ctx, unix(it.ConfirmedAt), it.LogID)
+				if err != nil {
+					return err
+				}
+				if n, _ := res.RowsAffected(); n == 0 {
+					return ErrNotFound
+				}
+			}
+			key := folderKey{it.AccountID, it.ToFolder}
+			folderID, ok := folderCache[key]
+			if !ok {
+				if err := folderStmt.QueryRowContext(ctx, it.AccountID, it.ToFolder).Scan(&folderID); err != nil {
+					if errors.Is(err, sql.ErrNoRows) {
+						return ErrNotFound
+					}
+					return err
+				}
+				folderCache[key] = folderID
+			}
+			res, err := moveStmt.ExecContext(ctx, folderID, it.MessageID, folderID)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				return ErrNotFound
+			}
+		}
+		return nil
+	})
+}
+
 // ConfirmFiling records that the client accepted the move.
 func (d *DB) ConfirmFiling(ctx context.Context, logID int64, at time.Time) error {
 	return d.changed(ctx, `UPDATE filing_log SET confirmed_at = ?, error = '' WHERE id = ?`, unix(at), logID)

@@ -269,11 +269,11 @@ func TestArchiveBulkInboxWithLabelsAndRowID(t *testing.T) {
 		outlookID = md.AddMessage(applemailtest.Message{Account: outlook, Mailbox: "Inbox", MessageID: "ex-1@contoso.example", Subject: "Hi"})
 	})
 	checks := []bridge.InboxCheck{
-		{Ref: a.ref, Label: "2026/12"},                                                      // exact rowid hit
-		{Ref: bridge.MessageRef{AccountRef: gmail, Ref: "999999", MessageID: "filed-2@mail.example.com"}, Label: "2026/12"}, // stale rowid -> Message-ID fallback
+		{Ref: a.ref, Label: "2026/12"}, // exact rowid hit
+		{Ref: bridge.MessageRef{AccountRef: gmail, Ref: "999999", MessageID: "filed-2@mail.example.com"}, Label: "2026/12"},     // stale rowid -> Message-ID fallback
 		{Ref: bridge.MessageRef{AccountRef: gmail, Ref: itoa(a.other), MessageID: "keep-1@mail.example.com"}, Label: "2026/12"}, // missing label
-		{Ref: outlookRef(a.md, outlookID, "ex-1@contoso.example"), Label: "2026/12"},        // non-Gmail -> false
-		{Ref: a.ref, Label: "[Gmail]/Trash"},                                                // invalid folder -> false
+		{Ref: outlookRef(a.md, outlookID, "ex-1@contoso.example"), Label: "2026/12"},                                            // non-Gmail -> false
+		{Ref: a.ref, Label: "[Gmail]/Trash"}, // invalid folder -> false
 	}
 	got, err := a.b.InboxWithLabels(ctx, checks)
 	if err != nil {
@@ -293,5 +293,131 @@ func TestArchiveBulkInboxWithLabelsAndRowID(t *testing.T) {
 	wantRow := `"rowId":` + itoa(a.filed)
 	if len(calls) != 1 || !strings.Contains(string(calls[0].Arg), wantRow) {
 		t.Errorf("archive call should pass %s, got %+v", wantRow, calls)
+	}
+}
+
+func TestArchiveBatchTakesMultipleMessagesInOneClick(t *testing.T) {
+	var id2, id3 int64
+	a := newArchiveFixture(t, func(md *applemailtest.MailDir) {
+		id2 = md.AddMessage(applemailtest.Message{Labels: []string{"INBOX", "2026/12"}, MessageID: "filed-2@mail.example.com", Subject: "Second"})
+		id3 = md.AddMessage(applemailtest.Message{Labels: []string{"INBOX", "2026/12"}, MessageID: "filed-3@mail.example.com", Subject: "Third"})
+	})
+	items := []bridge.InboxCheck{
+		{Ref: a.ref, Label: "2026/12"},
+		{Ref: bridge.MessageRef{AccountRef: gmail, Ref: itoa(id2), MessageID: "filed-2@mail.example.com"}, Label: "2026/12"},
+		{Ref: bridge.MessageRef{AccountRef: gmail, Ref: itoa(id3), MessageID: "filed-3@mail.example.com"}, Label: "2026/12"},
+	}
+	res, err := a.b.ArchiveBatch(ctx, items)
+	if err != nil {
+		t.Fatalf("ArchiveBatch: %v", err)
+	}
+	for i, itemErr := range res.ItemErrs {
+		if itemErr != nil {
+			t.Errorf("item[%d] err = %v, want nil", i, itemErr)
+		}
+	}
+	if n := a.runner.calls(scripts.ArchiveBatch); n != 1 {
+		t.Errorf("ArchiveBatch script calls = %d, want 1", n)
+	}
+	if n := a.runner.calls(scripts.Archive); n != 0 {
+		t.Errorf("single Archive script calls = %d, want 0", n)
+	}
+	for i, it := range items {
+		in, err := a.b.InboxWithLabel(ctx, it.Ref, "2026/12")
+		if err != nil || in {
+			t.Errorf("item[%d] still in Inbox: %v %v", i, in, err)
+		}
+		look, err := a.b.lookArchive(ctx, it.Ref, "2026/12")
+		if err != nil || !look.labelled {
+			t.Errorf("item[%d] lost month label: %+v %v", i, look, err)
+		}
+	}
+	if !a.otherInInbox(t) {
+		t.Error("the other Inbox message left the Inbox")
+	}
+}
+
+func TestArchiveBatchConversationGuardExcludesPartialThread(t *testing.T) {
+	var id2, threadedFiled int64
+	a := newArchiveFixture(t, func(md *applemailtest.MailDir) {
+		id2 = md.AddMessage(applemailtest.Message{Labels: []string{"INBOX", "2026/12"}, MessageID: "filed-2@mail.example.com", Subject: "Second", Thread: 101})
+		threadedFiled = md.AddMessage(applemailtest.Message{Labels: []string{"INBOX", "2026/12"}, MessageID: "thread-filed@mail.example.com", Subject: "Shared thread", Thread: 777})
+		// Non-batch sibling in the same Inbox conversation.
+		md.AddMessage(applemailtest.Message{Labels: []string{"INBOX"}, MessageID: "thread-sibling@mail.example.com", Subject: "Re: Shared thread", Thread: 777})
+	})
+	items := []bridge.InboxCheck{
+		{Ref: a.ref, Label: "2026/12"},
+		{Ref: bridge.MessageRef{AccountRef: gmail, Ref: itoa(id2), MessageID: "filed-2@mail.example.com"}, Label: "2026/12"},
+		{Ref: bridge.MessageRef{AccountRef: gmail, Ref: itoa(threadedFiled), MessageID: "thread-filed@mail.example.com"}, Label: "2026/12"},
+	}
+	res, err := a.b.ArchiveBatch(ctx, items)
+	if err != nil {
+		t.Fatalf("ArchiveBatch: %v", err)
+	}
+	if res.ItemErrs[0] != nil || res.ItemErrs[1] != nil {
+		t.Errorf("unthreaded items should archive in batch: %v", res.ItemErrs)
+	}
+	if !errors.Is(res.ItemErrs[2], bridge.ErrBatchFallback) {
+		t.Errorf("partial-thread item err = %v, want ErrBatchFallback", res.ItemErrs[2])
+	}
+	// The partial-thread message must still be in Inbox, untouched by the batch click.
+	in, err := a.b.InboxWithLabel(ctx, items[2].Ref, "2026/12")
+	if err != nil || !in {
+		t.Errorf("partial-thread message should still be in Inbox: %v %v", in, err)
+	}
+}
+
+func TestArchiveBatchFallsBackSafely(t *testing.T) {
+	for _, code := range []string{"SELECTION_MISMATCH", "NO_ARCHIVE_VIEWER", "ARCHIVE_DISABLED"} {
+		t.Run(code, func(t *testing.T) {
+			var id2 int64
+			a := newArchiveFixture(t, func(md *applemailtest.MailDir) {
+				id2 = md.AddMessage(applemailtest.Message{Labels: []string{"INBOX", "2026/12"}, MessageID: "filed-2@mail.example.com", Subject: "Second"})
+			})
+			a.runner.state.ArchiveBatchFail = code
+			items := []bridge.InboxCheck{
+				{Ref: a.ref, Label: "2026/12"},
+				{Ref: bridge.MessageRef{AccountRef: gmail, Ref: itoa(id2), MessageID: "filed-2@mail.example.com"}, Label: "2026/12"},
+			}
+			res, err := a.b.ArchiveBatch(ctx, items)
+			if err != nil {
+				t.Fatalf("%s: unexpected fatal error: %v", code, err)
+			}
+			for i, itemErr := range res.ItemErrs {
+				if !errors.Is(itemErr, bridge.ErrBatchFallback) {
+					t.Errorf("%s: item[%d] = %v, want ErrBatchFallback", code, i, itemErr)
+				}
+			}
+			if !a.inInboxWithLabel(t) {
+				t.Errorf("%s: nothing should have moved", code)
+			}
+		})
+	}
+}
+
+func TestArchiveBatchSurprisesStop(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		set  func(a archiveFixture)
+		want string
+	}{
+		{"another message left too", func(a archiveFixture) { a.runner.state.ArchiveAlsoTakes = "keep-1@mail.example.com" }, "another message left an Inbox"},
+		{"a label was dropped", func(a archiveFixture) { a.runner.state.ArchiveDropsLabels = true }, "lost the label"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var id2 int64
+			a := newArchiveFixture(t, func(md *applemailtest.MailDir) {
+				id2 = md.AddMessage(applemailtest.Message{Labels: []string{"INBOX", "2026/12"}, MessageID: "filed-2@mail.example.com", Subject: "Second"})
+			})
+			tc.set(a)
+			items := []bridge.InboxCheck{
+				{Ref: a.ref, Label: "2026/12"},
+				{Ref: bridge.MessageRef{AccountRef: gmail, Ref: itoa(id2), MessageID: "filed-2@mail.example.com"}, Label: "2026/12"},
+			}
+			_, err := a.b.ArchiveBatch(ctx, items)
+			if !errors.Is(err, bridge.ErrUnexpected) || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("got %v, want ErrUnexpected containing %q", err, tc.want)
+			}
+		})
 	}
 }
