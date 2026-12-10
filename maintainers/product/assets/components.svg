@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 730" width="920" height="730" role="img" aria-label="Questions come down from commands, agents, sully ask and the scheduled briefs to one read API, internal/query, which reads sully&#x27;s index. Facts go up from the mail app&#x27;s copy through the read-only bridge and the syncer into the index. The parts that change mail are retired.">
+<title>Questions come down from commands, agents, sully ask and the scheduled briefs to one read API, internal/query, which reads sully&#x27;s index. Facts go up from the mail app&#x27;s copy through the read-only bridge and the syncer into the index. The parts that change mail are retired.</title>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#14213d"/></marker><marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a23b3b"/></marker></defs>
+<rect x="0" y="0" width="920" height="730" fill="#ffffff"/>
+<text x="20" y="26" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">Who asks</text>
+<rect x="20" y="40" width="205" height="70" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="34" y="70.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">Commands</text>
+<text x="34" y="90.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">cmd/sully</text>
+<path d="M122 110V157" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<rect x="245" y="40" width="205" height="70" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="259" y="70.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">Your agent</text>
+<text x="259" y="90.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">skills, internal/mcp</text>
+<path d="M347 110V157" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<rect x="470" y="40" width="205" height="70" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="484" y="70.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">sully ask</text>
+<text x="484" y="90.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">internal/agent, engine</text>
+<path d="M572 110V157" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<rect x="695" y="40" width="205" height="70" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="709" y="70.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">Briefs and review</text>
+<text x="709" y="90.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">internal/brief, review</text>
+<path d="M797 110V157" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<rect x="20" y="160" width="880" height="70" rx="6" fill="#fbefcf" stroke="#946200" stroke-width="1.5"/>
+<text x="34" y="190.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">internal/query: the one way to look things up</text>
+<text x="34" y="210.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">search, threads, senders, subscriptions, stats. New in 0.2.0: views and periods</text>
+<path d="M460 230V277" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<text x="472" y="258" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">reads through a read-only connection</text>
+<rect x="20" y="280" width="640" height="70" rx="6" fill="#dff1ef" stroke="#0b6e6e" stroke-width="2"/>
+<text x="34" y="310.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">internal/store: sully&#x27;s index</text>
+<text x="34" y="330.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">facts about each message, links and search fingerprints. Never the words</text>
+<rect x="690" y="280" width="210" height="70" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="704" y="310.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">internal/embed</text>
+<text x="704" y="330.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">search by meaning</text>
+<path d="M690 315H663" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<rect x="20" y="410" width="300" height="64" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="34" y="437.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">internal/syncer</text>
+<text x="34" y="457.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">copies facts about new mail into the index</text>
+<path d="M170 410V353" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<text x="182" y="386" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">writes facts</text>
+<rect x="350" y="410" width="310" height="64" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="364" y="437.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">internal/watch</text>
+<text x="364" y="457.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">background loop: notice, record, fingerprint</text>
+<path d="M350 442H323" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<rect x="20" y="530" width="300" height="64" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="34" y="557.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">internal/bridge: Source</text>
+<text x="34" y="577.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">reads the mail app&#x27;s copy, never writes</text>
+<path d="M170 530V477" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<text x="182" y="508" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">lists messages</text>
+<text x="350" y="518" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#a23b3b" text-anchor="start">Retired in 0.2.0: the parts that change mail</text>
+<rect x="350" y="530" width="260" height="64" rx="6" fill="#fdf3f3" stroke="#a23b3b" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="364" y="557.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">Organizer and Archiver</text>
+<text x="364" y="577.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">create folder, move, archive</text>
+<rect x="640" y="530" width="260" height="64" rx="6" fill="#fdf3f3" stroke="#a23b3b" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="654" y="557.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">internal/filer, internal/archive</text>
+<text x="654" y="577.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">filing rules and the archive pass</text>
+<rect x="20" y="650" width="300" height="64" rx="6" fill="#f3f5f7" stroke="#d6dce5" stroke-width="1.5"/>
+<text x="34" y="677.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">The mail app&#x27;s own copy</text>
+<text x="34" y="697.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">Apple Mail&#x27;s index and message files</text>
+<path d="M170 650V597" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<text x="182" y="628" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">opened read-only</text>
+</svg>

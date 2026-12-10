@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 420" width="920" height="420" role="img" aria-label="An AI agent reaches sully in two ways. A skill is a set of plain instructions that has the agent run sully commands in a shell. sully mcp is a server the agent starts, which offers read-only tools. Both read sully&#x27;s index and neither can change mail.">
+<title>An AI agent reaches sully in two ways. A skill is a set of plain instructions that has the agent run sully commands in a shell. sully mcp is a server the agent starts, which offers read-only tools. Both read sully&#x27;s index and neither can change mail.</title>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#14213d"/></marker><marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a23b3b"/></marker></defs>
+<rect x="0" y="0" width="920" height="420" fill="#ffffff"/>
+<rect x="20" y="160" width="180" height="90" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="34" y="190.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">Your AI agent</text>
+<text x="34" y="210.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">Claude, ChatGPT,</text>
+<text x="34" y="227.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">Codex, and others</text>
+<path d="M200 185H230V85H258" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<text x="238" y="140" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">follows</text>
+<path d="M200 225H230V325H258" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<text x="238" y="268" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">starts</text>
+<rect x="260" y="45" width="210" height="80" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="274" y="70.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">A sully skill</text>
+<text x="274" y="90.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">plain instructions, put in place</text>
+<text x="274" y="107.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">by sully skills install</text>
+<path d="M470 85H518" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<text x="494" y="76" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">runs</text>
+<rect x="520" y="45" width="210" height="80" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="534" y="70.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">sully commands</text>
+<text x="534" y="90.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">sully find, sully brief ...</text>
+<text x="534" y="107.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">in a shell, with --json</text>
+<rect x="260" y="285" width="210" height="80" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="274" y="310.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">sully mcp</text>
+<text x="274" y="330.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">a server on your computer,</text>
+<text x="274" y="347.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">nothing listens on the network</text>
+<path d="M470 325H518" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<text x="494" y="316" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">offers</text>
+<rect x="520" y="285" width="210" height="80" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="534" y="310.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">Read-only tools</text>
+<text x="534" y="330.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">search, get_thread, senders,</text>
+<text x="534" y="347.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">stats, and more</text>
+<rect x="770" y="160" width="130" height="90" rx="6" fill="#dff1ef" stroke="#0b6e6e" stroke-width="2"/>
+<text x="784" y="200.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">sully&#x27;s index</text>
+<text x="784" y="220.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">read only</text>
+<path d="M730 85H835V158" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<path d="M730 325H835V252" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<text x="260" y="395" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">Mail text comes back fenced as data. Neither path can send, move or delete mail.</text>
+</svg>

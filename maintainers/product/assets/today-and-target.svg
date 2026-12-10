@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 420" width="920" height="420" role="img" aria-label="Today sully reads the mail app&#x27;s copy and also asks the mail app to create folders, move and archive mail. In the target, a rule at the provider puts mail away and sully only reads.">
+<title>Today sully reads the mail app&#x27;s copy and also asks the mail app to create folders, move and archive mail. In the target, a rule at the provider puts mail away and sully only reads.</title>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#14213d"/></marker><marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a23b3b"/></marker></defs>
+<rect x="0" y="0" width="920" height="420" fill="#ffffff"/>
+<rect x="20" y="14" width="420" height="392" rx="8" fill="#f3f5f7" stroke="#d6dce5" stroke-width="1"/>
+<text x="38" y="42" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#14213d" text-anchor="start">Today (0.1.1)</text>
+<rect x="100" y="62" width="260" height="70" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="114" y="92.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">Gmail and Outlook</text>
+<text x="114" y="112.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">every message lands in the Inbox</text>
+<rect x="100" y="192" width="260" height="64" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="114" y="219.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">Mail app on your computer</text>
+<text x="114" y="239.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">keeps a copy of your mail</text>
+<rect x="100" y="316" width="260" height="70" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="114" y="336.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">sully</text>
+<text x="114" y="356.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">reads, briefs, answers</text>
+<text x="114" y="373.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">and files mail into month folders</text>
+<path d="M170 132V190" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<text x="162" y="166" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="end">downloads</text>
+<path d="M170 256V314" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<text x="162" y="290" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="end">sully reads</text>
+<path d="M290 316V258" fill="none" stroke="#a23b3b" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ahr)"/>
+<text x="298" y="282" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#a23b3b" text-anchor="start">create, move, archive</text>
+<text x="298" y="298" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#a23b3b" text-anchor="start">a few at a time</text>
+<path d="M290 192V134" fill="none" stroke="#a23b3b" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ahr)"/>
+<text x="298" y="166" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#a23b3b" text-anchor="start">syncs each change</text>
+<rect x="480" y="14" width="420" height="392" rx="8" fill="#f3f5f7" stroke="#d6dce5" stroke-width="1"/>
+<text x="498" y="42" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#14213d" text-anchor="start">Target (0.2.0)</text>
+<rect x="560" y="62" width="260" height="70" rx="6" fill="#dff1ef" stroke="#0b6e6e" stroke-width="2"/>
+<text x="574" y="82.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">Gmail and Outlook</text>
+<text x="574" y="102.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">skip-the-Inbox rule puts mail away</text>
+<text x="574" y="119.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">set up once, by you</text>
+<rect x="560" y="192" width="260" height="64" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="574" y="219.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">Mail app on your computer</text>
+<text x="574" y="239.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">keeps a copy of your mail</text>
+<rect x="560" y="316" width="260" height="70" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="574" y="346.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">sully</text>
+<text x="574" y="366.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">reads, briefs, answers, shows views</text>
+<path d="M630 132V190" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<text x="622" y="166" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="end">downloads</text>
+<path d="M630 256V314" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<text x="622" y="290" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="end">sully reads</text>
+<text x="758" y="290" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">nothing goes back</text>
+</svg>

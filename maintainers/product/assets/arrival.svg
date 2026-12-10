@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 660" width="720" height="660" role="img" aria-label="A new message reaches Gmail or Outlook. The provider&#x27;s rule stores it in All Mail or in the Archive folder instead of the Inbox. The mail app downloads it and sully reads it into its index. The brief, search and views include it.">
+<title>A new message reaches Gmail or Outlook. The provider&#x27;s rule stores it in All Mail or in the Archive folder instead of the Inbox. The mail app downloads it and sully reads it into its index. The brief, search and views include it.</title>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#14213d"/></marker><marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a23b3b"/></marker></defs>
+<rect x="0" y="0" width="720" height="660" fill="#ffffff"/>
+<rect x="235" y="16" width="250" height="48" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="360.0" y="45.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="middle">A new message is sent to you</text>
+<path d="M360 64V90H185V117" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<path d="M360 90H535V117" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<rect x="30" y="120" width="310" height="146" rx="6" fill="#f3f5f7" stroke="#d6dce5" stroke-width="1.5"/>
+<text x="46" y="143" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#55627a" text-anchor="start">GMAIL, AT GOOGLE</text>
+<text x="46" y="166" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">Filter: Skip the Inbox</text>
+<rect x="46" y="182" width="130" height="64" rx="6" fill="none" stroke="#55627a" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="111.0" y="209.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="middle">Inbox</text>
+<text x="111.0" y="229.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">never appears here</text>
+<rect x="194" y="182" width="130" height="64" rx="6" fill="#dff1ef" stroke="#0b6e6e" stroke-width="2"/>
+<text x="259.0" y="209.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="middle">All Mail</text>
+<text x="259.0" y="229.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">stored here</text>
+<rect x="380" y="120" width="310" height="146" rx="6" fill="#f3f5f7" stroke="#d6dce5" stroke-width="1.5"/>
+<text x="396" y="143" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#55627a" text-anchor="start">OUTLOOK, AT MICROSOFT</text>
+<text x="396" y="166" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">Rule: move to Archive</text>
+<rect x="396" y="182" width="130" height="64" rx="6" fill="none" stroke="#55627a" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="461.0" y="209.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="middle">Inbox</text>
+<text x="461.0" y="229.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">moved out at once</text>
+<rect x="544" y="182" width="130" height="64" rx="6" fill="#dff1ef" stroke="#0b6e6e" stroke-width="2"/>
+<text x="609.0" y="209.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="middle">Archive folder</text>
+<text x="609.0" y="229.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">stored here</text>
+<path d="M185 266V298M535 266V298M185 298H590" fill="none" stroke="#14213d" stroke-width="1.5"/>
+<text x="360" y="290" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">every signed-in device sees the same folders</text>
+<path d="M240 298V327" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<path d="M590 298V327" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<rect x="30" y="330" width="420" height="70" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="44" y="360.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">Mail app on your computer</text>
+<text x="44" y="380.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">downloads All Mail and Archive like any other folder</text>
+<rect x="490" y="330" width="200" height="70" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="504" y="360.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">Your phone</text>
+<text x="504" y="380.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">Inbox looks empty, no alert</text>
+<path d="M240 400V447" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<text x="254" y="428" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">sully reads this copy and never writes to it</text>
+<rect x="30" y="450" width="660" height="66" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="44" y="478.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">sully</text>
+<text x="44" y="498.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">adds the message to its own index: sender, subject, date, folder and a link to open it</text>
+<path d="M105 516V557" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<rect x="30" y="560" width="150" height="80" rx="6" fill="#dcf2e4" stroke="#1d7a46" stroke-width="1.5"/>
+<text x="105.0" y="595.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="middle">Brief</text>
+<text x="105.0" y="615.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">includes it</text>
+<path d="M275 516V557" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<rect x="200" y="560" width="150" height="80" rx="6" fill="#dcf2e4" stroke="#1d7a46" stroke-width="1.5"/>
+<text x="275.0" y="595.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="middle">Search and ask</text>
+<text x="275.0" y="615.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">find it</text>
+<path d="M445 516V557" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<rect x="370" y="560" width="150" height="80" rx="6" fill="#fbefcf" stroke="#946200" stroke-width="1.5"/>
+<text x="445.0" y="595.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="middle">Views</text>
+<text x="445.0" y="615.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">by month, sender, kind</text>
+<path d="M615 516V557" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<rect x="540" y="560" width="150" height="80" rx="6" fill="#dcf2e4" stroke="#1d7a46" stroke-width="1.5"/>
+<text x="615.0" y="595.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="middle">Your mail</text>
+<text x="615.0" y="615.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">is never changed</text>
+</svg>
