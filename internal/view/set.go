@@ -317,8 +317,15 @@ func (s *Set) expandList(view string, patterns []string) ([]string, error) {
 		}
 		out = append(out, entries...)
 	}
+	if len(patterns) > 0 && len(out) == 0 {
+		// Every list named is empty: the condition matches no one, rather than falling away.
+		out = []string{matchesNothing}
+	}
 	return out, nil
 }
+
+// matchesNothing is a pattern no address or domain can match.
+const matchesNothing = "\x00"
 
 // Names lists the views' names, sorted, for messages.
 func (s *Set) Names() []string {

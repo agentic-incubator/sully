@@ -112,10 +112,15 @@ func TestView(t *testing.T) {
 	// The list: every view, with the problem said apart.
 	list := w.showingObject(exitOK, "view", "list", "--json")
 	names := []string{}
+	curated := 0
 	for _, v := range path(t, list, "views").([]any) {
+		if path(t, v, "curated").(bool) {
+			curated++
+			continue
+		}
 		names = append(names, path(t, v, "name").(string))
 	}
-	if !same(names, "tailspin", "tailspin last month", "clients") {
+	if curated != 20 || !same(names, "tailspin", "tailspin last month", "clients") {
 		t.Errorf("view list = %v", names)
 	}
 	if problems := path(t, list, "problems").([]any); len(problems) != 1 {
@@ -185,5 +190,43 @@ func TestConfigEditSaysViewProblems(t *testing.T) {
 	if res.code != exitOK || !strings.Contains(res.stdout, "Saved the settings") ||
 		!strings.Contains(res.stdout, `view "school": "form" is not a setting`) {
 		t.Errorf("config edit: exit %d\n%s\n%s", res.code, res.stdout, res.stderr)
+	}
+}
+
+// The curated views work with no setup; views.skip hides one; the brief's vip option fills @vip; and
+// what `sully view show` prints for a curated view works when pasted into the settings file.
+func TestCuratedViews(t *testing.T) {
+	w := newWorld(t)
+	w.settings("[brief.needs-you]\nvip = [\"*@fabrikam.example\"]\n")
+	w.deliver(mail{account: outlook, subject: "lunch on friday", from: "pat@fabrikam.example", fromName: "Pat Lee", received: w.now.Add(-time.Hour)})
+	w.deliver(mail{subject: "Your order 1042 receipt", from: "orders@shop.example", received: w.now.Add(-2 * time.Hour),
+		headers: map[string]string{"List-Unsubscribe": "<https://shop.example/unsub>"}})
+	w.ok("sync")
+	if got := w.viewed("from people"); !same(got, "lunch on friday") {
+		t.Errorf("from people = %q", got)
+	}
+	if got := w.viewed("vips"); !same(got, "lunch on friday") {
+		t.Errorf("vips, from the brief's vip option = %q", got)
+	}
+	if got := w.viewed("receipts"); !same(got, "Your order 1042 receipt") {
+		t.Errorf("receipts = %q", got)
+	}
+
+	shown := w.showing(exitOK, "view", "show", "receipts").stdout
+	if !strings.Contains(shown, "curated views") {
+		t.Errorf("show of a curated view does not say how to copy it:\n%s", shown)
+	}
+	w.settings("[views]\nskip = [\"receipts\"]\n\n" + shown)
+	if got := w.viewed("receipts"); !same(got, "Your order 1042 receipt") {
+		t.Errorf("receipts pasted into the settings file = %q", got)
+	}
+	list := w.showingObject(exitOK, "view", "list", "--json")
+	for _, v := range path(t, list, "views").([]any) {
+		if path(t, v, "name") == "receipts" && path(t, v, "curated").(bool) {
+			t.Error("the skipped curated receipts view is still listed")
+		}
+	}
+	if problems := path(t, list, "problems").([]any); len(problems) != 0 {
+		t.Errorf("problems = %v", problems)
 	}
 }

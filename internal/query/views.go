@@ -45,6 +45,7 @@ type viewRow struct {
 	id, addressID int64
 	at            int64
 	headerBulk    bool
+	fromList      bool // the mail names a list or offers a way to unsubscribe
 	fromName      string
 	facts         view.Facts
 }
@@ -233,14 +234,14 @@ func (e *Engine) viewRows(ctx context.Context, span Range, needs view.Needs) ([]
 	err := e.each(ctx, schema.Lines(`
 		SELECT m.id, m.received_at, coalesce(m.from_address_id, 0), ac.email, ac.provider, f.path, f.role,
 		  coalesce(fa.email, ''), coalesce(fa.display_name, ''), coalesce(fa.domain, ''), coalesce(fa.is_me, 0),
-		  m.subject, m.list_id, m.seen, m.flagged, m.answered,`, bulkExpr,
+		  m.subject, m.list_id, m.list_id <> '' OR m.list_unsubscribe <> '', m.seen, m.flagged, m.answered,`, bulkExpr,
 		messageFrom, `WHERE`, w.sql()), w.bind(),
 		func(scan func(...any) error) error {
 			var r viewRow
 			var me, seen bool
 			f := &r.facts
 			if err := scan(&r.id, &r.at, &r.addressID, &f.Account, &f.Provider, &f.FolderPath, &f.FolderRole,
-				&f.From, &r.fromName, &f.FromDomain, &me, &f.Subject, &f.ListID, &seen, &f.Flagged, &f.Answered, &r.headerBulk); err != nil {
+				&f.From, &r.fromName, &f.FromDomain, &me, &f.Subject, &f.ListID, &r.fromList, &seen, &f.Flagged, &f.Answered, &r.headerBulk); err != nil {
 				return err
 			}
 			f.Unread = !seen
@@ -357,6 +358,7 @@ func (e *Engine) viewRows(ctx context.Context, span Range, needs view.Needs) ([]
 type senderFacts struct {
 	is           []string // answered, new, unopened
 	subscription bool
+	count        int // mails from the sender in the index
 }
 
 // unopenedShare is the most of a sender's mail a person may open for the sender to count as rarely
@@ -380,7 +382,7 @@ func (e *Engine) senderFacts(ctx context.Context) (map[int64]senderFacts, error)
 			if err := scan(&id, &email, &first, &count, &seen, &bulk, &replied); err != nil {
 				return err
 			}
-			var f senderFacts
+			f := senderFacts{count: count}
 			if replied {
 				f.is = append(f.is, "answered")
 			}
@@ -448,6 +450,11 @@ func kindsOf(r *viewRow, sender senderFacts) []string {
 	}
 	if sender.subscription {
 		kinds = append(kinds, view.KindSubscription)
+	}
+	if !f.Sent && IsPromotion(bulk, f.Subject, f.From) {
+		kinds = append(kinds, view.KindPromotion)
+	} else if !f.Sent && IsNewsletter(bulk, r.fromList, sender.count, f.Subject, f.From) {
+		kinds = append(kinds, view.KindNewsletter)
 	}
 	for _, file := range f.Files {
 		if file.Kind == "calendar" {

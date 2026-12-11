@@ -63,7 +63,7 @@ A `[[view]]` block answers five questions. Every key except `name` is optional.
 | `has_attachment` | `true` or `false` | |
 | `attachment_kind` | `pdf`, `image`, `document`, `spreadsheet`, `presentation`, `archive`, `calendar`, `audio`, `video` | The kind of file attached |
 | `attachment_name` | patterns | The attached file's name, such as `*statement*.pdf` |
-| `open` | `waiting` or `needs-you` | A conversation where you wrote last and got no answer, or where someone is waiting on you |
+| `open` | `waiting` or `needs-you` | A conversation where you wrote last and got no answer, or where someone is waiting on you. `waiting` shows your own last message, so it needs no `direction` |
 | `sender` | `answered`, `new`, `unopened` | What sully knows about the sender: you have answered them, they first wrote in the last 30 days, or you rarely open their mail |
 
 Trash, junk and drafts are never in a view.
@@ -158,12 +158,20 @@ program, not a model's opinion.
 | `delivery` | Shipping and delivery notices | Yes |
 | `subscription` | A sender that keeps writing or keeps charging | Yes, per sender |
 | `invitation` | Mail carrying a calendar invitation | Yes, from the attached calendar file |
-| `newsletter` | Bulk mail you read: steady, from a list, not selling | No. Needs a definition and tests |
-| `promotion` | Bulk mail that sells: offers, sales, coupons | No. Needs a definition and tests |
+| `newsletter` | Bulk mail you subscribed to for what it says: not selling, not a receipt or a notice | Yes, since 0.2.0 |
+| `promotion` | Bulk mail that sells: offers, sales, coupons | Yes, since 0.2.0 |
 
-"Yes" means the main branch has a tested rule that the brief or the senders page uses now. The two
-"No" rows are the only new recognisers the curated set needs. Until they exist, those two curated
-views can be written with `kind = "bulk"` plus subject patterns, and they will be rougher.
+"Yes" means sully has a tested rule for it. The two rules added in 0.2.0 read only the sender and
+the subject:
+
+- **promotion**: bulk mail whose subject sells ("sale", "coupon", "20% off", "free shipping", "last
+  chance", "new arrivals" and the like) or whose address does (`deals@`, `offers@`, `promo@`,
+  `sales@`, `marketing@`, `shop@`, `store@`). A security notice is never a promotion.
+- **newsletter**: bulk mail that is not a promotion, a receipt, a security notice, a booking or a
+  delivery, and either says what it is ("newsletter", "digest", "roundup", "bulletin", "edition", or
+  an address like `newsletter@`, `news@`, `digest@`, `editor@`) or comes from a list through a
+  sender that has written at least twice from an address a person could write from. A code host's
+  `notifications@` writes steadily too, but that is a notice, not a newsletter.
 
 ## 7. Named lists
 
@@ -248,70 +256,117 @@ to   = ["dana+shop@example.com"]
 
 ### By kind (U9, the curated set)
 
-These are the curated views as they would ship. A person can copy any of them and change it.
+These are the curated views as they ship, from the file `internal/view/curated.toml` inside the
+program. A person can copy any of them (`sully view show <name>` prints one) and change it.
 
 ```toml
 [[view]]
+name      = "by year"
+about     = "Everything you received, year by year"
+direction = "received"
+group_by  = "year"
+limit     = 20
+
+[[view]]
+name     = "by month"
+about    = "This year, month by month"
+when     = "this year"
+group_by = "month"
+
+[[view]]
+name     = "by week"
+about    = "This month, week by week"
+when     = "this month"
+group_by = "week"
+
+[[view]]
+name     = "by sender"
+about    = "The last 30 days, by who wrote"
+when     = "last 30d"
+group_by = "sender"
+
+[[view]]
+name     = "by company"
+about    = "The last 30 days, by the company that wrote"
+when     = "last 30d"
+group_by = "company"
+
+[[view]]
+name  = "vips"
+about = "The people on your vip list, last 30 days"
+from  = ["@vip"]
+when  = "last 30d"
+
+[[view]]
 name  = "from people"
+about = "Mail a person wrote to you, last 7 days"
 kind  = "personal"
 when  = "last 7d"
 
 [[view]]
 name     = "newsletters"
+about    = "Newsletters you subscribed to, last 7 days"
 kind     = "newsletter"
 when     = "last 7d"
 group_by = "sender"
 
 [[view]]
 name     = "promotions"
+about    = "Offers, sales and coupons, last 7 days"
 kind     = "promotion"
 when     = "last 7d"
 group_by = "company"
 
 [[view]]
 name     = "receipts"
-about    = "Receipts, invoices and payment notices"
+about    = "Receipts, invoices and payment notices, this month"
 kind     = "receipt"
 when     = "this month"
 group_by = "company"
 
 [[view]]
 name     = "subscriptions"
+about    = "Senders that keep writing or keep charging, last 30 days"
 kind     = "subscription"
 when     = "last 30d"
 group_by = "sender"
 
 [[view]]
-name = "travel"
-kind = "travel"
-when = "this year"
+name  = "travel"
+about = "Bookings, tickets and itineraries, this year"
+kind  = "travel"
+when  = "this year"
 
 [[view]]
-name = "deliveries"
-kind = "delivery"
-when = "last 30d"
+name  = "deliveries"
+about = "Shipping and delivery notices, last 30 days"
+kind  = "delivery"
+when  = "last 30d"
 
 [[view]]
-name = "invitations"
-kind = "invitation"
-when = "last 30d"
+name  = "invitations"
+about = "Mail with a calendar invitation, last 30 days"
+kind  = "invitation"
+when  = "last 30d"
 
 [[view]]
-name            = "attachments"
-has_attachment  = true
-when            = "last 30d"
-group_by        = "sender"
+name           = "attachments"
+about          = "Mail with files attached, last 30 days"
+has_attachment = true
+when           = "last 30d"
+group_by       = "sender"
 
 [[view]]
-name = "security"
-kind = "security"
-when = "last 7d"
+name  = "security"
+about = "Sign-in codes, password and account alerts, last 7 days"
+kind  = "security"
+when  = "last 7d"
 
 [[view]]
 name     = "developer notifications"
 about    = "What code hosts, build systems and cloud services tell you, without their marketing"
-company  = ["@dev"]                 # a list sully ships; see "Developer notifications" below
-kind     = "bulk"                   # notices from systems, not a person who works there
+company  = ["@dev"]
+kind     = "bulk"
 when     = "last 7d"
 group_by = "company"
 
@@ -319,15 +374,18 @@ group_by = "company"
 kind = ["newsletter", "promotion"]
 
 [[view]]
-name = "waiting on a reply"
-open = "waiting"
+name  = "waiting on a reply"
+about = "Conversations where you wrote last and got no answer"
+open  = "waiting"
 
 [[view]]
-name = "needs you"
-open = "needs-you"
+name  = "needs you"
+about = "Conversations where someone is waiting on you"
+open  = "needs-you"
 
 [[view]]
 name   = "unread"
+about  = "Mail you have not opened, last 30 days"
 unread = true
 when   = "last 30d"
 ```
@@ -356,8 +414,7 @@ dev = ["ci.internal.example", "status.hosting.example"]
 
 The view takes only bulk mail, so a person who works at one of these companies and writes to you
 stays with your other mail from people. It leaves out newsletters and promotions, because the same
-companies also send marketing. That is the part that depends on the two kinds sully cannot
-recognise yet (section 6).
+companies also send marketing (section 6 says how sully tells them apart).
 
 Smaller views, each built on the big one:
 

@@ -84,9 +84,10 @@ func (m *Matcher) match(f Facts) bool {
 
 // setsDirection reports whether the view says anything about sent mail, so the "received only" default
 // does not apply. Only the view's own keys and the views it uses count: [[view.any]] and
-// [view.except] narrow mail, they do not widen it.
+// [view.except] narrow mail, they do not widen it. open = "waiting" counts: the message that waits for
+// an answer is the person's own.
 func (m *Matcher) setsDirection() bool {
-	return m.all.Direction != "" || slices.ContainsFunc(m.uses, (*Matcher).setsDirection)
+	return m.all.Direction != "" || m.all.Open == OpenWaiting || slices.ContainsFunc(m.uses, (*Matcher).setsDirection)
 }
 
 // Needs lists the costlier facts the view reads.
@@ -117,7 +118,7 @@ func (c cond) needs() Needs {
 		Labels: len(c.Label) > 0,
 		Files:  c.HasAttachment != nil || len(c.AttachmentKind) > 0 || len(c.AttachmentName) > 0 || slices.Contains(c.Kind, KindInvitation),
 		Open:   c.Open != "",
-		Sender: c.Sender != "" || slices.Contains(c.Kind, KindSubscription),
+		Sender: c.Sender != "" || slices.Contains(c.Kind, KindSubscription) || slices.Contains(c.Kind, KindNewsletter),
 	}
 }
 

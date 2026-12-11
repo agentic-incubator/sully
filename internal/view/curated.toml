@@ -1,0 +1,167 @@
+# sully's curated views.
+#
+# These views work with no setup. Each one is written exactly as a view in your settings file is,
+# so you can copy one (`sully view show <name>` prints it), give it a new name and change it.
+# To hide one, add its name to views.skip in the settings file:
+#
+#   [views]
+#   skip = ["promotions"]
+
+# --- By time and by who ---
+
+[[view]]
+name      = "by year"
+about     = "Everything you received, year by year"
+direction = "received"
+group_by  = "year"
+limit     = 20
+
+[[view]]
+name     = "by month"
+about    = "This year, month by month"
+when     = "this year"
+group_by = "month"
+
+[[view]]
+name     = "by week"
+about    = "This month, week by week"
+when     = "this month"
+group_by = "week"
+
+[[view]]
+name     = "by sender"
+about    = "The last 30 days, by who wrote"
+when     = "last 30d"
+group_by = "sender"
+
+[[view]]
+name     = "by company"
+about    = "The last 30 days, by the company that wrote"
+when     = "last 30d"
+group_by = "company"
+
+[[view]]
+name  = "vips"
+about = "The people on your vip list, last 30 days"
+from  = ["@vip"]
+when  = "last 30d"
+
+# --- By kind ---
+
+[[view]]
+name  = "from people"
+about = "Mail a person wrote to you, last 7 days"
+kind  = "personal"
+when  = "last 7d"
+
+[[view]]
+name     = "newsletters"
+about    = "Newsletters you subscribed to, last 7 days"
+kind     = "newsletter"
+when     = "last 7d"
+group_by = "sender"
+
+[[view]]
+name     = "promotions"
+about    = "Offers, sales and coupons, last 7 days"
+kind     = "promotion"
+when     = "last 7d"
+group_by = "company"
+
+[[view]]
+name     = "receipts"
+about    = "Receipts, invoices and payment notices, this month"
+kind     = "receipt"
+when     = "this month"
+group_by = "company"
+
+[[view]]
+name     = "subscriptions"
+about    = "Senders that keep writing or keep charging, last 30 days"
+kind     = "subscription"
+when     = "last 30d"
+group_by = "sender"
+
+[[view]]
+name  = "travel"
+about = "Bookings, tickets and itineraries, this year"
+kind  = "travel"
+when  = "this year"
+
+[[view]]
+name  = "deliveries"
+about = "Shipping and delivery notices, last 30 days"
+kind  = "delivery"
+when  = "last 30d"
+
+[[view]]
+name  = "invitations"
+about = "Mail with a calendar invitation, last 30 days"
+kind  = "invitation"
+when  = "last 30d"
+
+[[view]]
+name           = "attachments"
+about          = "Mail with files attached, last 30 days"
+has_attachment = true
+when           = "last 30d"
+group_by       = "sender"
+
+[[view]]
+name  = "security"
+about = "Sign-in codes, password and account alerts, last 7 days"
+kind  = "security"
+when  = "last 7d"
+
+[[view]]
+name     = "developer notifications"
+about    = "What code hosts, build systems and cloud services tell you, without their marketing"
+company  = ["@dev"]
+kind     = "bulk"
+when     = "last 7d"
+group_by = "company"
+
+[view.except]
+kind = ["newsletter", "promotion"]
+
+# --- What is waiting ---
+
+[[view]]
+name  = "waiting on a reply"
+about = "Conversations where you wrote last and got no answer"
+open  = "waiting"
+
+[[view]]
+name  = "needs you"
+about = "Conversations where someone is waiting on you"
+open  = "needs-you"
+
+[[view]]
+name   = "unread"
+about  = "Mail you have not opened, last 30 days"
+unread = true
+when   = "last 30d"
+
+# --- Lists sully ships ---
+#
+# A list of your own with the same name adds to these. vip starts empty: the brief's vip option and
+# your own [lists] vip fill it.
+
+[lists]
+vip = []
+dev = [
+  # Code hosts
+  "github.com", "gitlab.com", "bitbucket.org", "codeberg.org", "atlassian.net", "linear.app",
+  # Builds, tests and deploys
+  "circleci.com", "travis-ci.com", "buildkite.com", "vercel.com", "netlify.com", "heroku.com",
+  "render.com", "fly.io", "railway.app", "readthedocs.org", "codecov.io",
+  # Package registries
+  "npmjs.com", "pypi.org", "crates.io", "rubygems.org", "nuget.org", "docker.com",
+  # Cloud and hosting
+  "aws.amazon.com", "amazonaws.com", "digitalocean.com", "cloudflare.com", "linode.com", "hetzner.com",
+  "supabase.com", "supabase.io",
+  # Watching and alerts
+  "sentry.io", "statuspage.io", "pagerduty.com", "datadoghq.com", "grafana.com", "snyk.io",
+  # Models and APIs
+  "openai.com", "anthropic.com", "mistral.ai", "huggingface.co", "replicate.com",
+]

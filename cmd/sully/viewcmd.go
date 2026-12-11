@@ -10,6 +10,7 @@ import (
 	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/deliver"
 	"github.com/agentic-incubator/sully/internal/query"
+	"github.com/agentic-incubator/sully/internal/recipe"
 	"github.com/agentic-incubator/sully/internal/render"
 	"github.com/agentic-incubator/sully/internal/view"
 )
@@ -85,31 +86,44 @@ func (a *app) views() (*view.Set, error) {
 	return s, nil
 }
 
-// viewSet builds the views from the settings.
+// viewSet builds the views from the settings: sully's curated views and lists, then the person's own.
+// The brief's vip option joins the vip list, so there is one place to name the people who matter.
 func viewSet(cfg config.Config) *view.Set {
+	curated, shipped := view.Curated()
 	lists := map[string][]string{}
 	for name, entries := range cfg.Lists {
 		lists[name] = []string(entries)
 	}
+	if vips := briefVIPs(cfg); len(vips) > 0 {
+		lists["vip"] = append(lists["vip"], vips...)
+	}
 	return view.Load(view.Source{
-		Curated:      curatedViews(),
-		ShippedLists: shippedLists(),
+		Curated:      curated,
+		ShippedLists: shipped,
 		Own:          cfg.View,
 		Lists:        lists,
 		Skip:         cfg.Views.Skip,
 	})
 }
 
+// briefVIPs is the vip option of the brief's needs-you section, when the brief has one.
+func briefVIPs(cfg config.Config) []string {
+	r, err := recipe.FromConfig(cfg.Brief)
+	if err != nil {
+		return nil
+	}
+	for _, s := range r.Sections {
+		if s.Name == "needs-you" {
+			return s.List("vip")
+		}
+	}
+	return nil
+}
+
 // viewProblems is every problem with how views are written: how the file writes them, then each view.
 func viewProblems(cfg config.Config, s *view.Set) []string {
 	return append(append([]string{}, cfg.ViewProblems...), s.Problems...)
 }
-
-// curatedViews are the views sully ships. The catalogue arrives in 0.2.0's next step.
-func curatedViews() []map[string]any { return nil }
-
-// shippedLists are the lists sully ships for its curated views.
-func shippedLists() map[string][]string { return nil }
 
 func runView(ctx context.Context, a *app, args []string) error {
 	fs := a.flags()

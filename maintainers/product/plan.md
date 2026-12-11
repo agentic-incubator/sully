@@ -102,6 +102,17 @@ agent can follow it alone, framed as situation, opportunity and impact.
 - **Done when:** each curated view has a test on the made-up mailbox, and `sully view show <name>`
   prints a block that works when pasted into the settings file.
 - **Covers:** R-CUR-1 to R-CUR-4.
+- **Architecture (as built):** the curated views live in `internal/view/curated.toml`, embedded in
+  the program and written exactly as a settings file writes views, with the `dev` list and an empty
+  `vip` list beside them. A test keeps the reference's copy of the set identical to the file. The
+  brief's `needs-you` vip option joins the `vip` list in `cmd/sully`, so the "vips" view works with
+  the VIPs a person already named; nothing in `internal/recipe` had to change. The two new rules,
+  `IsPromotion` and `IsNewsletter`, sit in `internal/query/heuristics.go` beside the brief's receipt,
+  security, travel and delivery rules. Two things the reference did not say, found while testing:
+  an empty list matches no one (a view of `@vip` with nobody on the list shows nothing, not
+  everything), and `open = "waiting"` shows the person's own last message, so it needs no
+  `direction`. R-CUR-2 names 19 views; the set has 20, with "needs you" beside "waiting on a reply",
+  as the reference already showed it.
 
 ### Step 4. Views for agents
 

@@ -1,6 +1,7 @@
 package query
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -52,6 +53,60 @@ var (
 		sender: []string{"shipping", "shipment", "tracking", "delivery", "deliveries"},
 	}
 )
+
+// The two kinds of bulk mail that are not about something you did: mail that sells, and mail you
+// subscribed to for what it says. Both are guesses from the sender and the subject, never the text.
+var (
+	// promotionSignal: offers, sales, coupons. Subject phrases begin at the start of a word, and a
+	// phrase that ends in a space is a whole word ("sale " is not "salesforce"); the
+	// "N off" of "20% off" is found apart (see percentOff), since Words drops the "%".
+	promotionSignal = signal{
+		subject: []string{
+			"sale ", "sales event", "deal ", "deals ", "coupon", "promo", "discount", "clearance", "flash sale", "free shipping", "limited time",
+			"last chance", "ends tonight", "ends today", "ends soon", "ends sunday", "ends midnight", "shop now",
+			"black friday", "cyber monday", "special offer", "exclusive offer", "offer ends", "today only",
+			"bogo", "buy one get one", "new arrivals", "just dropped", "save big", "save up to", "extra off",
+		},
+		sender: []string{"deals", "offers", "offer", "promo", "promos", "promotions", "sales", "marketing", "shop", "store"},
+	}
+	// newsletterSignal: a newsletter says what it is, in its subject or its address.
+	newsletterSignal = signal{
+		subject: []string{"newsletter", "digest", "roundup", "round up", "bulletin", "this week in", "edition"},
+		sender:  []string{"newsletter", "newsletters", "news", "digest", "editor", "editors", "weekly", "letters"},
+	}
+)
+
+// percentOff finds "20 off" and "50 percent off", the way a sale writes "20% off" in its subject.
+var percentOff = regexp.MustCompile(` [0-9]+ (percent )?off `)
+
+// IsPromotion reports whether bulk mail is selling something: an offer, a sale, a coupon. Mail that is
+// not bulk is never a promotion, whatever its subject says, and neither is a security notice.
+func IsPromotion(bulk bool, subject, fromEmail string) bool {
+	if !bulk || securitySignal.match(subject, fromEmail) {
+		return false
+	}
+	return promotionSignal.match(subject, fromEmail) || percentOff.MatchString(words(subject))
+}
+
+// IsNewsletter reports whether bulk mail is a newsletter: mail you subscribed to for what it says, not
+// a receipt, a notice, a booking, a delivery or an offer. It is one when its subject or address says
+// so, or when it comes from a list (a list name or a way to unsubscribe) through a sender that has
+// written at least twice from an address a person could write from. Code hosts and other machines that
+// write from notifications@ or no-reply@ are notices, not newsletters.
+func IsNewsletter(bulk, fromList bool, senderCount int, subject, fromEmail string) bool {
+	if !bulk || IsPromotion(bulk, subject, fromEmail) {
+		return false
+	}
+	for _, s := range []signal{receiptSignal, securitySignal, travelSignal, deliverySignal} {
+		if s.match(subject, fromEmail) {
+			return false
+		}
+	}
+	if newsletterSignal.match(subject, fromEmail) {
+		return true
+	}
+	return fromList && senderCount >= 2 && !looksAutomated(fromEmail)
+}
 
 // automatedSenders are words in the part of an address before the "@" that say a machine wrote the
 // mail, even when it carries no list or auto-submitted header.

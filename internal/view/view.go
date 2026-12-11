@@ -53,6 +53,12 @@ const (
 	GroupList    = "list"
 )
 
+// The two kinds of open conversation: you wrote last and wait for an answer, or someone waits on you.
+const (
+	OpenWaiting  = "waiting"
+	OpenNeedsYou = "needs-you"
+)
+
 // GroupBys lists every grouping, in the order the settings reference lists them.
 var GroupBys = []string{period.ByYear, period.ByMonth, period.ByWeek, period.ByDay, GroupSender, GroupCompany, GroupList, GroupNone}
 
@@ -60,7 +66,7 @@ var GroupBys = []string{period.ByYear, period.ByMonth, period.ByWeek, period.ByD
 var (
 	Directions = []string{"received", "sent", "both"}
 	Sorts      = []string{"newest", "oldest"}
-	Opens      = []string{"waiting", "needs-you"}
+	Opens      = []string{OpenWaiting, OpenNeedsYou}
 	SenderIs   = []string{"answered", "new", "unopened"}
 )
 
