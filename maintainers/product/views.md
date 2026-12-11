@@ -306,6 +306,7 @@ when = "last 7d"
 name     = "developer notifications"
 about    = "What code hosts, build systems and cloud services tell you, without their marketing"
 company  = ["@dev"]                 # a list sully ships; see "Developer notifications" below
+kind     = "bulk"                   # notices from systems, not a person who works there
 when     = "last 7d"
 group_by = "company"
 
@@ -348,8 +349,10 @@ own with the same name adds to it:
 dev = ["ci.internal.example", "status.hosting.example"]
 ```
 
-The view leaves out newsletters and promotions, because the same companies also send marketing.
-That is the part that depends on the two kinds sully cannot recognise yet (section 6).
+The view takes only bulk mail, so a person who works at one of these companies and writes to you
+stays with your other mail from people. It leaves out newsletters and promotions, because the same
+companies also send marketing. That is the part that depends on the two kinds sully cannot
+recognise yet (section 6).
 
 Smaller views, each built on the big one:
 
