@@ -371,8 +371,8 @@ a single lookup on arrival time.
   person hides one by naming it in `views.skip`.
 - **R-CUR-2** The first set: by year, by month, by week, by sender, by company, from people,
   newsletters, promotions, receipts and money, subscriptions and renewals, travel, deliveries,
-  calendar invitations, attachments, security and sign-in codes, code hosting, waiting on a reply,
-  unread, and VIPs.
+  calendar invitations, attachments, security and sign-in codes, developer notifications, waiting on
+  a reply, unread, and VIPs.
 - **R-CUR-3** Each curated view must be defined with the same conditions a person can write, kept in
   a file a person can read. Where sully already has a tested way to recognise a kind of mail, the
   view reuses it. Two kinds have no tested rule today and need one: newsletters and promotions.

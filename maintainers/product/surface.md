@@ -144,7 +144,7 @@ One TOML file, `~/.config/sully/config.toml`. It holds no secrets.
 | `[engine]`, `[embed]`, `[tools]` | The model, search by meaning, and limits on tools | Stays |
 | `[review]`, `[obsidian]`, `[notion]` | The yearly review and where briefs go | Stays |
 | `[calendar]` | `week_starts`, `work_days` | New |
-| `[lists]` | Named lists of addresses to reuse in views, such as `vip` | New |
+| `[lists]` | Named lists of addresses or companies to reuse in views, such as `vip`. A list named like one sully ships, such as `dev`, adds to it | New |
 | `[views]` | `skip`: curated views to hide. In the 0.5.0 follow-up, `suggest`: `weekly` or `never` | New |
 | `[[view]]` | One block per view of your own | New |
 | `[inbox]` | Which accounts have a skip-the-Inbox rule, and which kind | New |
@@ -157,7 +157,7 @@ week_starts = "sunday"      # any day; the computer's region decides when left o
 work_days   = "mon-fri"
 
 [views]
-skip = ["code hosting"]
+skip = ["developer notifications"]
 
 [[view]]
 name     = "school"

@@ -73,7 +73,7 @@ Trash, junk and drafts are never in a view.
 | Key | Takes | Notes |
 | --- | --- | --- |
 | `when` | a period | Left out means all time. Section 5 |
-| `group_by` | `year`, `month`, `week`, `day`, `sender`, `company`, `none` | Left out means `none` |
+| `group_by` | `year`, `month`, `week`, `day`, `sender`, `company`, `list`, `none` | Left out means `none`. `list` groups by mailing list, which for a code host is one group per repository |
 | `sort` | `newest`, `oldest` | Left out means `newest` |
 | `limit` | a number | The most rows to show in each group |
 | `brief` | `true` or `false` | Show this view as a section of the brief, for the brief's span of time |
@@ -303,10 +303,14 @@ kind = "security"
 when = "last 7d"
 
 [[view]]
-name    = "code hosting"
-about   = "Notices from the places your code lives"
-company = ["codehost.example"]      # the shipped view lists the well-known services
-when    = "last 7d"
+name     = "developer notifications"
+about    = "What code hosts, build systems and cloud services tell you, without their marketing"
+company  = ["@dev"]                 # a list sully ships; see "Developer notifications" below
+when     = "last 7d"
+group_by = "company"
+
+[view.except]
+kind = ["newsletter", "promotion"]
 
 [[view]]
 name = "waiting on a reply"
@@ -326,8 +330,94 @@ Hiding a curated view:
 
 ```toml
 [views]
-skip = ["code hosting", "promotions"]
+skip = ["developer notifications", "promotions"]
 ```
+
+### Developer notifications
+
+For a person who writes software, one code host can send more mail than everyone else together:
+a message for every pull request, every build, every dependency update. The curated view gathers
+all of it in one place, and smaller views cut it by what happened.
+
+The services are a named list, `@dev`, that sully ships: the well-known code hosts, package
+registries, build and deploy services, cloud providers, and model and API providers. A list of your
+own with the same name adds to it:
+
+```toml
+[lists]
+dev = ["ci.internal.example", "status.hosting.example"]
+```
+
+The view leaves out newsletters and promotions, because the same companies also send marketing.
+That is the part that depends on the two kinds sully cannot recognise yet (section 6).
+
+Smaller views, each built on the big one:
+
+```toml
+[[view]]
+name     = "dev: builds and deploys"
+about    = "Build, test, publish and deploy results"
+use      = "developer notifications"
+group_by = "list"
+
+[[view.any]]
+to = ["ci_activity@noreply.github.com"]
+
+[[view.any]]
+subject = ["*run failed*", "*build failed*", "*deploy failed*", "*deployed*", "*successfully published*", "*pipeline*"]
+
+[[view]]
+name    = "dev: failures"
+about   = "Only what broke"
+use     = "dev: builds and deploys"
+subject = ["*failed*", "*failing*", "*error*"]
+when    = "last 24h"
+
+[[view]]
+name    = "dev: dependency updates"
+use     = "developer notifications"
+subject = ["*bump * from * to *", "*update dependency*", "*chore(deps)*", "*security update*"]
+
+[[view]]
+name  = "dev: needs me"
+about = "Where I was mentioned, assigned or asked to review"
+use   = "developer notifications"
+to    = ["mention@noreply.github.com", "assign@noreply.github.com", "review_requested@noreply.github.com"]
+
+[[view]]
+name = "dev: account and access"
+about = "New tokens, new apps, new sign-ins"
+use  = "developer notifications"
+kind = "security"
+
+[[view]]
+name = "dev: billing"
+use  = "developer notifications"
+kind = "receipt"
+
+[[view]]
+name    = "dev: one repository"
+list_id = ["*widgets.example-org.github.com*"]
+when    = "this week"
+```
+
+How the smaller views tell mail apart, using only facts in the index:
+
+| Signal | Where it is | Example |
+| --- | --- | --- |
+| Why you got it | A code host copies each notice to an address that names the reason. `to` matches copies | `ci_activity@`, `mention@`, `assign@`, `author@`, `state_change@`, `subscribed@`, `review_requested@`, `security_alert@` at `noreply.github.com` |
+| Which repository | The mailing list name on each notice | `widgets.example-org.github.com` |
+| What happened | The subject line, which these services write to a fixed shape | "Run failed", "Deploy failed for", "Successfully published", "Bump x from 1 to 2" |
+| Marketing or not | The kind of mail | Newsletters and promotions are left out |
+
+One limit to know about: a receipt for a developer service often comes from a payment company, not
+from the service. `kind = "receipt"` with a subject pattern such as `*receipt from*` in a view of
+your own catches those.
+
+This design came from reading the senders and subject lines of a real mailbox on 11 December 2026.
+Nothing from that mailbox is in this document. The reason addresses and the list name form are as
+that mail showed them and as the code host documents them. How sully stores a list name in its
+index was not checked, which is why the pattern above has a `*` at each end.
 
 ### Building on another view (U9, U13)
 

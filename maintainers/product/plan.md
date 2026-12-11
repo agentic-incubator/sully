@@ -74,7 +74,9 @@ agent can follow it alone, framed as situation, opportunity and impact.
 - **Do:** ship the first set of views as a readable definitions file inside the program, written as
   in the reference. Reuse the rules sully already has for bulk mail, receipts, security mail,
   travel, deliveries, recurring senders, calendar files and open conversations. Write and test two
-  new rules, for newsletters and for promotions (D6). Add `views.skip`.
+  new rules, for newsletters and for promotions (D6). Ship the `@dev` list of developer services
+  behind the "developer notifications" view, and let a person's own list of the same name add to
+  it. Add `views.skip`.
 - **Touches:** `internal/query`, `internal/recipe` for what the brief sections already recognise.
 - **Done when:** each curated view has a test on the made-up mailbox, and `sully view show <name>`
   prints a block that works when pasted into the settings file.
