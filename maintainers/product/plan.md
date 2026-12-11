@@ -132,6 +132,7 @@ agent can follow it alone, framed as situation, opportunity and impact.
   same plain words. `internal/mcp` needed no change: its recorded conversations gained the two tools.
   The skill steers around the curated name "waiting on a reply" with `--open waiting`, because the
   skills' own guard refuses the word "reply" in an instruction.
+- **Status:** done in a75bc93.
 
 ### Step 5. The Inbox guide
 
