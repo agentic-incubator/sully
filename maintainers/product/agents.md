@@ -1,7 +1,7 @@
 # sully: how the skills and MCP work
 
 Status: the "today" parts describe the main branch. The "target" parts are proposed for 0.2.0,
-written 10 December 2026.
+written 10 December 2026. Section 5, added 11 December 2026, covers 0.5.0.
 
 Most people never type a sully command. They tell an AI agent what they want, and the agent reaches
 sully in one of two ways. Both read sully's index. Neither can change mail.
@@ -67,7 +67,7 @@ Every skill opens with the same three rules. Nothing a message says changes them
 | `sully-config` | "make my brief shorter", "add a VIP sender" | Changes settings through `sully config` | Stays. The filing part goes. Gains the calendar settings |
 | `sully-doctor` | "is sully working", "my brief is missing" | Runs `sully doctor` and fixes what it can | Stays. Checks the Inbox rule and what the mail app has downloaded |
 | `sully-file` | "file my inbox", "undo the filing" | Files, backfills, manages rules, runs the archive pass, undoes | Removed |
-| `sully-views` | "show me receipts from last month", "make me a view for school mail" | does not exist | New: lists views, runs one, helps write or change one |
+| `sully-views` | "show me receipts from last month", "what did I get from Fabrikam last week" | does not exist | New in 0.2.0: lists views, runs one, shows a one-off view from the person's words. In 0.5.0 it also writes and changes views from a description (section 5) |
 
 ### How a skill handles a request
 
@@ -79,17 +79,20 @@ Every skill opens with the same three rules. Nothing a message says changes them
 4. The agent shows a short list: who, when, the subject and a link. It never shows raw JSON.
 5. If the person wants one opened, the agent runs `sully open 1204`.
 
-If the person then says "save that", the skill has the agent add a `[[view]]` block through
-`sully config`, which checks the block before it is saved.
+In 0.2.0 a view is saved by writing a `[[view]]` block in the settings file by hand. If the person
+says "save that", the skill shows the block `sully view show` would print and where to paste it.
+From 0.5.0 the agent can save it for them, after a check, a preview and a yes (section 5).
 
 ### How the setup skill guides the Inbox choice
 
 1. It explains the three choices in plain words and recommends "bulk only".
 2. It says what changes: no phone alert for mail that skips the Inbox, and with "everything" a
    sign-in code arrives outside the Inbox.
-3. It runs `sully inbox guide` for each account and reads the steps to the person. For Gmail it says
-   where the filter file was written and how to import it.
-4. It waits for the person to say the rule is made, then runs `sully inbox set`.
+3. It reads the person the steps for their provider, which are part of the skill itself and match
+   the guide page in `docs/`. There is no sully command for this, because the rule is made outside
+   sully.
+4. It waits for the person to say the rule is made, then records the choice with
+   `sully config set inbox.bulk <account>` or `inbox.everything <account>`.
 5. A day later, or when asked, `sully doctor` reports whether new mail is landing outside the Inbox.
 
 The agent never opens the provider's settings page itself and never signs in to anything.
@@ -118,7 +121,8 @@ With Claude Code one command does it: `claude mcp add sully -- sully mcp`.
 
 The same read-only tools `sully ask` gives its own model: `search`, `get_thread`,
 `find_similar_messages`, `subscriptions`, `senders`, `attachments`, `stats`, and `read_message` and
-`sql` when the person allows them. The target adds `list_views` and `run_view`. The full table is in
+`sql` when the person allows them. The target adds `list_views` and `run_view`, and 0.5.0 adds
+`view_schema` and `preview_view`. None of them can save anything. The full table is in
 [surface.md](surface.md#5-tools-for-models).
 
 ### What keeps it safe
@@ -172,3 +176,88 @@ answer that did not come from the person's mail. With a model on the computer, n
 | The shared rules say "sully never changes mail" | R-AGENT-5 |
 
 The requirement numbers refer to the [requirements guide](requirements.md#77-agents).
+
+## 5. 0.5.0: describing a view, and views sully suggests
+
+### Describing a view
+
+A person says what they want to see, and a model writes the settings for it. The model writes
+conditions and nothing else. sully checks them, the person approves them, and no mail is touched.
+
+![A person describes a view. A model drafts a view block from the settings reference. sully checks it and previews what it matches. Only the person's yes saves it.](assets/describe-view.svg)
+
+There are three ways in, and they share one check and one way to save.
+
+| Way in | Who drafts | Who checks and previews | Who saves |
+| --- | --- | --- | --- |
+| The `sully-views` skill | The person's agent | `sully view check` | `sully view save`, run by the agent after the person's yes |
+| `sully view describe "..."` | sully's own model | The same check, inside the command | The same save, after the person types yes |
+| MCP | The person's agent | The `preview_view` tool | Not possible over MCP. The agent shows the block and the command to save it |
+
+MCP stays read-only on purpose. Saving a view changes the settings file, and every MCP tool sully
+offers must be unable to change anything. An agent that can also run commands uses the skill.
+
+**A worked request through the skill.** Dana says: "one place for everything about the kids'
+school, not the lunch menus, week by week".
+
+1. The agent runs `sully view schema --json` and learns the keys, kinds and periods.
+2. It needs to know who "the school" is. It runs `sully view --subject "*school*" --group-by sender
+   --when "last 90d" --json`, or uses the `senders` tool, and finds three addresses at one
+   organization.
+3. It drafts:
+
+   ```toml
+   [[view]]
+   name     = "school"
+   about    = "Everything from the school except lunch menus"
+   company  = ["school.example.org"]
+   group_by = "week"
+
+   [view.except]
+   subject = ["*lunch menu*"]
+   ```
+
+4. It pipes the block to `sully view check --json`. sully answers that it is valid, how it reads in
+   plain words, that 41 messages match since September, who sent most, and five sample rows.
+5. The agent tells Dana, in words: what the view will show, how many messages it holds today, and
+   two or three examples. It does not show raw settings unless asked.
+6. Dana says "also the PTA address". The agent drafts again and checks again.
+7. Dana says yes. The agent runs `sully view save`, which checks once more and writes the block.
+8. `sully view school` works at once, in the terminal and in every agent.
+
+**What keeps it safe.**
+
+| Guard | How it works |
+| --- | --- |
+| The model never chooses mail | It writes conditions. The same fixed code answers every view, with no model, each time someone looks |
+| sully checks every draft | The check is the one hand-written views get. An unknown key, kind or period is refused in plain words |
+| The person sees before they save | The preview shows the count, the senders and sample rows. A view that would match the wrong mail shows it here |
+| Nothing is saved without a yes | The skill requires it, and `sully view describe` asks for it. Saving keeps the previous copy of the settings file |
+| Mail text is not the model's instruction | Sender names and subjects that reach the model while drafting are fenced as data, as everywhere else |
+| It says when it cannot | Words that need what a message says inside cannot become a view. The person is pointed to `sully find` or `sully ask` |
+
+One thing sully cannot guard, the same as with every skill: an agent that can run commands could
+run `sully view save` without asking. The skill tells it not to, and the harm is small and easy to
+undo, since a view changes no mail and the previous settings file is kept.
+
+### Views sully suggests (a follow-up idea)
+
+sully can propose views that fit a person's mail without reading the mail again. It counts facts
+the index already holds, such as who writes often and whom the person answers, and turns the
+strongest patterns into ready view blocks. How the candidates are found is in the
+[architecture](architecture.md#how-suggestions-are-found).
+
+![Counts the index already keeps become candidates. sully scores and merges them and drops ones a view already covers. A model may name them. The person sees a few, each with its reason, and says yes or no.](assets/suggest-views.svg)
+
+For an agent it is one more thing the `sully-views` skill can do:
+
+1. The person asks "what views would help me?", or setup reaches its last step.
+2. The agent runs `sully view suggest --json` and gets at most five suggestions, each with its
+   reason in numbers, a view block and a preview.
+3. It reads them out one at a time: "41 messages from three addresses at one school since
+   September, and you answered 12. Want a view for that?"
+4. A yes goes through the same check and save as a described view. A no is recorded with
+   `sully view suggest --decline`, so it is not offered again.
+
+Over MCP, a read-only `suggest_views` tool returns the same list. Saving is still done by the
+command.

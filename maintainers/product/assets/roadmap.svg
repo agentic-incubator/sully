@@ -1,28 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 250" width="920" height="250" role="img" aria-label="Three releases in order: 0.2.0 for Mac users with Apple Mail, 0.3.0 for Linux users, 0.4.0 for Windows users. Each needs its gate passed before release.">
-<title>Three releases in order: 0.2.0 for Mac users with Apple Mail, 0.3.0 for Linux users, 0.4.0 for Windows users. Each needs its gate passed before release.</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 250" width="920" height="250" role="img" aria-label="Four releases in order: 0.2.0 for Mac users with Apple Mail, 0.3.0 for Linux users, 0.4.0 for Windows users, and 0.5.0, where a person describes a view in their own words and sully writes the settings. Each has a gate before release.">
+<title>Four releases in order: 0.2.0 for Mac users with Apple Mail, 0.3.0 for Linux users, 0.4.0 for Windows users, and 0.5.0, where a person describes a view in their own words and sully writes the settings. Each has a gate before release.</title>
 <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#14213d"/></marker><marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a23b3b"/></marker></defs>
 <rect x="0" y="0" width="920" height="250" fill="#ffffff"/>
-<rect x="20" y="40" width="260" height="96" rx="6" fill="#dff1ef" stroke="#0b6e6e" stroke-width="2"/>
+<rect x="20" y="40" width="205" height="96" rx="6" fill="#dff1ef" stroke="#0b6e6e" stroke-width="2"/>
 <text x="34" y="73.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">0.2.0: Mac users</text>
 <text x="34" y="93.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">Apple Mail</text>
 <text x="34" y="110.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">Gmail and Outlook</text>
-<rect x="330" y="40" width="260" height="96" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
-<text x="344" y="73.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">0.3.0: Linux users</text>
-<text x="344" y="93.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">Thunderbird, or another reader</text>
-<text x="344" y="110.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">Gmail and Outlook</text>
-<rect x="640" y="40" width="260" height="96" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
-<text x="654" y="73.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">0.4.0: Windows users</text>
-<text x="654" y="93.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">the Outlook app, or a bundled service</text>
-<text x="654" y="110.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">Gmail and Outlook</text>
-<path d="M280 88H328" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
-<path d="M590 88H638" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
-<path d="M150 136V160" fill="none" stroke="#14213d" stroke-width="1.5"/>
-<text x="150" y="180" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">Gate: every capability has</text>
-<text x="150" y="197" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">a real run on a Mac</text>
-<path d="M460 136V160" fill="none" stroke="#14213d" stroke-width="1.5"/>
-<text x="460" y="180" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">Gate: discovery picks the reader,</text>
-<text x="460" y="197" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">then the same checklist passes</text>
-<path d="M770 136V160" fill="none" stroke="#14213d" stroke-width="1.5"/>
-<text x="770" y="180" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">Gate: discovery picks the reader,</text>
-<text x="770" y="197" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">then the same checklist passes</text>
+<rect x="245" y="40" width="205" height="96" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="259" y="73.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">0.3.0: Linux users</text>
+<text x="259" y="93.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">Thunderbird or another reader</text>
+<text x="259" y="110.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">Gmail and Outlook</text>
+<rect x="470" y="40" width="205" height="96" rx="6" fill="#ffffff" stroke="#14213d" stroke-width="1.5"/>
+<text x="484" y="73.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">0.4.0: Windows users</text>
+<text x="484" y="93.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">Outlook app or bundled service</text>
+<text x="484" y="110.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">Gmail and Outlook</text>
+<rect x="695" y="40" width="205" height="96" rx="6" fill="#fbefcf" stroke="#946200" stroke-width="1.5"/>
+<text x="709" y="73.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#14213d" text-anchor="start">0.5.0: Everyone</text>
+<text x="709" y="93.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">Describe a view in your words,</text>
+<text x="709" y="110.0" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="start">sully writes the settings</text>
+<path d="M225 88H243" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<path d="M450 88H468" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<path d="M675 88H693" fill="none" stroke="#14213d" stroke-width="1.5" marker-end="url(#ah)"/>
+<path d="M122 136V160" fill="none" stroke="#14213d" stroke-width="1.5"/>
+<text x="122" y="180" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">Gate: a real run of every</text>
+<text x="122" y="197" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">capability on a Mac</text>
+<path d="M347 136V160" fill="none" stroke="#14213d" stroke-width="1.5"/>
+<text x="347" y="180" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">Gate: discovery, then the</text>
+<text x="347" y="197" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">parity checklist passes</text>
+<path d="M572 136V160" fill="none" stroke="#14213d" stroke-width="1.5"/>
+<text x="572" y="180" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">Gate: discovery, then the</text>
+<text x="572" y="197" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">parity checklist passes</text>
+<path d="M797 136V160" fill="none" stroke="#14213d" stroke-width="1.5"/>
+<text x="797" y="180" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">Gate: no view is saved</text>
+<text x="797" y="197" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#55627a" text-anchor="middle">without the person&#x27;s yes</text>
 </svg>

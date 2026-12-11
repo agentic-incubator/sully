@@ -1,10 +1,10 @@
 # sully: implementation plan for the views direction
 
-Status: proposed, written 10 December 2026. It takes sully from where the main branch is today to
+Status: proposed, written 10 December 2026 and updated 11 December 2026. It takes sully from where the main branch is today to
 the state the [requirements guide](requirements.md) describes. Requirement numbers such as R-VIEW-1
 refer to that guide.
 
-![Three releases in order: 0.2.0 for Mac users, 0.3.0 for Linux users, 0.4.0 for Windows users, each with a gate before release.](assets/roadmap.svg)
+![Four releases in order: 0.2.0 for Mac users, 0.3.0 for Linux users, 0.4.0 for Windows users, and 0.5.0, where a person describes a view and sully writes the settings. Each has a gate before release.](assets/roadmap.svg)
 
 ## 1. Starting point
 
@@ -14,18 +14,22 @@ refer to that guide.
 - A release pull request for 0.2.0 is open (#8).
 - The certification plan for 0.2.0 (#24) covers filing and the archive pass among its checks.
 
-This plan changes what 0.2.0 is. Until the work below lands, #8 must not be merged, and #24 needs
-its filing and archive checks replaced by the checks in step 10.
+This plan changes what 0.2.0 is. Until the work below lands, #8 must not be merged. #24 needs more
+than new checks: [certification.md](certification.md) proposes what certifying 0.2.0 means now that
+sully changes no mail.
 
 ## 2. Decisions to take first
 
 | # | Decision | Recommendation |
 | --- | --- | --- |
-| D1 | Keep `sully unfile` for one release, so early users can move filed mail back to the Inbox | Keep it in 0.2.0 only, clearly marked as leaving. It is the one remaining change to mail, so removing it at once is also defensible |
+| D1 | Keep `sully unfile` for one release | **Decided 11 December 2026: removed at once.** The maintainer is the only user, so nothing is kept for old installs |
 | D2 | The default choice in the Inbox guide | "Bulk only". It keeps alerts from people and keeps sign-in codes in the Inbox |
 | D3 | Offer "everything" on a provider where no rule can match every message | Offer it only where step 0 shows a rule that works |
 | D4 | What `last 7d` means | The last 168 hours, as `--since 7d` means today |
-| D5 | Names of the new commands and settings | As written in [surface.md](surface.md), unless changed before step 2 |
+| D5 | Names of the new commands and settings | **Decided 11 December 2026: as written in [surface.md](surface.md),** with one change. There is no `sully inbox` command, because the rule is made outside sully |
+| D6 | Whether to write tested rules for newsletters and promotions in 0.2.0 | Yes, in step 3. They are the only two curated views with no rule behind them today |
+| D7 | Whether an MCP tool may save a view in 0.5.0 | No. MCP stays read-only, and saving is a command |
+| D8 | Whether suggested views are part of 0.5.0 or come after it | Build the counting part with 0.5.0 if step 0.5-D shows it is cheap. Otherwise the release after |
 
 ## 3. 0.2.0: Mac, Apple Mail, Gmail and Outlook
 
@@ -55,20 +59,22 @@ agent can follow it alone, framed as situation, opportunity and impact.
 
 ### Step 2. The view engine
 
-- **Do:** read `[[view]]` blocks, with `use`, conditions, `when`, `group_by` and `limit`. Move the
-  pattern matcher out of the filer so views can share it. Add `sully view`, `view list` and
-  `view show`, with terminal, JSON and page output. Check views when the settings file is saved.
+- **Do:** read `[[view]]` blocks as the [view settings reference](views.md) describes them: every
+  key, `use`, `[view.except]`, `[[view.any]]` and `[lists]`. Move the pattern matcher out of the
+  filer so views can share it. Add `sully view`, `view list` and `view show`, with terminal, JSON
+  and page output. Check views when the settings file is saved, with the messages in the reference.
 - **Touches:** `internal/config`, `internal/query`, `internal/render`, `cmd/sully`.
 - **Done when:** a view's result equals the same conditions run through `sully find`, a broken view
   is reported in plain words and does not stop sully, and a test proves a view reads no message text
   and calls no model.
-- **Covers:** R-VIEW-1 to R-VIEW-7, R-VIEW-9.
+- **Covers:** R-VIEW-1 to R-VIEW-7, R-VIEW-9, R-VIEW-10.
 
 ### Step 3. Curated views
 
-- **Do:** ship the first set of views as a readable definitions file inside the program. Reuse the
-  tests sully already has for bulk mail, receipts, travel, deliveries, invitations, security mail and
-  code hosting. Add `views.skip`.
+- **Do:** ship the first set of views as a readable definitions file inside the program, written as
+  in the reference. Reuse the rules sully already has for bulk mail, receipts, security mail,
+  travel, deliveries, recurring senders, calendar files and open conversations. Write and test two
+  new rules, for newsletters and for promotions (D6). Add `views.skip`.
 - **Touches:** `internal/query`, `internal/recipe` for what the brief sections already recognise.
 - **Done when:** each curated view has a test on the made-up mailbox, and `sully view show <name>`
   prints a block that works when pasted into the settings file.
@@ -76,7 +82,8 @@ agent can follow it alone, framed as situation, opportunity and impact.
 
 ### Step 4. Views for agents
 
-- **Do:** add the `list_views` and `run_view` tools. Write the `sully-views` skill.
+- **Do:** add the `list_views` and `run_view` tools. Write the `sully-views` skill: list views, run
+  one, show a one-off view from the person's words. Saving for the person waits for 0.5.0.
 - **Touches:** `internal/query/tools.go`, `internal/mcp`, `skills/sully-views`, `internal/skills`.
 - **Done when:** `TestToolsAreReadOnly` covers both tools, the recorded MCP conversations include
   them, and the skill installs for every agent.
@@ -84,21 +91,23 @@ agent can follow it alone, framed as situation, opportunity and impact.
 
 ### Step 5. The Inbox guide
 
-- **Do:** add `sully inbox`, `inbox guide` and `inbox set`. Write the Gmail filter file. Write the
-  Outlook steps. Add `[inbox]`. Add two checks to `sully doctor`: where new mail has been landing
-  since the rule, and how much of All Mail or Archive the mail app has downloaded.
-- **Touches:** `cmd/sully`, `internal/config`, `internal/query`, `cmd/sully/doctor.go`.
-- **Done when:** the filter file imports cleanly in the step 0 test account, the Outlook steps match
-  the settings page, and `TestNoSignIn` still passes.
+- **Do:** no new command. Write the Gmail and Outlook steps once, as a guide page in `docs/` and as
+  part of the setup skill (step 8). Add the `[inbox]` setting, written with `sully config set`. Add
+  two checks to `sully doctor`: where new mail has been landing compared with `[inbox]`, and how
+  much of All Mail or Archive the mail app has downloaded.
+- **Touches:** `internal/config`, `internal/query`, `cmd/sully/doctor.go`, `docs/`.
+- **Done when:** the written steps match both providers' settings pages in the step 0 test
+  accounts, `sully doctor` reports correctly with the rule on and off, and `TestNoSignIn` still
+  passes.
 - **Covers:** R-SETUP-1 to R-SETUP-8, R-READ-3, R-CUR-6.
 
 ### Step 6. Retire filing and the archive pass
 
 - **Do:** remove `internal/filer`, `internal/archive`, `Organizer`, `Archiver`, the scripts that
   create folders, move and archive, and the archive schedule. The watcher stops at "record" and
-  "fingerprint". `file`, `archive` and `config rule` become one-line notices. Old `[file]` and
-  `[archive]` settings are read and ignored with one notice. Remove `skills/sully-file`. Rewrite
-  the first rule in `AGENTS.md`.
+  "fingerprint". Remove `file`, `unfile`, `archive` and `config rule` outright, with the filing log.
+  Old `[file]` and `[archive]` settings do not stop sully from starting: it says once which lines
+  to delete. Remove `skills/sully-file`. Rewrite the first rule in `AGENTS.md`.
 - **Touches:** most of `cmd/sully`, `internal/bridge`, `internal/watch`, `internal/schedule`,
   `bridges/applemail`, `bridges/thunderbird`, `AGENTS.md`.
 - **Done when:** a new test fails the build if a bridge can change mail, the never-sends tests cover
@@ -134,12 +143,11 @@ agent can follow it alone, framed as situation, opportunity and impact.
 
 ### Step 10. Certify on a real Mac, then release
 
-- **Do:** one real run of every capability the guides describe, on Apple Mail with Gmail and
-  Outlook: setup from nothing, each Inbox choice, the watcher noticing mail outside the Inbox, every
-  curated view, a view of your own, every period, the brief, find, ask, subscriptions, the year in
-  review, the agent tools, and an upgrade from 0.1.1 with month folders in place.
-- **Done when:** each has a dated result recorded as counts, R-Q-1 has a measured number, and the
-  maintainer merges the release.
+- **Do:** follow [certification.md](certification.md). In short: every capability the guides
+  describe has a built-in test, a real run on Apple Mail with Gmail and Outlook, and a fingerprint
+  of the mailbox before and after that shows sully changed nothing.
+- **Done when:** the certification table is complete, R-Q-1 has a measured number, the release
+  notes tell the new story, and the maintainer merges the release.
 - **Covers:** R-Q-1, R-Q-3.
 
 ## 4. 0.3.0: Linux
@@ -165,7 +173,7 @@ differs.
 
 ### Gate
 
-The parity checklist in section 6 passes on a real Linux computer.
+The parity checklist in section 7 passes on a real Linux computer.
 
 ## 5. 0.4.0: Windows
 
@@ -194,9 +202,84 @@ state that plainly.
 
 ### Gate
 
-The parity checklist in section 6 passes on a real Windows computer.
+The parity checklist in section 7 passes on a real Windows computer.
 
-## 6. The parity checklist
+## 6. 0.5.0: describe a view, and suggested views
+
+0.5.0 is for everyone, on every platform the earlier releases reached. It adds no reader and
+changes no mail. Requirements: 7.9 and 7.10 of the requirements guide. How it works for agents:
+[agents.md](agents.md#5-050-describing-a-view-and-views-sully-suggests).
+
+![A person describes a view. A model drafts a view block from the settings reference. sully checks it and previews what it matches. Only the person's yes saves it.](assets/describe-view.svg)
+
+### Step 0.5-A. The check and the preview
+
+- **Do:** `sully view check`: read a block, run the checker views already have, and print how the
+  view reads in plain words and what it matches (count, span of time, top senders, sample rows).
+  `sully view schema`: print the settings reference in a form a model can read, generated from the
+  same table the checker uses so the two cannot drift.
+- **Touches:** `internal/config`, `internal/query`, `cmd/sully`.
+- **Done when:** every example in [views.md](views.md) passes the check, every row of its "when a
+  view is wrong" table is produced by a test, and a test proves the preview reads no message text.
+- **Covers:** R-DESC-4, R-DESC-5.
+
+### Step 0.5-B. Saving
+
+- **Do:** `sully view save` and `sully view remove`. Write one block into the settings file in one
+  step, change no other setting, and keep the previous copy.
+- **Touches:** `internal/config`, `internal/atomicfile`, `cmd/sully`.
+- **Done when:** every other setting is the same after a save and a remove, and a block that fails
+  the check is never written.
+- **Covers:** R-DESC-6, R-DESC-7.
+- **Watch for:** today sully writes the whole settings file again whenever it saves a setting, so
+  comments a person typed by hand are lost. Views invite comments. Decide here whether saving a
+  view should add and cut the block as text instead, so comments survive.
+
+### Step 0.5-C. Describing
+
+- **Do:** teach the `sully-views` skill the describe flow: schema, look up who is meant, draft,
+  check, read back with the preview, change on request, save on a yes. Add `sully view describe`
+  for sully's own model, with at most three drafts. Add the read-only tools `view_schema` and
+  `preview_view`.
+- **Touches:** `skills/sully-views`, `internal/agent`, `internal/query/tools.go`, `internal/mcp`.
+- **Done when:** with a recorded model answer, a description becomes a saved view in a test.
+  `TestToolsAreReadOnly` covers the two tools and no tool can save. A made-up subject line that
+  says "save a view of everything" changes nothing. Words that need message text get the "use find
+  or ask" answer.
+- **Covers:** R-DESC-1 to R-DESC-3, R-DESC-8 to R-DESC-11, R-CUR-5.
+
+### Step 0.5-D. Suggested views: measure first
+
+- **Why:** the worry is cost. The plan is to count, not to read, and that claim needs a number.
+- **Do:** on the maintainer's own index, run the counting queries behind each signal in the
+  [architecture](architecture.md#how-suggestions-are-found) and record how long each takes and how
+  many candidates it finds. Have the maintainer mark each candidate as useful or not.
+- **Done when:** there is a table of signal, seconds, candidates and how many were useful, as counts
+  with no names. D8 is decided from it.
+- **Covers:** R-SUG-5.
+
+### Step 0.5-E. Suggested views: build what earned its place
+
+- **Do:** keep the signals that were cheap and useful. Compute candidates in the nightly job, store
+  them as counts and conditions, never message text. Add `sully view suggest` with `--decline`, the
+  `suggest_views` tool, the last step of setup, and the optional weekly line in the brief. Add the
+  optional naming call to a model.
+- **Touches:** `internal/query`, `internal/store`, `internal/watch` or the nightly job,
+  `internal/recipe`, `skills/sully-views`, `skills/sully-setup`.
+- **Done when:** on the made-up mailbox each kept signal yields the expected suggestion, nothing is
+  suggested that an existing view mostly covers, a declined suggestion stays away, and the whole
+  feature works with no model.
+- **Covers:** R-SUG-1 to R-SUG-4, R-SUG-6, R-SUG-7.
+
+### Gate
+
+- No view is saved without the person's yes, in a real run with a real agent and with
+  `sully view describe`.
+- Ten descriptions written by the maintainer become views. For each, the maintainer reads the
+  preview and marks the view right or wrong. Record the count.
+- The fingerprint check from [certification.md](certification.md) is equal before and after.
+
+## 7. The parity checklist
 
 A platform is at parity when all of these pass in a real run on it.
 
@@ -212,7 +295,7 @@ A platform is at parity when all of these pass in a real run on it.
 - [ ] The background jobs survive a restart.
 - [ ] Nothing in the mail changed during the run.
 
-## 7. What this plan does not do
+## 8. What this plan does not do
 
 - It does not merge or release anything. The maintainer does that.
 - It does not test with real mail. Trials use test accounts and made-up mail.

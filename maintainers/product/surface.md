@@ -1,7 +1,8 @@
 # sully: commands and API
 
-Status: proposed, written 10 December 2026. "Today" means the main branch. "Target" means 0.2.0
-after filing is retired. New names are proposals until they are built.
+Status: proposed, written 10 December 2026 and updated 11 December 2026. "Today" means the main
+branch. "Target" means 0.2.0 after filing is retired. The maintainer agreed the new names on
+11 December 2026. Nothing new here is built yet.
 
 sully has no network API and no library for other programs. Its whole surface is five things:
 
@@ -43,24 +44,24 @@ The skills are instructions that drive the commands. They are described in [agen
 | Command | Today | Target |
 | --- | --- | --- |
 | `sully file` | File mail into Year/Month folders | Retired |
-| `sully unfile` | Move filed mail back | Retired, unless kept for one release (see the plan) |
+| `sully unfile` | Move filed mail back | Retired |
 | `sully archive` | Take filed mail out of a Gmail Inbox | Retired |
 | `sully config rule list`, `add`, `remove` | Manage filing rules | Retired |
 | `sully watch` | Record new mail and file what is due | Changes: records only |
 
-A retired command stays as a name for one release. It changes nothing and prints one line that says
-filing is gone and points to views.
+Retired commands are removed outright in 0.2.0, `sully unfile` included. The maintainer is the only
+user today, so nothing is kept for old installs. `sully help` no longer lists them.
 
-### The Inbox guide (new)
+### The skip-the-Inbox rule (no command)
 
-| Command | What it does |
+The rule is made by the person on Gmail's or Outlook's own settings page, outside sully. So sully
+has no command for it. Its three parts live in places that already exist:
+
+| Part | Where it lives |
 | --- | --- |
-| `sully inbox` | Show, per account, the choice made (everything, bulk only, left alone) and where new mail has been landing |
-| `sully inbox guide --account EMAIL --mode everything\|bulk\|none` | Print the steps for that provider. For Gmail, also write the filter file to import |
-| `sully inbox set --account EMAIL --mode M` | Record the choice after the person has made the rule at the provider |
-
-None of these signs in or changes mail. The person creates the rule on the provider's own settings
-page.
+| The steps to make, change or remove the rule | The `sully-setup` skill, and a guide page in `docs/` |
+| The choice made for each account | The `[inbox]` setting, written with `sully config set` |
+| Whether the rule is working | `sully doctor`, which compares where new mail has been landing with the choice |
 
 ### Views (new)
 
@@ -73,9 +74,26 @@ page.
 | `sully view <name> --page` | Write the view as a page beside your briefs |
 | `sully view show <name>` | Print the view's definition, ready to copy into the settings file |
 
+Added in 0.5.0, for describing a view in your own words:
+
+| Command | What it does |
+| --- | --- |
+| `sully view schema` | Print the settings reference a model needs to write a view: every key, every kind, every period |
+| `sully view check` | Read a `[[view]]` block, say in plain words whether it is valid, and preview what it matches. Saves nothing |
+| `sully view save` | Check a block again and write it into the settings file. `--replace` changes a view that exists |
+| `sully view remove <name>` | Take one of your views out of the settings file |
+| `sully view describe "words"` | Draft a view from your words with sully's own model, show it and its preview, and save it only when you say yes |
+
+A follow-up idea for 0.5.0, not yet agreed:
+
+| Command | What it does |
+| --- | --- |
+| `sully view suggest` | List a few views that would fit your mail, each with its reason in numbers and a preview. `--decline <name>` stops one being offered again |
+
 Conditions on the command line: `--from`, `--to`, `--company`, `--label`, `--list`, `--subject`,
-`--account`, `--folder`, `--unread`, `--flagged`, `--has-attachment`, `--bulk`, `--personal`.
-Periods are listed in the [requirements guide](requirements.md#74-periods).
+`--account`, `--folder`, `--direction`, `--kind`, `--unread`, `--flagged`, `--answered`,
+`--has-attachment`, `--attachment-kind`, `--open`. They mirror the keys in the
+[view settings reference](views.md), which also lists the periods.
 
 ### Finding and asking
 
@@ -106,9 +124,9 @@ Periods are listed in the [requirements guide](requirements.md#74-periods).
 | `sully schedule install`, `remove`, `show` | Background jobs | Changes: no archive job |
 | `sully config path`, `show`, `get`, `set`, `edit` | Settings | Stays. New keys below |
 | `sully skills install`, `uninstall`, `list` | Give an agent sully's skills | Stays |
-| `sully mcp` | The server for agents | Stays. Two more tools |
+| `sully mcp` | The server for agents | Stays. Two more tools in 0.2.0, two more in 0.5.0 |
 | `sully forget` | Empty the index of some mail. The mail stays | Stays |
-| `sully doctor` | Check every part and say what to fix | Changes: drops filing checks, adds the Inbox rule and download checks |
+| `sully doctor` | Check every part and say what to fix | Changes: drops filing checks and the Accessibility check. Adds two: where new mail is landing compared with the `[inbox]` setting, and how much the mail app has downloaded |
 | `sully version` | Print the version | Stays |
 
 ## 3. The settings file
@@ -118,17 +136,18 @@ One TOML file, `~/.config/sully/config.toml`. It holds no secrets.
 | Section | Holds | Target |
 | --- | --- | --- |
 | `[accounts]` | `use`, `client` | Stays |
-| `[file]`, `[[file.rule]]` | `delay`, `folders`, `keep_unread`, `sent`, `batch`, and the rules | Retired. Read and ignored, with one notice |
-| `[archive]` | `every`, `at`, `day` | Retired. Read and ignored, with one notice |
+| `[file]`, `[[file.rule]]` | `delay`, `folders`, `keep_unread`, `sent`, `batch`, and the rules | Retired. sully still starts, and says once which lines to delete |
+| `[archive]` | `every`, `at`, `day` | Retired, the same way |
 | `[watch]` | `poll`, `idle_poll`, `idle_after` | Stays |
 | `[brief]` | `every`, `at`, `days`, `quiet`, `skip`, `length`, `deliver`, `order`, `output_dir`, `my_names`, and a table per section | Stays |
 | `[rhythms]` | The weekly and monthly briefs and the yearly review | Stays |
 | `[engine]`, `[embed]`, `[tools]` | The model, search by meaning, and limits on tools | Stays |
 | `[review]`, `[obsidian]`, `[notion]` | The yearly review and where briefs go | Stays |
 | `[calendar]` | `week_starts`, `work_days` | New |
-| `[views]` | `skip`: curated views to hide | New |
+| `[lists]` | Named lists of addresses to reuse in views, such as `vip` | New |
+| `[views]` | `skip`: curated views to hide. In the 0.5.0 follow-up, `suggest`: `weekly` or `never` | New |
 | `[[view]]` | One block per view of your own | New |
-| `[inbox]` | The choice per account: `everything`, `bulk` or `none` | New |
+| `[inbox]` | Which accounts have a skip-the-Inbox rule, and which kind | New |
 
 The new parts, as a person would write them:
 
@@ -152,29 +171,28 @@ name = "receipts last month"
 use  = "receipts"
 when = "last month"
 
+[lists]
+vip = ["boss@example.com", "*@family.example"]
+
 [inbox]
-"dana@example.com"  = "bulk"
-"dana@example.net"  = "everything"
+bulk       = ["dana@example.com"]   # a rule at the provider makes bulk mail skip the Inbox here
+everything = ["dana@example.net"]   # a rule makes all mail skip the Inbox here
 ```
 
-Keys of a `[[view]]` block:
+`[inbox]` changes nothing at the provider. It is a note of what the person set up there, so the
+brief and `sully doctor` describe the Inbox correctly. An account in neither list is left alone.
+It is written like any setting: `sully config set inbox.bulk dana@example.com`.
 
-| Key | Takes | Notes |
-| --- | --- | --- |
-| `name` | text | Required and unique |
-| `use` | the name of another view | Start from that view's conditions |
-| `from`, `to` | patterns | An address or a pattern |
-| `company` | patterns | The sender's company domain, such as `fabrikam.example` |
-| `label` | patterns | A Gmail label or an Outlook category |
-| `list_id` | patterns | A mailing list |
-| `subject` | patterns | |
-| `account` | an address, `gmail` or `outlook` | |
-| `folder` | a folder, or a kind: `inbox`, `sent`, `archive` | |
-| `unread`, `flagged`, `has_attachment` | `true` or `false` | |
-| `kind` | `bulk` or `personal` | Mail sent by systems to many people, or the rest |
-| `when` | a period | Left out means all time |
-| `group_by` | `year`, `month`, `week`, `day`, `sender`, `company`, `none` | |
-| `limit` | a number | Rows per group |
+The keys of a `[[view]]` block, in short. The [view settings reference](views.md) has every key,
+how they combine, the kinds of mail, the messages for a broken view, and an example for every use
+case.
+
+| Group | Keys |
+| --- | --- |
+| Name | `name`, `about`, `use` |
+| Which mail | `from`, `to`, `company`, `subject`, `list_id`, `label`, `account`, `folder`, `direction`, `kind`, `unread`, `flagged`, `answered`, `has_attachment`, `attachment_kind`, `attachment_name`, `open`, `sender` |
+| When and how | `when`, `group_by`, `sort`, `limit`, `brief` |
+| Shaping | `[view.except]` to leave mail out, `[[view.any]]` for alternatives, `"@list"` for a named list |
 
 Several values in one key mean "any of these". Several keys mean "all of these".
 
@@ -211,6 +229,42 @@ Proposed for `sully view <name> --json`:
 Each entry of `messages` is the same summary `sully find` prints. The example shows two of its
 fields.
 
+Proposed for `sully view check --json` in 0.5.0, the check and preview a drafted view gets before a
+person is asked to say yes:
+
+```json
+{
+  "valid": true,
+  "problems": [],
+  "reads_as": "Mail from anyone at school.example.org or pta@example.net, this month, by week, leaving out subjects with \"lunch menu\".",
+  "preview": {
+    "count": 41,
+    "first": "2026-09-03", "last": "2026-12-09",
+    "top_senders": [ { "name": "School Office", "count": 22 } ],
+    "sample": [ { "id": 1310, "subject": "Winter concert", "from": "School Office", "date": "2026-12-08" } ]
+  }
+}
+```
+
+When `valid` is false, `problems` holds the plain-words messages from the
+[view settings reference](views.md#9-when-a-view-is-wrong) and there is no preview.
+
+Proposed for `sully view suggest --json` in the 0.5.0 follow-up:
+
+```json
+{
+  "suggestions": [
+    {
+      "name": "school",
+      "reason": "41 messages from 3 addresses at one organization since September. You answered 12.",
+      "signal": "organization",
+      "view": "[[view]]\nname = \"school\"\ncompany = [\"school.example.org\"]\n",
+      "preview": { "count": 41 }
+    }
+  ]
+}
+```
+
 ## 5. Tools for models
 
 `sully ask` and `sully mcp` offer the same tools. Every tool is read-only and runs on a read-only
@@ -229,6 +283,12 @@ connection to the index.
 | `sql` | One read-only query on the index. Off unless `tools.sql` is on | Stays |
 | `list_views` | Every view with its one-line description | New |
 | `run_view` | A view's result, with an optional period and grouping | New |
+| `view_schema` | The settings reference a model needs to write a view | New in 0.5.0 |
+| `preview_view` | Whether a drafted view is valid, and what it would match. Saves nothing | New in 0.5.0 |
+| `suggest_views` | A few suggested views with their reasons | 0.5.0 follow-up idea |
+
+No tool saves a view. Saving changes the settings file, so it is done by the `sully view save`
+command, which a skill can run and an MCP tool cannot.
 
 Limits that apply to every tool: `tools.max_calls` (12 lookups for one question),
 `tools.result_limit` (20 rows for one lookup) and `tools.read_max_chars` (8,000 characters of one
@@ -241,7 +301,7 @@ message).
 | Briefs, reviews and pages | `~/Documents/sully`, or the folder, Obsidian vault or Notion page chosen | Stays. View pages are saved here too |
 | Settings | `~/.config/sully/config.toml` | Stays |
 | The index | `~/.local/share/sully/sully.db`, readable by the user only | Stays |
-| The Gmail filter file | none | New: written to the brief folder by `sully inbox guide`, for the person to import |
+| The settings file before the last saved view | none | New in 0.5.0: one previous copy beside the settings file, kept by `sully view save` |
 | The mail | In the mail app, and at Gmail or Outlook | Never touched |
 
 ## 7. Inside the program

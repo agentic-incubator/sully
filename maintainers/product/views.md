@@ -1,0 +1,453 @@
+# sully: the view settings reference
+
+Status: proposed, written 11 December 2026. Nothing here is built yet. This is the full shape of the
+settings that describe a view, with one worked example for every use case in the
+[requirements guide](requirements.md). It is the contract three things rely on: a person writing a
+view by hand (0.2.0), the curated views sully ships (0.2.0), and a model that drafts a view from a
+person's own words (0.5.0).
+
+A view never moves or changes mail. It is a saved question: which mail, from when, shown how.
+
+## 1. Where views are written
+
+Everything lives in the one settings file, `~/.config/sully/config.toml`.
+
+| Section | Holds |
+| --- | --- |
+| `[calendar]` | When your week starts and which days you work |
+| `[lists]` | Named lists of addresses you can reuse in any view, such as your VIPs |
+| `[views]` | Which curated views to hide |
+| `[[view]]` | One block per view of your own |
+
+The curated views are written in exactly the same form and kept in a file inside the program.
+`sully view show <name>` prints any of them, ready to copy and change.
+
+## 2. The smallest view
+
+```toml
+[[view]]
+name = "fabrikam"
+from = ["*@fabrikam.example"]
+```
+
+`sully view fabrikam` then lists every message from that company, newest first, each with a link
+that opens it in the mail app.
+
+## 3. Every key
+
+A `[[view]]` block answers five questions. Every key except `name` is optional.
+
+### What is it called
+
+| Key | Takes | Notes |
+| --- | --- | --- |
+| `name` | text | Required. Unique among your views and the curated ones. It is what you type and what an agent says |
+| `about` | text | One line for `sully view list` and for agents choosing a view |
+| `use` | a view name, or a list of names | Start from another view. A list means mail in any of them |
+
+### Which mail
+
+| Key | Takes | Matches |
+| --- | --- | --- |
+| `from` | patterns | The sender's address |
+| `to` | patterns | Any address the mail was sent to, copies included. Useful for an alias such as `dana+shop@example.com` |
+| `company` | patterns | The sender's company domain. `fabrikam.example` covers `news.fabrikam.example` and `billing.fabrikam.example` |
+| `subject` | patterns | The subject line |
+| `list_id` | patterns | A mailing list's own name |
+| `label` | patterns | A Gmail label or an Outlook category |
+| `account` | an address, `gmail` or `outlook` | One of your accounts, or every account at one provider |
+| `folder` | a folder name, or `inbox`, `sent`, `archive` | Where the mail is now |
+| `direction` | `received`, `sent`, `both` | Left out means `received` |
+| `kind` | one or more kinds from section 6 | What sort of mail it is |
+| `unread`, `flagged`, `answered` | `true` or `false` | The marks your mail app keeps |
+| `has_attachment` | `true` or `false` | |
+| `attachment_kind` | `pdf`, `image`, `document`, `spreadsheet`, `presentation`, `archive`, `calendar`, `audio`, `video` | The kind of file attached |
+| `attachment_name` | patterns | The attached file's name, such as `*statement*.pdf` |
+| `open` | `waiting` or `needs-you` | A conversation where you wrote last and got no answer, or where someone is waiting on you |
+| `sender` | `answered`, `new`, `unopened` | What sully knows about the sender: you have answered them, they first wrote in the last 30 days, or you rarely open their mail |
+
+Trash, junk and drafts are never in a view.
+
+### From when, and shown how
+
+| Key | Takes | Notes |
+| --- | --- | --- |
+| `when` | a period | Left out means all time. Section 5 |
+| `group_by` | `year`, `month`, `week`, `day`, `sender`, `company`, `none` | Left out means `none` |
+| `sort` | `newest`, `oldest` | Left out means `newest` |
+| `limit` | a number | The most rows to show in each group |
+| `brief` | `true` or `false` | Show this view as a section of the brief, for the brief's span of time |
+
+### Two ways to shape a view further
+
+`[view.except]` takes the same "which mail" keys and removes what they match.
+`[[view.any]]` holds alternatives: the mail must match at least one of them.
+
+```toml
+[[view]]
+name = "school"
+from = ["*@school.example.org"]
+
+[view.except]
+subject = ["*lunch menu*"]
+```
+
+## 4. How conditions combine
+
+- **Several values in one key mean any of them.** `from = ["a@example.com", "b@example.com"]` is
+  mail from either.
+- **Several keys mean all of them.** `from` plus `subject` is mail from that sender with that
+  subject.
+- **`[[view.any]]` blocks are alternatives.** The top-level keys must all match, and so must at
+  least one `any` block.
+- **`[view.except]` is taken away last.**
+- **A pattern** is plain text where `*` stands for anything. Letter case is ignored.
+  `*@fabrikam.example` is anyone at that company. `*invoice*` is any subject with that word.
+- **`@name`** in `from`, `to` or `company` stands for a list in `[lists]`.
+- **`use`** brings in another view's conditions. Your own keys then narrow it, and your `when`,
+  `group_by`, `sort` and `limit` replace its own.
+
+A view cannot test the text inside a message, and it cannot ask a model anything. That is on
+purpose: every view is answered from the index in one lookup, and a person can read exactly why a
+message is in it. To find mail by what it says, use `sully find` or `sully ask`.
+
+## 5. Periods
+
+Every period becomes one start and one end in your time zone.
+
+| Written as | Means |
+| --- | --- |
+| `2026` | the calendar year |
+| `2026-12` | the calendar month |
+| `2026-12-10` | the calendar day |
+| `2026-12-01..2026-12-07` | from the first day through the last |
+| `today`, `yesterday` | that calendar day |
+| `this week`, `last week` | a week starting on your chosen day |
+| `week of 2026-12-07` | seven days starting that day |
+| `work week`, `last work week` | your work days in this or last week |
+| `this month`, `last month`, `this year`, `last year` | the calendar period |
+| `last 7d`, `last 24h`, `last 30d` | counted back from this minute |
+
+```toml
+[calendar]
+week_starts = "sunday"     # any day of the week
+work_days   = "mon-fri"    # a range, or a list such as "sun,mon,tue,wed,thu"
+```
+
+Left out, `week_starts` follows the computer's region and `work_days` is Monday to Friday. Weeks
+are named by their first day, never by a week number.
+
+## 6. Kinds of mail
+
+`kind` names a sort of mail sully can recognise from facts in the index: the headers a sender set,
+the sender's address, the subject line and what is attached. A kind is a fixed, tested rule in the
+program, not a model's opinion.
+
+| Kind | What it means | Recognised by sully today |
+| --- | --- | --- |
+| `personal` | Written by a person to you | Yes, as "not bulk" |
+| `bulk` | Sent by a system to many people: list mail, automated mail | Yes |
+| `receipt` | Receipts, invoices, payment notices | Yes |
+| `security` | Sign-in codes, password and account alerts | Yes |
+| `travel` | Bookings, tickets, itineraries | Yes |
+| `delivery` | Shipping and delivery notices | Yes |
+| `subscription` | A sender that keeps writing or keeps charging | Yes, per sender |
+| `invitation` | Mail carrying a calendar invitation | Yes, from the attached calendar file |
+| `newsletter` | Bulk mail you read: steady, from a list, not selling | No. Needs a definition and tests |
+| `promotion` | Bulk mail that sells: offers, sales, coupons | No. Needs a definition and tests |
+
+"Yes" means the main branch has a tested rule that the brief or the senders page uses now. The two
+"No" rows are the only new recognisers the curated set needs. Until they exist, those two curated
+views can be written with `kind = "bulk"` plus subject patterns, and they will be rougher.
+
+## 7. Named lists
+
+```toml
+[lists]
+vip    = ["boss@example.com", "*@family.example"]
+school = ["*@school.example.org", "pta@example.net"]
+```
+
+A list is used as `"@vip"` wherever addresses go. sully's existing VIP setting for the brief becomes
+the `vip` list, so there is one place to name the people who matter.
+
+## 8. A view for every use case
+
+Each block below works on its own. The use case numbers are from the
+[requirements guide](requirements.md#5-use-cases).
+
+### By time (U5, U6, U7)
+
+```toml
+[[view]]
+name     = "this year by month"
+when     = "this year"
+group_by = "month"
+
+[[view]]
+name = "december 2026"
+when = "2026-12"
+
+[[view]]
+name     = "this week"
+about    = "My week, starting on the day set in [calendar]"
+when     = "this week"
+group_by = "day"
+
+[[view]]
+name = "last seven days"
+when = "last 7d"
+
+[[view]]
+name     = "work week from people"
+kind     = "personal"
+when     = "work week"
+group_by = "day"
+
+[[view]]
+name = "the week we moved"
+when = "week of 2026-03-02"
+```
+
+### By who (U8)
+
+```toml
+[[view]]
+name     = "fabrikam this year"
+company  = ["fabrikam.example"]
+when     = "this year"
+group_by = "month"
+
+[[view]]
+name      = "with priya"
+about     = "Everything between Priya and me, both ways"
+from      = ["priya@example.com"]
+direction = "both"
+
+[[view]]
+name     = "vips"
+from     = ["@vip"]
+when     = "last 30d"
+
+[[view]]
+name     = "people I answer"
+kind     = "personal"
+sender   = "answered"
+when     = "this month"
+group_by = "sender"
+
+[[view]]
+name = "shopping alias"
+to   = ["dana+shop@example.com"]
+```
+
+### By kind (U9, the curated set)
+
+These are the curated views as they would ship. A person can copy any of them and change it.
+
+```toml
+[[view]]
+name  = "from people"
+kind  = "personal"
+when  = "last 7d"
+
+[[view]]
+name     = "newsletters"
+kind     = "newsletter"
+when     = "last 7d"
+group_by = "sender"
+
+[[view]]
+name     = "promotions"
+kind     = "promotion"
+when     = "last 7d"
+group_by = "company"
+
+[[view]]
+name     = "receipts"
+about    = "Receipts, invoices and payment notices"
+kind     = "receipt"
+when     = "this month"
+group_by = "company"
+
+[[view]]
+name     = "subscriptions"
+kind     = "subscription"
+when     = "last 30d"
+group_by = "sender"
+
+[[view]]
+name = "travel"
+kind = "travel"
+when = "this year"
+
+[[view]]
+name = "deliveries"
+kind = "delivery"
+when = "last 30d"
+
+[[view]]
+name = "invitations"
+kind = "invitation"
+when = "last 30d"
+
+[[view]]
+name            = "attachments"
+has_attachment  = true
+when            = "last 30d"
+group_by        = "sender"
+
+[[view]]
+name = "security"
+kind = "security"
+when = "last 7d"
+
+[[view]]
+name    = "code hosting"
+about   = "Notices from the places your code lives"
+company = ["codehost.example"]      # the shipped view lists the well-known services
+when    = "last 7d"
+
+[[view]]
+name = "waiting on a reply"
+open = "waiting"
+
+[[view]]
+name = "needs you"
+open = "needs-you"
+
+[[view]]
+name   = "unread"
+unread = true
+when   = "last 30d"
+```
+
+Hiding a curated view:
+
+```toml
+[views]
+skip = ["code hosting", "promotions"]
+```
+
+### Building on another view (U9, U13)
+
+```toml
+[[view]]
+name = "receipts last month"
+use  = "receipts"
+when = "last month"
+
+[[view]]
+name     = "money this year"
+about    = "For tax time: receipts and statements, by month"
+use      = ["receipts", "statements"]
+when     = "this year"
+group_by = "month"
+
+[[view]]
+name            = "statements"
+attachment_kind = "pdf"
+attachment_name = ["*statement*"]
+```
+
+### A view of your own (U10)
+
+```toml
+[[view]]
+name     = "school"
+about    = "Everything from the school except lunch menus"
+from     = ["@school"]
+when     = "this month"
+group_by = "week"
+brief    = true
+
+[view.except]
+subject = ["*lunch menu*"]
+```
+
+### A project or an event, from several kinds of sender
+
+```toml
+[[view]]
+name = "house move"
+when = "2026-02-01..2026-06-30"
+
+[[view.any]]
+company = ["movers.example", "utility.example"]
+
+[[view.any]]
+subject = ["*lease*", "*change of address*"]
+
+[[view.any]]
+from = ["agent@lettings.example"]
+```
+
+### Mail you could let go of (U14)
+
+```toml
+[[view]]
+name     = "never opened"
+about    = "Bulk senders whose mail I rarely open"
+kind     = "bulk"
+sender   = "unopened"
+when     = "last 30d"
+group_by = "sender"
+```
+
+### One account, or one place
+
+```toml
+[[view]]
+name    = "outlook inbox this week"
+account = "outlook"
+folder  = "inbox"
+when    = "this week"
+
+[[view]]
+name      = "what I sent last week"
+direction = "sent"
+when      = "last week"
+group_by  = "day"
+```
+
+### A one-off from an agent (U11)
+
+Nothing is saved. The agent passes the same keys on the command line or to the `run_view` tool:
+
+```
+sully view --from "*@fabrikam.example" --when "last week" --group-by day --json
+```
+
+## 9. When a view is wrong
+
+sully checks every view when the settings file is saved and again when it starts. A broken view is
+reported in plain words and skipped. It never stops sully.
+
+| What is wrong | What sully says |
+| --- | --- |
+| A key it does not know | `view "school": "form" is not a setting. Did you mean "from"?` |
+| A period it cannot read | `view "school": "lats week" is not a period. Try "last week" or "2026-12".` |
+| A kind it does not know | `view "money": "bills" is not a kind of mail. The kinds are: personal, bulk, receipt, ...` |
+| Two views with one name | `Two views are called "school". Rename one.` |
+| `use` names a missing view | `view "money": there is no view called "statments".` |
+| Views that use each other in a circle | `view "a" uses "b", and "b" uses "a".` |
+| A list that is not defined | `view "vips": there is no list called "vip" in [lists].` |
+| No condition and no period | `view "all": this would show every message. Add a condition or a period.` |
+| A name a curated view has | `"receipts" is a curated view. Pick another name, or add it to views.skip first.` |
+
+## 10. Where each key comes from
+
+| Key | The index already holds the fact | First needed in |
+| --- | --- | --- |
+| `from`, `to`, `company`, `subject`, `list_id`, `label`, `account`, `folder` | Yes | 0.2.0 |
+| `unread`, `flagged`, `answered`, `has_attachment`, `attachment_kind`, `attachment_name` | Yes | 0.2.0 |
+| `direction` | Yes, from the folder kind and your own addresses | 0.2.0 |
+| `kind`, except `newsletter` and `promotion` | Yes, as tested rules the brief uses | 0.2.0 |
+| `kind = "newsletter"`, `kind = "promotion"` | No rule yet | 0.2.0, for two curated views |
+| `open` | Yes, the brief's "waiting on" and "needs you" rules | 0.2.0 |
+| `sender` | Yes, the per-sender counts rebuilt each night | 0.2.0 if cheap, otherwise later |
+| `when`, `group_by`, `sort`, `limit` | Yes, arrival time is indexed | 0.2.0 |
+| `use`, `[view.except]`, `[[view.any]]`, `[lists]`, `about`, `brief` | Settings only | 0.2.0 |
+
+"The index already holds the fact" was read from the schema and the query code on the main branch.
+It was not run against a real mailbox for this document.

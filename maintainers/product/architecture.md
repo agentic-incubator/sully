@@ -107,8 +107,74 @@ Nothing changes here, and one thing becomes simpler.
 - **`sully ask`** gives a model a short list of read-only tools and a budget of calls.
 - **`sully mcp`** gives the person's own agent the same tools.
 - **The brief writer** gets no tools at all.
-- **Views use no model.** A model may suggest a condition for a view, such as a new delivery
-  company, and the person approves it before it is saved.
+- **Views use no model.** Showing a view is one lookup by fixed code, every time.
+- **From 0.5.0 a model may write a view's settings,** from a person's own words. It writes
+  conditions and never chooses mail. sully checks the draft with no model, previews what it
+  matches, and saves it only when the person says yes.
+
+![A person describes a view. A model drafts a view block from the settings reference. sully checks it and previews what it matches. Only the person's yes saves it.](assets/describe-view.svg)
+
+| Part of describing a view | Who does it | Uses a model |
+| --- | --- | --- |
+| Turn words into a `[[view]]` block | The person's agent, or sully's own model in `sully view describe` | Yes |
+| Check every key, kind and period | sully, with the checker hand-written views get | No |
+| Preview: count, senders, sample rows | sully, from the index | No |
+| Decide | The person | No |
+| Save | `sully view save`, a command. Never an MCP tool | No |
+| Show the view, today and every day after | sully, from the saved conditions | No |
+
+### How suggestions are found
+
+A follow-up idea for 0.5.0, not yet agreed. Reading every message with a model to work out what
+views a person might want would be slow and costly. sully does not need to. The index already keeps
+counts that show how a person's mail is shaped, and most good views follow from them.
+
+![Counts the index already keeps become candidates. sully scores and merges them and drops ones a view already covers. A model may name them. The person sees a few, each with its reason, and says yes or no.](assets/suggest-views.svg)
+
+**Step 1. Count.** Each signal is a grouping over facts the index holds. None reads message text.
+
+| Signal | The pattern | Becomes a view like | Fact it comes from |
+| --- | --- | --- | --- |
+| Your own labels | You already sort mail into a label or folder at the provider | One view per label you use | Labels and folders |
+| An organization | Several people at one company or school write to you, and you answer some | "school", "the accountant's office" | Sender domain, per-sender counts, whether you replied |
+| People you answer | A small set of people you reply to most | "people I answer", or a VIP list | Whether you replied, per sender |
+| A group | The same handful of people keep appearing together on conversations | "family", "the committee" | Recipients of each message |
+| A busy list | A mailing list that sends steadily | One view per list, or "newsletters I open" | The list's own name, how often it writes |
+| A company that sends a lot | One company behind many sending addresses | "everything from that shop" | Company domain |
+| Never opened | Bulk senders whose mail you almost never open | "never opened", a list to unsubscribe from | Opened count per sender |
+| A repeating subject | One sender, the same subject shape each time, such as a monthly statement | "statements", "school newsletter" | Subject words with numbers and dates removed |
+| A file habit | A sender whose mail nearly always carries the same kind of file | "statements" by attached PDF | Attachment names and kinds |
+| An alias | Mail sent to one of your other addresses or a plus-address | "shopping alias" | Recipient address |
+| A burst | A cluster of travel, delivery or receipt mail in a short span | "trip in March", "the house move" | The kinds sully recognises, by date |
+| A long conversation | A thread with many messages and people over weeks | A view for that project | Thread size |
+| A kind you get a lot of | A curated view that is hidden but would match much mail | Turning that curated view back on | The curated rules |
+
+**Step 2. Score and prune.** Each candidate gets a score from how much mail it covers, how recent it
+is, how much the person engages with it (opens, answers), and how cleanly it holds together (one
+company, one list). Then sully drops any candidate that mostly repeats a view the person already
+has, merges candidates that match nearly the same mail, removes ones the person declined before,
+and keeps the top five.
+
+**Step 3. Name, optionally with a model.** A candidate already has a workable name: the company,
+the list, the label. A model may improve names and merge candidates that belong together. It is
+given the candidate table only, a few dozen rows of names, counts and common subject words, fenced
+as data. That is one small call, not a pass over the mail.
+
+**Step 4. Show.** Each suggestion carries its reason in numbers, a ready `[[view]]` block and a
+preview. It is saved only through the same check, preview and yes as a described view.
+
+**What it costs.** The counting runs with the nightly job that already rebuilds the per-sender
+counts. Each signal is one grouped query on indexed columns, so the expectation is seconds, not
+minutes, at 200,000 messages. That is an expectation from reading the schema. It has not been
+measured, and the plan measures it before anything is built.
+
+**Three more signals, each with a catch.**
+
+| Signal | What it could add | The catch |
+| --- | --- | --- |
+| What you search for | A search you repeat is a view you want | sully would have to keep a count of your searches. It keeps none today. It would stay on the computer and be opt-in |
+| Search by meaning | Grouping the fingerprints sully already keeps could find topics no sender or subject shows | Only for people who turned search by meaning on. Grouping 200,000 fingerprints is real work, and the groups still need names. Measure before committing |
+| Apple Mail's own categories | Mail's index holds a category for each message | sully does not read them today, and how often they are filled is unknown |
 
 The rule "the model cannot file" no longer needs a guard of its own, because nothing in sully can
 file.
@@ -121,11 +187,14 @@ Each limit is checked by a test that fails the build.
 | --- | --- | --- |
 | sully never sends | `TestNeverSends`, `TestAddonPermissions` | Kept, and widened: no script or add-on call may change mail at all |
 | Moves happen only by fixed rules | `TestMenuScripts`, `TestArchiveScripts` | Removed with the scripts they guard |
-| The AI's tools are read-only | `TestToolsAreReadOnly` | Kept. Covers the two new view tools |
+| The AI's tools are read-only | `TestToolsAreReadOnly` | Kept. Covers the two view tools in 0.2.0 and the schema, preview and suggestion tools in 0.5.0. No tool can save a view |
 | The brief writer has no tools | `TestAPIRequestHasNoTools` | Kept |
 | sully never signs in | `TestNoSignIn` | Kept |
 | The bridge can only read | none | New: the bridge contract has no method that changes mail |
 | A view never reads message text | none | New |
+| A drafted view is saved only after sully's own check | none | New in 0.5.0 |
+| Mail text cannot steer a draft | none | New in 0.5.0: a made-up subject line carrying an instruction changes nothing |
+| Suggestions come from counts alone | none | New with suggestions: finding candidates reads no message text and calls no model |
 
 ## 7. Other computers
 
@@ -142,4 +211,4 @@ needs one thing: a reader that fills that contract from mail already on the comp
 Everything above the bridge (the index, views, briefs, tools, skills) is shared. Background jobs
 need a Windows counterpart to today's launchd and systemd units.
 
-![Three releases in order: 0.2.0 for Mac users, 0.3.0 for Linux users, 0.4.0 for Windows users, each with a gate before release.](assets/roadmap.svg)
+![Four releases in order: 0.2.0 for Mac users, 0.3.0 for Linux users, 0.4.0 for Windows users, and 0.5.0, where a person describes a view and sully writes the settings. Each has a gate before release.](assets/roadmap.svg)

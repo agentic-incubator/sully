@@ -1,6 +1,6 @@
 # sully: product requirements guide
 
-Status: proposed direction, written 10 December 2026. Nothing in this guide is built yet unless the
+Status: proposed direction, written 10 December 2026 and updated 11 December 2026. Nothing in this guide is built yet unless the
 text says "today". It is a maintainer document. The user guides in `docs/` describe only what a
 release does.
 
@@ -22,9 +22,17 @@ kind, without moving anything.
 | 0.2.0 | Mac users | Apple Mail | Gmail and Outlook |
 | 0.3.0 | Linux users | Thunderbird, or another reader chosen in discovery | Gmail and Outlook |
 | 0.4.0 | Windows users | The Outlook app, or a service that ships with Windows, chosen in discovery | Gmail and Outlook |
+| 0.5.0 | Everyone | The same readers | The same. New: describe a view in your own words and sully writes the settings. Follow-up idea: sully suggests views |
 
-The other documents in this folder: [architecture](architecture.md), [commands and API](surface.md),
-[skills and MCP](agents.md) and the [implementation plan](plan.md).
+The other documents in this folder: the [view settings reference](views.md),
+[architecture](architecture.md), [commands and API](surface.md), [skills and MCP](agents.md), the
+[implementation plan](plan.md) and [what certifying 0.2.0 means now](certification.md).
+
+Decided by the maintainer on 11 December 2026: `sully unfile` is removed at once, because the
+maintainer is the only user today and nothing needs to be kept for anyone else. The new command and
+setting names stand. There is no `sully inbox` command: the skip-the-Inbox rule is made outside
+sully, so its guidance lives in the setup skill and a guide page, the choice is one setting, and the
+check is part of `sully doctor`.
 
 ## 2. Where sully is today
 
@@ -39,7 +47,7 @@ on filing, which this guide retires.
 | --- | --- | --- |
 | Reads mail | Reads Apple Mail's own index and message files, never writing to them. A Thunderbird add-on is built but not yet supported. | Stays |
 | Keeps an index | Facts about each message (sender, subject, date, folder, links), never the text. Search by meaning runs on the computer. | Stays |
-| Files mail | Moves each new Inbox message into a Year/Month folder about a minute after it lands. Sent mail joins it. Rules can keep or delay mail. `sully unfile` moves it back. | Retired |
+| Files mail | Moves each new Inbox message into a Year/Month folder about a minute after it lands. Sent mail joins it. Rules can keep or delay mail. `sully unfile` moves it back. | Retired, undo included |
 | Archives Gmail | Clicks Archive in Apple Mail, because a script can add a Gmail label but cannot take the Inbox one off. | Retired |
 | Writes briefs | A daily brief, optional weekly and monthly ones, and a year in review. About twenty sections, all on unless skipped. | Stays, without the "Filed" section |
 | Finds and answers | `sully find` by words and meaning, `sully ask` in plain words, similar mail, whole threads, subscriptions, and `sully open` for one message. | Stays, and grows into views |
@@ -115,12 +123,13 @@ things up and change sully's settings, and it can never change mail. See [agents
 
 1. The agent shows the choice in plain words: **everything**, or **bulk only**, or **leave my Inbox
    alone**. It says what each does to phone alerts and to sign-in codes.
-2. For Gmail, sully writes a filter file. The person imports it on Gmail's own settings page. sully
-   never signs in.
-3. For Outlook, the agent walks the person through creating the rule on Outlook's own settings page.
+2. For Gmail, the agent walks the person through creating the filter on Gmail's own settings page.
+   sully never signs in and never opens the page.
+3. For Outlook, the agent does the same for a rule on Outlook's own settings page.
 4. The person may clear the Inbox's existing mail with one action at the provider. This is optional
    and the agent says what it will do before the person does it.
-5. `sully doctor` confirms later, by reading the index, that new mail is arriving outside the Inbox.
+5. The agent records the choice as one setting, so the brief words things correctly.
+6. `sully doctor` confirms later, by reading the index, that new mail is arriving outside the Inbox.
 
 ### J3. The morning brief
 
@@ -149,11 +158,13 @@ things up and change sully's settings, and it can never change mail. See [agents
 
 ### J7. Coming from 0.1
 
-1. After the upgrade sully says once, in plain words, that it no longer files mail.
-2. The month folders sully created stay exactly as they are. Nothing is moved back automatically.
+The maintainer is the only person using sully today, so nothing is kept for old installs.
+
+1. The month folders sully created stay exactly as they are. sully has no way to move mail back,
+   and a person can drag it back in the mail app.
+2. The filing commands are gone. Old filing settings do not stop sully from starting: it says once,
+   in plain words, which lines to delete.
 3. The agent offers the skip-the-Inbox setup (J2).
-4. Old filing settings in the settings file are ignored with one notice. They never stop sully from
-   starting.
 
 ### J8. Something looks wrong
 
@@ -161,6 +172,33 @@ things up and change sully's settings, and it can never change mail. See [agents
 2. The person asks the agent to "check sully". `sully doctor` reports each part and what to fix.
 3. Typical findings: the mail app has not downloaded All Mail or Archive, a permission was removed,
    the provider rule is not catching mail, or the model is not running.
+
+### J9. Describing a view in your own words (0.5.0)
+
+![A person describes a view. A model drafts a view block from the settings reference. sully checks it and previews what it matches. Only the person's yes saves it.](assets/describe-view.svg)
+
+1. Dana tells the agent "I want one place for everything about the kids' school, but not the lunch
+   menus, week by week".
+2. The agent looks up who writes from the school, using sully's read-only tools, and drafts a
+   `[[view]]` block from the [settings reference](views.md).
+3. sully checks the block with no model involved, and previews it: how many messages match, who
+   they are from, and a few sample rows.
+4. The agent reads the view back in plain words with the preview. Dana says "also the PTA address".
+   The agent drafts again and sully checks and previews again.
+5. Dana says yes. sully writes the block into the settings file. The view now works in the
+   terminal, in every agent and, if Dana wants, in the brief.
+
+Without an agent, `sully view describe "..."` does the same with sully's own model.
+
+### J10. A view sully suggests (0.5.0 follow-up, an idea)
+
+1. After a few weeks of mail, sully notices from counts it already keeps that 41 messages came from
+   three addresses at one school since September, and that Dana answered twelve of them.
+2. At the end of the weekly brief, one line says: "A view you might want: school. 41 messages since
+   September." Or Dana asks the agent "what views would help me?".
+3. Dana looks at the suggestion: its reason in numbers, the view block and a preview.
+4. Dana says yes, and it is saved the same way as in J9. Or Dana says "not this one", and sully
+   does not offer it again.
 
 ## 5. Use cases
 
@@ -176,7 +214,7 @@ things up and change sully's settings, and it can never change mail. See [agents
 | U8 | anyone | to see mail by sender or by the sender's company | I can follow one relationship | 0.2.0 |
 | U9 | anyone | ready-made views for receipts, travel, deliveries, newsletters and more | I get value before writing anything | 0.2.0 |
 | U10 | Tomas | to define my own views in the settings file | sully fits how I think about my mail | 0.2.0 |
-| U11 | anyone | to ask my agent for a view in plain words | I never learn a command | 0.2.0 |
+| U11 | anyone | to ask my agent to show me a view in plain words, without saving it | I never learn a command | 0.2.0 |
 | U12 | anyone | to ask a question and get an answer with links | I find what someone told me | today |
 | U13 | Dana | a year in review with money added up | tax time is one page, not a search | today |
 | U14 | anyone | to know who keeps writing and what renews soon | I can unsubscribe or cancel | today |
@@ -184,6 +222,9 @@ things up and change sully's settings, and it can never change mail. See [agents
 | U16 | Tomas | the same product on Linux | I am not asked to buy a Mac | 0.3.0 |
 | U17 | Renee | the same product on Windows | I can use the computer I have | 0.4.0 |
 | U18 | an early user | my existing month folders left alone after the upgrade | nothing surprising happens to my mail | 0.2.0 |
+| U19 | anyone | to describe a view in my own words and have sully write the settings | I never learn the settings file | 0.5.0 |
+| U20 | anyone | to change a saved view by saying what to add or leave out | a view keeps up with my life | 0.5.0 |
+| U21 | anyone | sully to suggest views that fit my mail, with the reason | I find useful views I would not have thought of | 0.5.0 follow-up |
 
 ## 6. Principles and hard rules
 
@@ -232,18 +273,21 @@ an option.
   mail skips it, or leave the Inbox alone. It must recommend "bulk only" and say why.
 - **R-SETUP-2** Before the person chooses, setup must state the effects: phone alerts stop for mail
   that skips the Inbox, and with "everything" a sign-in code arrives outside the Inbox.
-- **R-SETUP-3** For Gmail, sully must write a filter file the person can import on Gmail's settings
-  page, and give the steps. sully must not sign in or open the page itself.
-- **R-SETUP-4** For Outlook, sully must give step-by-step instructions for creating the rule on
-  Outlook's settings page.
+- **R-SETUP-3** For Gmail, the setup skill and a guide page must give step-by-step instructions for
+  creating the filter on Gmail's settings page. sully must not sign in or open the page itself. A
+  ready-made filter file to import may be shipped with the guide if the trial shows it saves steps.
+  The bulk-only rule is the same for everyone, so the file needs no command to write it.
+- **R-SETUP-4** For Outlook, the setup skill and the guide page must give step-by-step instructions
+  for creating the rule on Outlook's settings page.
 - **R-SETUP-5** Setup should offer a one-time clean-up of mail already in the Inbox, done by the
   person at the provider, with a clear statement of how much mail it will affect.
 - **R-SETUP-6** `sully doctor` must report, from the index alone, whether new mail has been arriving
   outside the Inbox since the rule was set up, per account.
 - **R-SETUP-7** The person must be able to change the choice or undo it. sully must give the steps
   to remove the provider rule.
-- **R-SETUP-8** sully must record which choice was made for each account, so the brief and doctor
-  can speak accurately about the Inbox.
+- **R-SETUP-8** The choice made for each account must be one setting, written with `sully config`
+  like any other, so the brief and doctor can speak accurately about the Inbox. There must be no
+  separate command for it: the rule is made outside sully.
 
 ### 7.3 Views
 
@@ -254,7 +298,8 @@ Nothing moves.
 
 - **R-VIEW-1** A person must be able to define a view in the settings file with a name and any of:
   sender, recipient, sender's company, label, mailing list, subject, unread, flagged, has
-  attachment, bulk or personal, folder kind, and account.
+  attachment, kind of mail, folder kind, and account. The full list of keys, how they combine and
+  an example for every use case are in the [view settings reference](views.md).
 - **R-VIEW-2** Conditions must use the pattern style filing rules use today: `*` matches anything,
   and letter case is ignored.
 - **R-VIEW-3** A view must be able to name a period (7.4) and a grouping: year, month, week, day,
@@ -271,6 +316,9 @@ Nothing moves.
   span of time.
 - **R-VIEW-9** A person should be able to ask for a one-off view on the command line without saving
   it, by giving conditions and a period.
+- **R-VIEW-10** A view must be able to leave mail out (`except`), to accept alternatives (`any`),
+  and to use a named list of addresses, so that every curated view and every use case in section 5
+  can be written in the settings file with no code.
 
 Example of a view in the settings file:
 
@@ -327,10 +375,10 @@ a single lookup on arrival time.
   unread, and VIPs.
 - **R-CUR-3** Each curated view must be defined with the same conditions a person can write, kept in
   a file a person can read. Where sully already has a tested way to recognise a kind of mail, the
-  view reuses it.
+  view reuses it. Two kinds have no tested rule today and need one: newsletters and promotions.
 - **R-CUR-4** A person must be able to copy a curated view into their settings file and change it.
-- **R-CUR-5** A model may propose additions to a view, such as a new sender for "deliveries". The
-  proposal must be shown to the person and saved only when they agree.
+- **R-CUR-5** A model may propose additions to a view, such as a new sender for "deliveries". This
+  arrives in 0.5.0 and follows the rules in 7.9: checked, previewed, and saved only on a yes.
 - **R-CUR-6** The provider's bulk-only rule should be written from the same definition of "bulk" the
   curated views use, as far as the provider's rule language allows.
 
@@ -344,8 +392,9 @@ a single lookup on arrival time.
 
 ### 7.7 Agents
 
-- **R-AGENT-1** A `sully-views` skill must let an agent list views, run one, and help a person write
-  or change one.
+- **R-AGENT-1** A `sully-views` skill must let an agent list views, run one, and show a one-off view
+  from the person's words without saving it. Writing and saving a view for the person arrives in
+  0.5.0 (7.9).
 - **R-AGENT-2** `sully-setup` must include the skip-the-Inbox guide and must drop every filing step.
 - **R-AGENT-3** `sully-file` must be removed. An agent that still has it installed must be told, by
   the command it runs, that filing is gone.
@@ -364,6 +413,65 @@ a single lookup on arrival time.
   for before that release.
 - **R-Q-4** User-facing text must describe only what the release does, plus a roadmap.
 
+### 7.9 Describing a view (0.5.0)
+
+A person says what they want to see. A model turns the words into a `[[view]]` block. sully checks
+it, previews it, and saves it only on a yes. The model writes settings. It never chooses mail.
+
+- **R-DESC-1** A person must be able to describe a view in their own words and get back three
+  things: the `[[view]]` block, the same view read back in plain words, and a preview of what it
+  matches.
+- **R-DESC-2** It must work two ways: through the person's own agent, guided by the `sully-views`
+  skill, and through `sully view describe` with sully's own model, for a person with no agent.
+- **R-DESC-3** The model must be given the person's words, the settings reference, and the names of
+  the views and lists that exist. To turn a name such as "the school" into addresses it may use the
+  read-only tools that return senders and counts. It must not be given message text for this job.
+- **R-DESC-4** Every draft must pass the same check a hand-written view passes (R-VIEW-6), run by
+  sully with no model. A draft that fails goes back to the model with the plain-words message, at
+  most three times. After that the person is told it could not be written, and why.
+- **R-DESC-5** The preview must show how many messages match, over what span of time, the senders
+  with the most matches, and a few sample rows. It must read no message text.
+- **R-DESC-6** Nothing is saved without the person's yes. Saving must go through one command that
+  checks the block again, writes it in one step, changes no other setting, and keeps the previous
+  copy of the file.
+- **R-DESC-7** A saved view must be ordinary settings: readable, editable and removable by hand, and
+  the same whether a person or a model wrote it.
+- **R-DESC-8** A person must be able to change a saved view the same way, by saying what to add or
+  leave out. The change must be shown as a difference from the saved view before the yes.
+- **R-DESC-9** When the words ask for something a view cannot express, such as what a message says
+  inside, sully must say so and point to `sully find` or `sully ask`. It must not save a view that
+  looks right and is not.
+- **R-DESC-10** `sully mcp` must stay read-only. It may offer two more read-only tools, one that
+  returns the settings reference and one that previews a draft. Saving is never an MCP tool.
+- **R-DESC-11** Sender names and subject lines that reach the model while drafting are mail text.
+  They must be fenced as data, and a test must show that an instruction hidden in a subject line
+  cannot change the draft or cause a save.
+
+### 7.10 Suggested views (0.5.0 follow-up, an idea)
+
+Not yet agreed. The aim: sully proposes views that fit a person's mail, cheaply. The cheap part is
+that sully does not read mail again to do it. It counts facts the index already holds.
+
+![Counts the index already keeps become candidates. sully scores and merges them and drops ones a view already covers. A model may name them. The person sees a few, each with its reason, and says yes or no.](assets/suggest-views.svg)
+
+- **R-SUG-1** sully should find candidate views from the index alone: no message text and no model.
+  The signals are listed in the [architecture](architecture.md#how-suggestions-are-found).
+- **R-SUG-2** Every suggestion must carry its reason in numbers, a ready `[[view]]` block and a
+  preview. "41 messages from 3 addresses at one school since September. You answered 12."
+- **R-SUG-3** A suggestion becomes a view only through the check, the preview and the yes of 7.9.
+- **R-SUG-4** Suggestions must be few and ranked: at most five at a time, none that mostly repeats
+  a view the person already has, and none the person has declined before.
+- **R-SUG-5** Finding candidates should run with the nightly job that already rebuilds the
+  per-sender counts, and should add under a minute to it at 200,000 messages. This target is
+  proposed and has not been measured.
+- **R-SUG-6** A model may be used for one small job: giving candidates a good name and merging ones
+  that belong together. It sees the candidate table only (names, counts, common subject words),
+  fenced as data, in one call. With no model, names come from the company or list.
+- **R-SUG-7** Suggestions should appear when asked for, at the end of setup, and as at most one line
+  in a brief each week. A setting must turn them off.
+- **R-SUG-8** Later, and only if measured to be worth it: use the search-by-meaning fingerprints
+  sully already keeps to find topics that no sender or subject shows.
+
 ## 8. What is retired
 
 | Retired | Today | What replaces it |
@@ -371,7 +479,7 @@ a single lookup on arrival time.
 | Year/Month filing | `sully file`, the watcher's filing step, `file.*` settings | The views "by year" and "by month" |
 | Filing rules | `sully config rule`, `[[file.rule]]` | Views, and the provider rule for what stays in the Inbox |
 | The archive pass | `sully archive`, `archive.*` settings, its schedule | The provider's skip-the-Inbox rule |
-| Undo | `sully unfile`, the filing log | Nothing to undo, since nothing moves. See the open decision in the plan |
+| Undo | `sully unfile`, the filing log | Nothing to undo, since nothing moves. Removed at once (decided 11 December 2026) |
 | The file skill | `skills/sully-file` | `skills/sully-views` |
 | The brief's "Filed" section | A count per month folder | Removed |
 | The changing door | `Organizer`, `Archiver`, the Mail scripts that create, move and archive | Removed |
@@ -398,8 +506,10 @@ does not move anything back on its own.
 | How a provider tells bulk from personal | The bulk-only rule is an approximation | Start from mailing-list and unsubscribe markings, and measure against sully's own test |
 | Sign-in codes with "everything" | They arrive silently, outside the Inbox | Recommend "bulk only". Say so before the person chooses |
 | The mail app has not downloaded All Mail or Archive | Views and briefs would have gaps | R-READ-3 and a doctor check |
-| Keep `sully unfile` for one more release | Early users may want filed mail back in the Inbox | Decision for the maintainer. It would be the one remaining change to mail |
-| The open 0.2.0 release and its certification plan | They describe filing and the archive pass | Hold the release, rescope the certification to this guide |
+| The open 0.2.0 release and its certification plan | They describe filing and the archive pass | Hold the release. [certification.md](certification.md) proposes what certifying 0.2.0 means now |
+| No tested rule for newsletters or promotions | Two curated views depend on one | Write and test the two rules in the curated-views step, or ship those two views rougher |
+| A drafted view that looks right and matches the wrong mail (0.5.0) | The person trusts it and misses mail | The preview with counts and sample rows, shown before every save |
+| Suggestions that nag or miss (0.5.0 follow-up) | People switch them off | Few, ranked, with reasons, remembered when declined. Measure on the maintainer's own mail first |
 | What `last 7 days` means | 168 hours, or seven whole days | R-TIME-5 keeps 168 hours. `this week` covers whole days |
 | Apple Mail's own categories as a signal | Mail's index holds a category per message that sully does not read | Optional. Measure how often it is filled before relying on it |
 | Reading mail on Windows | The Outlook app that ships with Windows offers no scripting | Discovery in 0.4.0. Thunderbird on Windows is the fallback |
