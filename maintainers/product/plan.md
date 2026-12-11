@@ -88,6 +88,7 @@ agent can follow it alone, framed as situation, opportunity and impact.
   needed no change. Mail from one of the person's own addresses counts as sent, as it does in the
   brief. Found on the way: `sully config set calendar.*` from step 1 did not save, because the file
   writer left `[calendar]` out; fixed here with a test.
+- **Status:** done in cbb4d04.
 
 ### Step 3. Curated views
 
