@@ -12,8 +12,8 @@ import (
 	"testing"
 )
 
-// The seven skills sully ships.
-var wantSkills = []string{"sully-brief", "sully-config", "sully-doctor", "sully-file", "sully-find", "sully-setup", "sully-subs"}
+// The skills sully ships.
+var wantSkills = []string{"sully-brief", "sully-config", "sully-doctor", "sully-file", "sully-find", "sully-setup", "sully-subs", "sully-views"}
 
 // rulesBlock is repeated word for word near the top of every skill.
 const rulesBlock = `## The three rules

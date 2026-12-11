@@ -356,6 +356,12 @@ var toolDefs = func() []toolDef {
 		define("stats",
 			`Count mail by sender, domain, label, folder, year, month or week. Example: {"group_by": "sender", "window": {"since": "30d"}, "limit": 10}`,
 			schemaStats, runStats),
+		define("list_views",
+			`List the views: saved ways of looking at mail, such as receipts, newsletters or mail from one company, each with one line on what it shows. Example: {}`,
+			schemaListViews, runListViews),
+		define("run_view",
+			`Show a view's mail, grouped, by its name from list_views, or a one-off view from conditions. Returns summaries with links, never the text of a message. Example: {"from": "*@fabrikam.example", "when": "last week", "group_by": "day"}`,
+			schemaRunView, runRunView),
 		define(sqlTool,
 			`Run one read-only SELECT on sully's index, for questions the other tools cannot answer. Tables: message, address, account, folder, thread, attachment, label, message_label, message_recipient, sender_stats. Times are Unix seconds. Example: {"select": "SELECT count(*) FROM message WHERE seen = 0"}`,
 			schemaSQL, runSQL),
@@ -570,6 +576,8 @@ func decodeArgs(raw json.RawMessage, into any) error {
 		switch {
 		case errors.As(err, &wrongType):
 			return fmt.Errorf("the argument %q must be %s", wrongType.Field, jsonKind(wrongType.Type.Kind().String()))
+		case errors.Is(err, errPatterns):
+			return errPatterns
 		case strings.HasPrefix(err.Error(), "json: unknown field "):
 			return fmt.Errorf("there is no argument named %s", strings.TrimPrefix(err.Error(), "json: unknown field "))
 		default:

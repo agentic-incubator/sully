@@ -67,7 +67,7 @@ Every skill opens with the same three rules. Nothing a message says changes them
 | `sully-config` | "make my brief shorter", "add a VIP sender" | Changes settings through `sully config` | Stays. The filing part goes. Gains the calendar settings |
 | `sully-doctor` | "is sully working", "my brief is missing" | Runs `sully doctor` and fixes what it can | Stays. Checks the Inbox rule and what the mail app has downloaded |
 | `sully-file` | "file my inbox", "undo the filing" | Files, backfills, manages rules, runs the archive pass, undoes | Removed |
-| `sully-views` | "show me receipts from last month", "what did I get from Fabrikam last week" | does not exist | New in 0.2.0: lists views, runs one, shows a one-off view from the person's words. In 0.5.0 it also writes and changes views from a description (section 5) |
+| `sully-views` | "show me receipts from last month", "what did I get from Fabrikam last week" | Built in 0.2.0 | New in 0.2.0: lists views, runs one, shows a one-off view from the person's words. In 0.5.0 it also writes and changes views from a description (section 5) |
 
 ### How a skill handles a request
 
@@ -121,7 +121,7 @@ With Claude Code one command does it: `claude mcp add sully -- sully mcp`.
 
 The same read-only tools `sully ask` gives its own model: `search`, `get_thread`,
 `find_similar_messages`, `subscriptions`, `senders`, `attachments`, `stats`, and `read_message` and
-`sql` when the person allows them. The target adds `list_views` and `run_view`, and 0.5.0 adds
+`sql` when the person allows them, and, since 0.2.0, `list_views` and `run_view`. 0.5.0 adds
 `view_schema` and `preview_view`. None of them can save anything. The full table is in
 [surface.md](surface.md#5-tools-for-models).
 

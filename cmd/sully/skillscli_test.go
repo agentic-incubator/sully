@@ -202,7 +202,7 @@ func TestSkillsUseRealCommands(t *testing.T) {
 			}
 		}
 	}
-	for _, skill := range []string{"sully-brief", "sully-config", "sully-doctor", "sully-file", "sully-find", "sully-setup", "sully-subs"} {
+	for _, skill := range []string{"sully-brief", "sully-config", "sully-doctor", "sully-file", "sully-find", "sully-setup", "sully-subs", "sully-views"} {
 		if bySkill[skill] < 3 {
 			t.Errorf("only %d sully commands were found in %s, so this test proves little about it", bySkill[skill], skill)
 		}

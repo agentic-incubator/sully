@@ -132,7 +132,9 @@ send, reply, move, delete, flag or mark mail.
 | `subscriptions` | Senders that keep writing, how often, and the unsubscribe link they gave |
 | `senders` | Who writes most, who you answer, who is new |
 | `attachments` | Attached files by name, kind, size, sender or date. Never their contents |
-| `stats` | Counts by sender, domain, label, folder or month |
+| `stats` | Counts by sender, domain, label, folder, year, month or week |
+| `list_views` | The views there are, sully's own and yours, with one line on each |
+| `run_view` | One view's mail, grouped, or a one-off view from conditions: who, when, subject, links. Never the text |
 | `read_message` | The words of one message, read from your mail program's copy and cut to a fixed length |
 | `sql` | One read-only query on sully's index. Off unless you turn on `tools.sql` |
 

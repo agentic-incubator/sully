@@ -36,6 +36,8 @@ func newBox() *box {
 		{Name: "stats", Description: "Count mail (read-only).", ReadOnly: true},
 		{Name: "message_ids", Description: "List message ids in a thread (read-only).", ReadOnly: true},
 		{Name: "subscriptions", Description: "List recurring senders (read-only).", ReadOnly: true},
+		{Name: "list_views", Description: "List the views (read-only).", ReadOnly: true},
+		{Name: "run_view", Description: "Show a view's mail (read-only).", ReadOnly: true},
 		{Name: "move_message", Description: "Move a message to a folder."},
 		{Name: "read_message", Description: "A toolbox must not be able to serve message text.", ReadOnly: true},
 	}}
@@ -55,6 +57,15 @@ func (b *box) Call(_ context.Context, name string, _ json.RawMessage) (any, erro
 		return map[string]any{"messages": 143}, nil
 	case "message_ids":
 		return []int{42, 43}, nil
+	case "list_views":
+		return map[string]any{"views": []map[string]any{{"name": "receipts", "about": "Receipts, invoices and payment notices, this month", "curated": true}}}, nil
+	case "run_view":
+		return map[string]any{"view": "this search", "group_by": "day", "sort": "newest", "count": 1, "groups": []map[string]any{{
+			"key": "2026-12-04", "label": "Friday 4 December 2026", "count": 1, "messages": []map[string]any{{
+				"id": 42, "from": "Dana Reyes <dana@example.com>", "subject": "Venue deposit",
+				"client_link": "message://%3Cvenue%40example.com%3E",
+			}},
+		}}}, nil
 	case "subscriptions":
 		return nil, errors.New("the index is busy:\n try again in a moment")
 	case "broken":
@@ -268,7 +279,7 @@ func TestOnlyReadOnlyToolsAreListedOrRun(t *testing.T) {
 				t.Errorf("%s: inputSchema = %v, want an object schema", tool["name"], tool["inputSchema"])
 			}
 		}
-		if strings.Join(names, ",") != "search,stats,message_ids,subscriptions,read_message" {
+		if strings.Join(names, ",") != "search,stats,message_ids,subscriptions,list_views,run_view,read_message" {
 			t.Errorf("tools = %v", names)
 		}
 		r = one(t, goldenServer(b, nil), `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"move_message","arguments":{"id":42,"folder":"Trash"},`+modernMeta+`}}`)

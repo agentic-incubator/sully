@@ -17,6 +17,7 @@ import (
 	sqlite "modernc.org/sqlite"
 
 	"github.com/agentic-incubator/sully/internal/period"
+	"github.com/agentic-incubator/sully/internal/view"
 )
 
 // Errors callers can test for with errors.Is.
@@ -56,6 +57,7 @@ type Options struct {
 	WindowLimit int                  // most messages in each list of a Window (2000); counts stay exact
 	LoopHorizon time.Duration        // how far back NeedsYou and WaitingOn look (45 days)
 	Calendar    period.Calendar      // where a week starts and which days are work days; zero = period.Default()
+	Views       *view.Set            // the views list_views and run_view offer; nil = sully's curated views
 	Log         func(string, ...any) // nil = say nothing; never given mail text
 }
 
@@ -95,6 +97,10 @@ func New(ro *sql.DB, opts Options) (*Engine, error) {
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now
+	}
+	if opts.Views == nil {
+		curated, lists := view.Curated()
+		opts.Views = view.Load(view.Source{Curated: curated, ShippedLists: lists})
 	}
 	return &Engine{ro: ro, opts: opts}, nil
 }

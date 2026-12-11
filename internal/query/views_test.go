@@ -1,6 +1,7 @@
 package query
 
 import (
+	"encoding/json"
 	"slices"
 	"sort"
 	"strings"
@@ -315,4 +316,53 @@ direction = "sent"
 		}
 	}
 	_ = s
+}
+
+// R-AGENT-4: list_views and run_view give an agent what `sully view` gives a person.
+func TestTheViewTools(t *testing.T) {
+	mb := newMailbox(t)
+	s := views(t, `
+[[view]]
+name = "acme"
+about = "Everything from Acme"
+from = "*@acme.example"
+`)
+	e := mb.engine(Options{Views: s, ResultLimit: 5})
+	got, err := e.Call(ctx, "list_views", json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list := got.(ViewList); len(list.Views) != 1 || list.Views[0] != (ViewListEntry{Name: "acme", About: "Everything from Acme"}) {
+		t.Errorf("list_views = %+v", list)
+	}
+
+	// By name, and as a one-off with the same condition: the same mail as RunView.
+	want := run(t, e, s, "acme", ViewOptions{Limit: 5})
+	for _, args := range []string{`{"name": "acme"}`, `{"from": "*@acme.example"}`, `{"from": ["*@acme.example"], "limit": 500}`} {
+		got, err := e.Call(ctx, "run_view", json.RawMessage(args))
+		if err != nil {
+			t.Fatalf("run_view %s: %v", args, err)
+		}
+		res := got.(ViewResult)
+		if !slices.Equal(idsOfView(res), idsOfView(want)) || res.Count != want.Count {
+			t.Errorf("run_view %s gives %v, the view %v", args, idsOfView(res), idsOfView(want))
+		}
+		for _, g := range res.Groups {
+			if len(g.Messages) > 5 {
+				t.Errorf("run_view %s shows %d messages in a group, over the tools' limit of 5", args, len(g.Messages))
+			}
+		}
+	}
+	for args, says := range map[string]string{
+		`{}`: "give a view's name",
+		`{"name": "acme", "from": "x@y.example"}`:         "not both",
+		`{"name": "acmee"}`:                               `There is no view called "acmee"`,
+		`{"from": "*@acme.example", "when": "lats week"}`: `"lats week" is not a period`,
+		`{"kind": "bills"}`:                               `"bills" is not a kind of mail`,
+		`{"from": 7}`:                                     "one pattern in quotes",
+	} {
+		if _, err := e.Call(ctx, "run_view", json.RawMessage(args)); err == nil || !strings.Contains(err.Error(), says) {
+			t.Errorf("run_view %s: %v, want it to say %q", args, err, says)
+		}
+	}
 }

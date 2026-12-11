@@ -89,7 +89,7 @@ var exampleInDescription = regexp.MustCompile(`Example: (\{.*\})$`)
 
 func TestToolCatalogue(t *testing.T) {
 	mb := newMailbox(t)
-	base := []string{"search", "get_thread", "read_message", "subscriptions", "senders", "attachments", "stats"}
+	base := []string{"search", "get_thread", "read_message", "subscriptions", "senders", "attachments", "stats", "list_views", "run_view"}
 	aliases := []string{"search_metadata", "list_thread", "find_similar_messages"}
 
 	off := mb.engine(Options{}).Tools()
@@ -584,6 +584,8 @@ func TestToolsAreReadOnly(t *testing.T) {
 		"senders":               `{"kind": "personal"}`,
 		"attachments":           `{"type": "pdf"}`,
 		"stats":                 `{"group_by": "month"}`,
+		"list_views":            `{}`,
+		"run_view":              `{"kind": ["newsletter", "invitation", "subscription"], "to": "*", "label": ["*"], "when": "last 30d", "group_by": "sender"}`,
 		"sql":                   `{"select": "SELECT subject FROM message ORDER BY received_at DESC", "max_rows": 3}`,
 	}
 	tools := e.Tools()

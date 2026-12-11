@@ -70,6 +70,7 @@ func (a *app) lookup() (*lookup, error) {
 		ResultLimit: cfg.Tools.ResultLimit,
 		AllowSQL:    cfg.Tools.SQL,
 		Calendar:    calendarOf(cfg),
+		Views:       viewSet(cfg),
 	}
 	if client := embedClient(cfg); client != nil {
 		l.search = &searchModel{client: client, say: a.errf}

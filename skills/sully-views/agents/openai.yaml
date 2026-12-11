@@ -1,0 +1,4 @@
+interface:
+  display_name: "Views of your mail"
+  short_description: "Show receipts, newsletters, travel and more, or a view of your own"
+  default_prompt: "Show me my receipts this month."

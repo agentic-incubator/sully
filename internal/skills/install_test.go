@@ -202,7 +202,7 @@ func TestInstallTheBuiltInSkills(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"sully-brief", "sully-config", "sully-doctor", "sully-file", "sully-find", "sully-setup", "sully-subs"}
+	want := []string{"sully-brief", "sully-config", "sully-doctor", "sully-file", "sully-find", "sully-setup", "sully-subs", "sully-views"}
 	if len(results) != 1 || !reflect.DeepEqual(results[0].Skills, want) {
 		t.Fatalf("results = %+v, want the seven skills", results)
 	}

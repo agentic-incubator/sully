@@ -171,6 +171,12 @@ func (s *Set) ResolveOneOff(v View) (Resolved, error) {
 	if v.Name == "" {
 		v.Name = "this search"
 	}
+	// A one-off view is checked like a written one: it is read back from the keys it would be saved as.
+	checked, problems := Parse(v.Raw())
+	if len(problems) > 0 {
+		return Resolved{}, problem(strings.Join(problems, " "))
+	}
+	v = checked
 	key := "\x00" + strings.ToLower(v.Name)
 	s.views[key] = &v
 	defer delete(s.views, key)

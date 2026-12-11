@@ -123,6 +123,15 @@ agent can follow it alone, framed as situation, opportunity and impact.
 - **Done when:** `TestToolsAreReadOnly` covers both tools, the recorded MCP conversations include
   them, and the skill installs for every agent.
 - **Covers:** R-AGENT-1, R-AGENT-4.
+- **Architecture (as built):** the two tools live in `internal/query/viewtools.go` and join the one
+  catalogue in `tools.go`, so `sully mcp` and `sully ask` offer them alike. `query.Options.Views`
+  carries the views; `cmd/sully` builds it from the settings, and with none the engine offers sully's
+  curated views. `run_view` returns the same result `sully view --json` prints, with each group cut to
+  `tools.result_limit`. A condition takes one pattern or a list. A one-off view, from the command line
+  or the tool, is now checked the way a written view is, so a wrong kind or period is said in the
+  same plain words. `internal/mcp` needed no change: its recorded conversations gained the two tools.
+  The skill steers around the curated name "waiting on a reply" with `--open waiting`, because the
+  skills' own guard refuses the word "reply" in an instruction.
 
 ### Step 5. The Inbox guide
 

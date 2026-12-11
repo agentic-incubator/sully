@@ -1,6 +1,6 @@
 ---
 name: sully-find
-description: Find a message, an attachment or an answer in the person's Gmail and Outlook mail with sully, and open it in their mail app. Use when the person says "find the email about the lease", "what did the accountant say about the tax return", "find that PDF from March", "who wrote to me about the venue" or "open that message". Don't use for sending, replying to or deleting mail (sully never does that). Don't use for a summary of recent mail (use sully-brief) or for subscriptions and renewals (use sully-subs).
+description: Find a message, an attachment or an answer in the person's Gmail and Outlook mail with sully, and open it in their mail app. Use when the person says "find the email about the lease", "what did the accountant say about the tax return", "find that PDF from March", "who wrote to me about the venue" or "open that message". Don't use for sending, replying to or deleting mail (sully never does that). Don't use for a summary of recent mail (use sully-brief), for subscriptions and renewals (use sully-subs), or to show all mail of one kind, sender or period, such as receipts this month (use sully-views).
 ---
 
 # Find mail

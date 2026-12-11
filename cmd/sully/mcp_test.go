@@ -175,6 +175,14 @@ func TestMCP(t *testing.T) {
 	if isError || !strings.Contains(text, subjectSentinel+" venue deposit") || !strings.Contains(text, `"id":`+id) || strings.Contains(text, bodySentinel) {
 		t.Errorf("search through mcp = %q, error %v", text, isError)
 	}
+	// R-AGENT-4: the views, and a one-off view, through mcp. The same result `sully view --json` prints.
+	if text, isError := c.call("list_views", `{}`); isError || !strings.Contains(text, `"name":"receipts"`) {
+		t.Errorf("list_views through mcp = %.300q, error %v", text, isError)
+	}
+	if text, isError := c.call("run_view", `{"subject":"*venue*","direction":"both","when":"2026-11"}`); isError ||
+		!strings.Contains(text, subjectSentinel+" venue deposit") || !strings.Contains(text, `"count":1`) || strings.Contains(text, bodySentinel) {
+		t.Errorf("run_view through mcp = %q, error %v", text, isError)
+	}
 	for _, tool := range []string{"read_message", "move_message", "send_mail"} {
 		if text, isError := c.call(tool, `{"id":`+id+`}`); !isError || !strings.Contains(text, "Unknown tool") {
 			t.Errorf("%s with local-only on: %q, error %v", tool, text, isError)
