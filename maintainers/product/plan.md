@@ -113,6 +113,7 @@ agent can follow it alone, framed as situation, opportunity and impact.
   everything), and `open = "waiting"` shows the person's own last message, so it needs no
   `direction`. R-CUR-2 names 19 views; the set has 20, with "needs you" beside "waiting on a reply",
   as the reference already showed it.
+- **Status:** done in 989a99c.
 
 ### Step 4. Views for agents
 
