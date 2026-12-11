@@ -26,6 +26,7 @@ register `sully mcp` and use its read-only search tools instead; they return the
    | A message by topic, sender or date | `sully find "venue deposit" --json` |
    | Only from one sender | `sully find "invoice" --from billing@acme.example --json` |
    | Only recent mail | `sully find "lease" --since 2026-03-01 --json` |
+   | Mail from a stretch of time | `sully find "invoice" --when "last month" --json` (also `today`, `this week`, `work week`, `2026-12`, `last 7d`) |
    | A message with a file attached | `sully find "signed lease" --has-attachment --json` |
    | An answer that needs reading the mail | `sully ask "what did the accountant say about the Q3 return?"` |
 

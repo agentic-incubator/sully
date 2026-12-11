@@ -44,6 +44,7 @@ archive pass, and how to schedule it with `archive.every`, `archive.at` and `arc
 | `sully find "words"` | search your mail by words and by meaning |
 | `sully find --similar ID` | mail that says much the same as one message |
 | `sully find --thread ID` | the whole conversation a message belongs to |
+| `sully find --when P` | mail from a period: `today`, `yesterday`, `this week`, `last week`, `work week`, `this month`, `last year`, `2026-12`, `2026-12-01..2026-12-07`, `week of 2026-12-07`, `last 7d` |
 | `sully ask "question"` | ask about your mail in your own words |
 | `sully subs` | newsletters, shops and services that keep writing to you |
 | `sully subs --page` | senders of list mail from the last 2 years with at least 2 mails, one row a company, A to Z, with unsubscribe links, mails a month, how much you opened and a warning on senders of mail you may need, as a page in your brief folder (`--since`, `--min N`, `--all` change what it covers) |
@@ -94,6 +95,8 @@ Choosing one is covered in [engines.md](engines.md).
 | `sully config get <key>` | print one setting, for example file.delay |
 | `sully config set <key> <value>` | change one setting |
 | `sully config edit` | edit the settings file; it is checked before it is saved |
+| `sully config set calendar.week_starts sunday` | the day your week starts on (left out, it is the day your region uses) |
+| `sully config set calendar.work_days mon-fri` | the days of your work week, for `work week` |
 | `sully skills install --agent NAME\|all` | give your agent sully's skills |
 | `sully skills uninstall --agent NAME\|all` | take them away again |
 | `sully skills list` | which agents have sully's skills |

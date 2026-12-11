@@ -15,6 +15,8 @@ import (
 	"time"
 
 	sqlite "modernc.org/sqlite"
+
+	"github.com/agentic-incubator/sully/internal/period"
 )
 
 // Errors callers can test for with errors.Is.
@@ -53,6 +55,7 @@ type Options struct {
 	SQLTimeout  time.Duration        // longest one SQL call may run (5s)
 	WindowLimit int                  // most messages in each list of a Window (2000); counts stay exact
 	LoopHorizon time.Duration        // how far back NeedsYou and WaitingOn look (45 days)
+	Calendar    period.Calendar      // where a week starts and which days are work days; zero = period.Default()
 	Log         func(string, ...any) // nil = say nothing; never given mail text
 }
 
@@ -76,6 +79,9 @@ func New(ro *sql.DB, opts Options) (*Engine, error) {
 	}
 	if opts.ResultLimit <= 0 {
 		opts.ResultLimit = DefaultResultLimit
+	}
+	if opts.Calendar == (period.Calendar{}) {
+		opts.Calendar = period.Default()
 	}
 	opts.ResultLimit = min(opts.ResultLimit, maxLimit)
 	if opts.WindowLimit <= 0 {

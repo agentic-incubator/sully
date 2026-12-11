@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agentic-incubator/sully/internal/period"
 	"github.com/agentic-incubator/sully/internal/store/schema"
 )
 
@@ -27,10 +28,11 @@ type StatRow struct {
 // maxStatRows caps the lines Stats returns; the biggest come first, so the tail is the least interesting.
 const maxStatRows = 500
 
-// Stats counts mail in a window, grouped by "sender", "domain", "label", "folder" or "month". Sender
-// and domain count only mail written by others; the other groupings count everything, sent mail too.
-// Rows come largest first, except months, which come in order. Months follow the time zone of the
-// engine's clock.
+// Stats counts mail in a window, grouped by "sender", "domain", "label", "folder", "year", "month" or
+// "week". Sender and domain count only mail written by others; the other groupings count everything,
+// sent mail too. Rows come largest first, except years, months and weeks, which come in order. They
+// follow the time zone of the engine's clock, and a week starts on Options.Calendar's day and is keyed
+// by its first day ("2026-12-07").
 func (e *Engine) Stats(ctx context.Context, groupBy string, window Range) ([]StatRow, error) {
 	w := &where{}
 	w.add(visible)
@@ -54,10 +56,10 @@ func (e *Engine) Stats(ctx context.Context, groupBy string, window Range) ([]Sta
 	case "label":
 		key = `l.name`
 		from = schema.Lines(messageFrom, `JOIN message_label ml ON ml.message_id = m.id`, `JOIN label l ON l.id = ml.label_id`)
-	case "month":
-		return e.statsByMonth(ctx, w)
+	case period.ByYear, period.ByMonth, period.ByWeek:
+		return e.statsByTime(ctx, w, strings.ToLower(strings.TrimSpace(groupBy)))
 	default:
-		return nil, fmt.Errorf("group_by must be sender, domain, label, folder or month, not %q", groupBy)
+		return nil, fmt.Errorf("group_by must be sender, domain, label, folder, year, month or week, not %q", groupBy)
 	}
 	out := []StatRow{}
 	err := e.each(ctx, schema.Lines(`SELECT`, key, `, count(*), sum(1 - m.seen), sum(m.size_bytes)`, from,
@@ -73,8 +75,9 @@ func (e *Engine) Stats(ctx context.Context, groupBy string, window Range) ([]Sta
 	return out, err
 }
 
-// statsByMonth groups in Go, so that a month starts at midnight where the person is and not in UTC.
-func (e *Engine) statsByMonth(ctx context.Context, w *where) ([]StatRow, error) {
+// statsByTime groups in Go, so that a year, month or week starts at midnight where the person is and
+// not in UTC.
+func (e *Engine) statsByTime(ctx context.Context, w *where, by string) ([]StatRow, error) {
 	loc := e.now().Location()
 	byMonth := map[string]*StatRow{}
 	err := e.each(ctx, schema.Lines(`SELECT m.received_at, m.seen, m.size_bytes`, messageFrom, `WHERE`, w.sql()), w.bind(),
@@ -84,7 +87,10 @@ func (e *Engine) statsByMonth(ctx context.Context, w *where) ([]StatRow, error) 
 			if err := scan(&received, &seen, &size); err != nil {
 				return err
 			}
-			month := time.Unix(received, 0).In(loc).Format("2006-01")
+			month, _, err := period.Group(time.Unix(received, 0).In(loc), by, e.opts.Calendar)
+			if err != nil {
+				return err
+			}
 			r := byMonth[month]
 			if r == nil {
 				r = &StatRow{Key: month}

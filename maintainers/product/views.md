@@ -126,7 +126,10 @@ Every period becomes one start and one end in your time zone.
 | `week of 2026-12-07` | seven days starting that day |
 | `work week`, `last work week` | your work days in this or last week |
 | `this month`, `last month`, `this year`, `last year` | the calendar period |
-| `last 7d`, `last 24h`, `last 30d` | counted back from this minute |
+| `last 7d`, `last 24h`, `last 30d`, `last 2w` | counted back from this minute, in hours (`h`), days (`d`) or weeks (`w`) |
+
+Letter case and extra spaces do not matter. A work week runs from the first work day of the week
+through the last, so with `work_days = "mon,wed,fri"` it covers Monday to Friday.
 
 ```toml
 [calendar]

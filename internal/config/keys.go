@@ -87,6 +87,15 @@ var settings = []setting{
 	durationKey("watch.idle_poll", func(c *Config) *Duration { return &c.Watch.IdlePoll }),
 	durationKey("watch.idle_after", func(c *Config) *Duration { return &c.Watch.IdleAfter }),
 
+	{"calendar.week_starts",
+		func(c *Config) string { return c.Calendar.WeekStarts },
+		func(c *Config, v string) error {
+			c.Calendar.WeekStarts = strings.ToLower(strings.TrimSpace(v))
+			return nil
+		},
+	},
+	textKey("calendar.work_days", func(c *Config) *string { return &c.Calendar.WorkDays }),
+
 	durationKey("brief.every", func(c *Config) *Duration { return &c.Brief.Every }),
 	textKey("brief.at", func(c *Config) *string { return &c.Brief.At }),
 	textKey("brief.days", func(c *Config) *string { return &c.Brief.Days }),

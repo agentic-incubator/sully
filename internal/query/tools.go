@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
+	"github.com/agentic-incubator/sully/internal/period"
 )
 
 // The tool catalogue: what a model may call, written once. The MCP server and the local model's agent
@@ -71,6 +72,7 @@ type filterArgs struct {
 	To            string `json:"to"`
 	Folder        string `json:"folder"`
 	Label         string `json:"label"`
+	When          string `json:"when"`
 	Since         string `json:"since"`
 	Until         string `json:"until"`
 	HasAttachment *bool  `json:"has_attachment"`
@@ -153,6 +155,7 @@ type sqlArgs struct {
 const (
 	schemaSince = `{"type": "string", "description": "Only mail at or after this. ` + whenHelp + `"}`
 	schemaUntil = `{"type": "string", "description": "Only mail before this; a plain date includes that whole day. ` + whenHelp + `"}`
+	schemaWhen  = `{"type": "string", "description": "A period, instead of since and until: \"today\", \"yesterday\", \"this week\", \"last week\", \"work week\", \"this month\", \"last month\", \"this year\", \"2026\", \"2026-12\", \"2026-12-10\", \"2026-12-01..2026-12-07\", \"week of 2026-12-07\", \"last 7d\", \"last 24h\"."}`
 	schemaLimit = `{"type": "integer", "minimum": 1, "description": "The most results to return."}`
 	schemaFrom  = `{"type": "string", "description": "The sender: an address (sam@acme.example), a pattern (*@acme.example) or part of a name (sam)."}`
 	// whenHelp goes inside a JSON string, so its quotes are escaped.
@@ -174,6 +177,7 @@ const schemaSearch = `{
         "to": {"type": "string", "description": "A recipient, written like from."},
         "folder": {"type": "string", "description": "A folder (2026/12, INBOX), a pattern (2026/*), or a kind: inbox, sent, archive, trash, junk, drafts."},
         "label": {"type": "string", "description": "A Gmail label or Outlook category."},
+        "when": ` + schemaWhen + `,
         "since": ` + schemaSince + `,
         "until": ` + schemaUntil + `,
         "has_attachment": {"type": "boolean", "description": "true = only mail with files attached; false = only mail without."},
@@ -266,7 +270,7 @@ const schemaStats = `{
   "additionalProperties": false,
   "required": ["group_by"],
   "properties": {
-    "group_by": {"type": "string", "enum": ["sender", "domain", "label", "folder", "month"], "description": "What to count by."},
+    "group_by": {"type": "string", "enum": ["sender", "domain", "label", "folder", "year", "month", "week"], "description": "What to count by. A week is named by its first day."},
     "window": {
       "type": "object",
       "additionalProperties": false,
@@ -350,7 +354,7 @@ var toolDefs = func() []toolDef {
 			`Find files attached to mail by name, kind, size, sender or date. Returns names and sizes, never contents. Example: {"name": "lease", "type": "pdf"}`,
 			schemaAttachments, runAttachments),
 		define("stats",
-			`Count mail by sender, domain, label, folder or month. Example: {"group_by": "sender", "window": {"since": "30d"}, "limit": 10}`,
+			`Count mail by sender, domain, label, folder, year, month or week. Example: {"group_by": "sender", "window": {"since": "30d"}, "limit": 10}`,
 			schemaStats, runStats),
 		define(sqlTool,
 			`Run one read-only SELECT on sully's index, for questions the other tools cannot answer. Tables: message, address, account, folder, thread, attachment, label, message_label, message_recipient, sender_stats. Times are Unix seconds. Example: {"select": "SELECT count(*) FROM message WHERE seen = 0"}`,
@@ -436,7 +440,7 @@ func (e *Engine) toolLimit(n int) int {
 func runSearch(ctx context.Context, e *Engine, a searchArgs) (any, error) {
 	req := SearchRequest{Query: a.Query, Limit: e.toolLimit(a.Limit)}
 	if f := a.Filters; f != nil {
-		since, until, err := e.span(f.Since, f.Until)
+		since, until, err := e.spanOrPeriod(f.When, f.Since, f.Until)
 		if err != nil {
 			return nil, err
 		}
@@ -526,8 +530,8 @@ func runStats(ctx context.Context, e *Engine, a statsArgs) (any, error) {
 		return nil, err
 	}
 	if limit := e.toolLimit(a.Limit); len(rows) > limit {
-		if strings.EqualFold(strings.TrimSpace(a.GroupBy), "month") {
-			rows = rows[len(rows)-limit:] // the latest months
+		if by := strings.ToLower(strings.TrimSpace(a.GroupBy)); by == period.ByYear || by == period.ByMonth || by == period.ByWeek {
+			rows = rows[len(rows)-limit:] // the latest years, months or weeks
 		} else {
 			rows = rows[:limit] // the largest groups
 		}
@@ -592,6 +596,22 @@ func jsonKind(kind string) string {
 	default:
 		return "of another type"
 	}
+}
+
+// spanOrPeriod reads a tool's when, or else its since and until. A period and a since or until
+// together would disagree, so they are refused.
+func (e *Engine) spanOrPeriod(when, since, until string) (time.Time, time.Time, error) {
+	if strings.TrimSpace(when) == "" {
+		return e.span(since, until)
+	}
+	if strings.TrimSpace(since) != "" || strings.TrimSpace(until) != "" {
+		return time.Time{}, time.Time{}, errors.New("give when or since and until, not both")
+	}
+	p, err := period.Parse(when, e.now(), e.opts.Calendar)
+	if err != nil {
+		return time.Time{}, time.Time{}, fmt.Errorf("when: %w", err)
+	}
+	return p.Start, p.End, nil
 }
 
 // span reads a tool's since and until.

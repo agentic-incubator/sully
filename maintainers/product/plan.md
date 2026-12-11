@@ -56,6 +56,14 @@ agent can follow it alone, framed as situation, opportunity and impact.
 - **Done when:** every row of the period table has a test, including a week that crosses a year end,
   a day with a clock change, and each possible first day of the week.
 - **Covers:** R-TIME-1 to R-TIME-6.
+- **Architecture (as built):** a new package, `internal/period`, holds the parser, the calendar and the
+  names of groups. It imports nothing of sully's, so `internal/config` (which checks `[calendar]`) and
+  `internal/query` (which reads `when` and groups `stats`) both use it without `query` importing
+  `config`. `query.Options.Calendar` carries the calendar; `cmd/sully` resolves it once from the
+  settings and the computer's region (`calendarOf` in `locale.go`). The plan named only `config`,
+  `query` and `find.go`; the new package is the one change to that list. A `when` and a `since` or
+  `until` together are refused, on the command line and in the tool. "last" also counts weeks (`2w`).
+- **Status:** done.
 
 ### Step 2. The view engine
 

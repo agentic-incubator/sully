@@ -7,7 +7,16 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/agentic-incubator/sully/internal/config"
+	"github.com/agentic-incubator/sully/internal/period"
 )
+
+// calendarOf is how the person counts weeks: the [calendar] settings, with the week starting on the day
+// the computer's region uses when calendar.week_starts is left out.
+func calendarOf(cfg config.Config) period.Calendar {
+	return cfg.Calendar.Resolve(period.RegionWeekStart(systemLocale()))
+}
 
 // homeCurrency is the person's own currency: `review.currency` when it is set, otherwise the one of
 // the region the computer is set to (en_US gives USD). It settles a "$" or a "¥" on a receipt that

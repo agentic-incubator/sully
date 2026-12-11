@@ -69,6 +69,7 @@ func (a *app) lookup() (*lookup, error) {
 		Now:         func() time.Time { return a.now().In(a.zone) },
 		ResultLimit: cfg.Tools.ResultLimit,
 		AllowSQL:    cfg.Tools.SQL,
+		Calendar:    calendarOf(cfg),
 	}
 	if client := embedClient(cfg); client != nil {
 		l.search = &searchModel{client: client, say: a.errf}

@@ -76,6 +76,16 @@ receipt mail. With a cloud model that needs `engine.tools` (see "Who writes"); w
 still written from receipts read before. The weekly brief can't be on while `brief.every` is `7d`.
 `sully brief --next --json` says when each one is next due.
 
+## Weeks
+
+"This week", "last week" and grouping by week follow these two settings. Left alone, a week starts on
+the day the computer's region uses, and the work days are Monday to Friday.
+
+| They want | Run |
+| --- | --- |
+| Weeks that start on Sunday | `sully config set calendar.week_starts sunday` (any day; empty goes back to the region's day) |
+| Other work days | `sully config set calendar.work_days sun-thu` (a range, or a list like `mon,wed,fri`) |
+
 ## Where the brief goes
 
 A brief can be a Markdown file, a styled HTML page, an Obsidian note or a Notion page. Any mix works.

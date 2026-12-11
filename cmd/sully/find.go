@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/agentic-incubator/sully/internal/config"
+	"github.com/agentic-incubator/sully/internal/period"
 	"github.com/agentic-incubator/sully/internal/query"
 	"github.com/agentic-incubator/sully/internal/textcut"
 )
@@ -29,6 +30,7 @@ var findCmd = command{
 		"  --to X             who it was sent to\n" +
 		"  --since D          mail received since then: 7d, 24h, or a date like 2026-12-01\n" +
 		"  --until D          mail received up to then; a date includes that whole day\n" +
+		"  --when P           mail received in a period: today, last week, this month, 2026-12, last 7d ...\n" +
 		"  --folder F         one folder, for example 2026/12 or inbox\n" +
 		"  --account EMAIL    one account, by its address (or gmail, outlook)\n" +
 		"  --has-attachment   only mail with a file attached\n" +
@@ -36,6 +38,7 @@ var findCmd = command{
 		"Each result shows the date, the sender and the subject, and under it the folder and the message's\n" +
 		"number. `sully open <number>` opens that message in your mail app.\n\n" +
 		"  sully find \"venue deposit\" --since 30d\n" +
+		"  sully find --from \"*@fabrikam.example\" --when \"last week\"\n" +
 		"  sully find --from \"*@northwind.example\" --has-attachment\n" +
 		"  sully find --similar 1204\n",
 	run: runFind,
@@ -59,6 +62,7 @@ func runFind(ctx context.Context, a *app, args []string) error {
 	to := fs.String("to", "", "")
 	sinceText := fs.String("since", "", "")
 	untilText := fs.String("until", "", "")
+	whenText := fs.String("when", "", "")
 	folder := fs.String("folder", "", "")
 	account := fs.String("account", "", "")
 	hasAttachment := fs.Bool("has-attachment", false, "")
@@ -91,8 +95,22 @@ func runFind(ctx context.Context, a *app, args []string) error {
 			return usageError{msg: err.Error()}
 		}
 	}
+	if *whenText != "" {
+		if *sinceText != "" || *untilText != "" {
+			return usagef("--when is a whole period, so it does not go with --since or --until: use one or the other")
+		}
+		cfg, err := a.config()
+		if err != nil {
+			return err
+		}
+		p, err := period.Parse(*whenText, a.now().In(a.zone), calendarOf(cfg))
+		if err != nil {
+			return usagef("--when: %v", err)
+		}
+		req.Filters.Since, req.Filters.Until = p.Start, p.End
+	}
 	narrowed := req.Query != "" || *from != "" || *to != "" || *folder != "" || *account != "" || *hasAttachment ||
-		*sinceText != "" || *untilText != ""
+		*sinceText != "" || *untilText != "" || *whenText != ""
 	switch {
 	case *similar != "" && *thread != "":
 		return usagef("--similar and --thread are two different questions: ask one at a time")

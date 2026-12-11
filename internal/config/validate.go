@@ -21,6 +21,7 @@ func (c Config) Validate() error {
 		c.Accounts.validate,
 		c.File.Validate,
 		c.Watch.validate,
+		c.Calendar.validate,
 		c.Brief.validate,
 		func() error { return c.Rhythms.validate(c.Brief) },
 		c.Engine.Validate,

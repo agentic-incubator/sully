@@ -64,6 +64,7 @@ type Config struct {
 	Accounts Accounts `toml:"accounts"`
 	File     File     `toml:"file"`
 	Watch    Watch    `toml:"watch"`
+	Calendar Calendar `toml:"calendar"`
 	Brief    Brief    `toml:"brief"`
 	Rhythms  Rhythms  `toml:"rhythms"`
 	Engine   Engine   `toml:"engine"`
@@ -225,7 +226,8 @@ func Default() Config {
 			Sent:    true,
 			Batch:   200,
 		},
-		Watch: Watch{Poll: Duration(15 * time.Second), IdlePoll: Duration(5 * time.Minute), IdleAfter: Duration(time.Hour)},
+		Calendar: Calendar{WorkDays: "mon-fri"},
+		Watch:    Watch{Poll: Duration(15 * time.Second), IdlePoll: Duration(5 * time.Minute), IdleAfter: Duration(time.Hour)},
 		Brief: Brief{
 			Every:     Duration(24 * time.Hour),
 			At:        "06:00",

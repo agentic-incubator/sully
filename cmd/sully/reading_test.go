@@ -129,6 +129,12 @@ func TestFind(t *testing.T) {
 		{[]string{"--since", "30d", "--folder", "inbox"}, []string{"venue deposit, again", "venue deposit"}},
 		{[]string{"--thread", w.numberOf("venue deposit, again")}, []string{"venue deposit", "venue deposit, again"}},
 		{[]string{"--thread", w.numberOf("lunch on friday")}, []string{"lunch on friday"}},
+		// Periods (R-TIME-1): the same mail by --when as by the dates the period stands for.
+		{[]string{"--when", "2026-11"}, []string{"venue question", "venue deposit, again", "venue deposit"}},
+		{[]string{"--when", "2026-10"}, []string{"lunch on friday"}},
+		{[]string{"--when", "last month", "--from", "*@contoso.example"}, []string{"venue deposit, again", "venue deposit"}},
+		{[]string{"--when", "this year", "lunch"}, []string{"lunch on friday"}},
+		{[]string{"--when", "last 7d"}, []string{}},
 	} {
 		if got := w.found(tc.args...); !same(got, tc.want...) {
 			t.Errorf("sully find %v found %q, want %q", tc.args, got, tc.want)
@@ -143,6 +149,7 @@ func TestFind(t *testing.T) {
 	for _, args := range [][]string{
 		{"find"}, {"find", "--similar", "soon"}, {"find", "--similar", "1", "--thread", "1"}, {"find", "venue", "--thread", "1"},
 		{"find", "--since", "a while ago"}, {"find", "--until", "then"}, {"find", "venue", "--limit", "-1"},
+		{"find", "--when", "lats week"}, {"find", "--when", "last week", "--since", "7d"},
 	} {
 		if res := w.sully(args...); res.code != exitUsage || !strings.Contains(res.stderr, "Usage:") {
 			t.Errorf("sully %v: exit %d, want a usage error\n%s", args, res.code, res.stderr)
