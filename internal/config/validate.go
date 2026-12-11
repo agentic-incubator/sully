@@ -29,6 +29,8 @@ func (c Config) Validate() error {
 		c.Archive.validate,
 		c.Review.validate,
 		c.Tools.validate,
+		c.Views.validate,
+		func() error { return validateLists(c.Lists) },
 	}
 	for _, check := range checks {
 		if err := check(); err != nil {

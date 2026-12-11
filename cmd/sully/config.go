@@ -269,7 +269,21 @@ func configEdit(ctx context.Context, a *app) error {
 	}
 	a.cfg = &cfg
 	a.out("Saved the settings to %s\n", path)
+	sayViewProblems(a, cfg)
 	return nil
+}
+
+// sayViewProblems says, after the settings are saved, which views have a problem. A broken view does not
+// stop the file being saved or sully working: it is left out until it is fixed.
+func sayViewProblems(a *app, cfg config.Config) {
+	problems := viewProblems(cfg, viewSet(cfg))
+	if len(problems) == 0 {
+		return
+	}
+	a.out("These views have a problem, so they are left out until you fix them with `sully config edit`:\n")
+	for _, p := range problems {
+		a.out("  %s\n", p)
+	}
 }
 
 func firstSet(values ...string) string {

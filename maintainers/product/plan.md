@@ -76,6 +76,18 @@ agent can follow it alone, framed as situation, opportunity and impact.
   is reported in plain words and does not stop sully, and a test proves a view reads no message text
   and calls no model.
 - **Covers:** R-VIEW-1 to R-VIEW-7, R-VIEW-9, R-VIEW-10.
+- **Architecture (as built):** a new package, `internal/view`, holds what a view is: the keys, the
+  check with the messages of the reference, `use`, `except`, `any` and `[lists]`, and the matcher. It
+  imports only `internal/period`. The pattern matcher moved there from the filer (`view.Match`), and
+  the filer calls it until step 6 removes the filer. `internal/config` keeps each `[[view]]` block as
+  written, so a broken view never stops the file loading and a saved file keeps it as the person
+  wrote it, typos too. `query.RunView` answers a resolved view: one lookup by arrival time, the
+  costlier facts (recipients, labels, files, sender facts, open loops) only when the view needs them,
+  then the matcher in Go. Kinds use the brief's own rules, so a view of receipts and the brief agree.
+  The page goes through `internal/deliver`, the way `sully subs --page` does, so `internal/render`
+  needed no change. Mail from one of the person's own addresses counts as sent, as it does in the
+  brief. Found on the way: `sully config set calendar.*` from step 1 did not save, because the file
+  writer left `[calendar]` out; fixed here with a test.
 
 ### Step 3. Curated views
 

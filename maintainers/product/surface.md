@@ -74,6 +74,13 @@ has no command for it. Its three parts live in places that already exist:
 | `sully view <name> --page` | Write the view as a page beside your briefs |
 | `sully view show <name>` | Print the view's definition, ready to copy into the settings file |
 
+A one-off view takes every "which mail" key of the [view settings reference](views.md) as an
+option, with dashes for underscores: `--from`, `--to`, `--company`, `--subject`, `--label`,
+`--list` (for `list_id`), `--account`, `--folder`, `--direction`, `--kind`, `--unread`, `--flagged`,
+`--answered`, `--has-attachment`, `--attachment-kind`, `--attachment-name`, `--open` and `--sender`.
+An option given twice means either value. `--sort` and `--limit` change a view just this once, like
+`--when` and `--group-by`.
+
 Added in 0.5.0, for describing a view in your own words:
 
 | Command | What it does |
@@ -212,22 +219,26 @@ Today every looking command prints one object. `sully find --json` prints `query
 | `seen`, `flagged`, `bulk` | |
 | `client_link`, `web_link` | Open the message in the mail app, or in the browser |
 
-Proposed for `sully view <name> --json`:
+`sully view <name> --json`, as built in 0.2.0:
 
 ```json
 {
   "view": "receipts last month",
+  "about": "Receipts and invoices",
   "period": { "start": "2026-11-01T00:00:00-05:00", "end": "2026-12-01T00:00:00-05:00", "label": "November 2026" },
   "group_by": "week",
+  "sort": "newest",
   "count": 14,
   "groups": [
-    { "label": "week of 2 November", "count": 3, "messages": [ { "id": 1204, "subject": "Your receipt" } ] }
+    { "key": "2026-11-02", "label": "week of 2 November 2026", "count": 3, "messages": [ { "id": 1204, "subject": "Your receipt" } ] }
   ]
 }
 ```
 
 Each entry of `messages` is the same summary `sully find` prints. The example shows two of its
-fields.
+fields. `count` is every message that fits, shown or not; a group the limit cut short also has
+`more`, the number left out. `period` is missing for a view over all time. With `--page`, `files`
+lists the Markdown file and the page.
 
 Proposed for `sully view check --json` in 0.5.0, the check and preview a drafted view gets before a
 person is asked to say yes:

@@ -31,6 +31,8 @@ type app struct {
 	readOnly   bool      // db was opened for reading only
 	mail       *mailApps // the mail apps in use (clients.go)
 	onlyClient string    // --client: work through this one mail app only
+	// viewProblemsSaid is set once problems with the views have been said in this run.
+	viewProblemsSaid bool
 }
 
 // close lets go of the index and the mail app's files.

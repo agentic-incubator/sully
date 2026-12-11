@@ -57,7 +57,7 @@ A `[[view]]` block answers five questions. Every key except `name` is optional.
 | `label` | patterns | A Gmail label or an Outlook category |
 | `account` | an address, `gmail` or `outlook` | One of your accounts, or every account at one provider |
 | `folder` | a folder name, or `inbox`, `sent`, `archive` | Where the mail is now |
-| `direction` | `received`, `sent`, `both` | Left out means `received` |
+| `direction` | `received`, `sent`, `both` | Left out means `received`. Mail from one of your own addresses counts as sent, even when it lands in another of your inboxes |
 | `kind` | one or more kinds from section 6 | What sort of mail it is |
 | `unread`, `flagged`, `answered` | `true` or `false` | The marks your mail app keeps |
 | `has_attachment` | `true` or `false` | |
@@ -75,7 +75,7 @@ Trash, junk and drafts are never in a view.
 | `when` | a period | Left out means all time. Section 5 |
 | `group_by` | `year`, `month`, `week`, `day`, `sender`, `company`, `list`, `none` | Left out means `none`. `list` groups by mailing list, which for a code host is one group per repository |
 | `sort` | `newest`, `oldest` | Left out means `newest` |
-| `limit` | a number | The most rows to show in each group |
+| `limit` | a number | The most rows to show in each group. Left out means 100 |
 | `brief` | `true` or `false` | Show this view as a section of the brief, for the brief's span of time |
 
 ### Two ways to shape a view further
@@ -105,7 +105,9 @@ subject = ["*lunch menu*"]
   `*@fabrikam.example` is anyone at that company. `*invoice*` is any subject with that word.
 - **`@name`** in `from`, `to` or `company` stands for a list in `[lists]`.
 - **`use`** brings in another view's conditions. Your own keys then narrow it, and your `when`,
-  `group_by`, `sort` and `limit` replace its own.
+  `group_by`, `sort` and `limit` replace its own. With one view in `use`, whatever of `about`,
+  `when`, `group_by`, `sort` and `limit` you leave out comes from that view. With a list of views,
+  nothing does.
 
 A view cannot test the text inside a message, and it cannot ask a model anything. That is on
 purpose: every view is answered from the index in one lookup, and a person can read exactly why a

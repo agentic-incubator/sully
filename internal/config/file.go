@@ -12,6 +12,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/agentic-incubator/sully/internal/atomicfile"
+	"github.com/agentic-incubator/sully/internal/view"
 )
 
 const fileHeader = "# sully settings. Change with `sully config set <key> <value>`, or edit by hand.\n" +
@@ -56,12 +57,18 @@ func Parse(data []byte) (Config, error) {
 		return c, err
 	}
 	c.Brief.Sections = sections
+	if c.View, c.ViewProblems, err = decodeViews(data); err != nil {
+		return c, err
+	}
 
 	if md.IsDefined("email") {
 		return c, ErrNoEmailDelivery // an [email] table, from before email delivery was put off
 	}
 	var unknown []string
 	for _, key := range md.Undecoded() {
+		if key[0] == "view" {
+			continue // the [[view]] blocks: read by decodeViews and checked by package view
+		}
 		if len(key) >= 2 && key[0] == "brief" {
 			if _, isSection := sections[key[1]]; isSection {
 				continue // a section's own table: carried in Brief.Sections
@@ -120,8 +127,9 @@ func Marshal(c Config) ([]byte, error) {
 		Accounts Accounts `toml:"accounts"`
 		File     File     `toml:"file"`
 		Watch    Watch    `toml:"watch"`
+		Calendar Calendar `toml:"calendar"`
 		Brief    Brief    `toml:"brief"`
-	}{c.Accounts, c.File, c.Watch, c.Brief}
+	}{c.Accounts, c.File, c.Watch, c.Calendar, c.Brief}
 	if err := encode(head); err != nil {
 		return nil, err
 	}
@@ -154,6 +162,28 @@ func Marshal(c Config) ([]byte, error) {
 	buf.WriteString("\n")
 	if err := encode(tail); err != nil {
 		return nil, err
+	}
+	views := struct {
+		Views Views `toml:"views"`
+	}{c.Views}
+	buf.WriteString("\n")
+	if err := encode(views); err != nil {
+		return nil, err
+	}
+	if len(c.Lists) > 0 {
+		buf.WriteString("\n")
+		if err := encode(struct {
+			Lists map[string]Patterns `toml:"lists"`
+		}{c.Lists}); err != nil {
+			return nil, err
+		}
+	}
+	for _, v := range c.View {
+		block, err := view.FormatRaw(v)
+		if err != nil {
+			return nil, fmt.Errorf("a [[view]] block can't be saved: %w", err)
+		}
+		buf.WriteString("\n" + block)
 	}
 	return buf.Bytes(), nil
 }

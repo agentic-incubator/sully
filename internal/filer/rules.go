@@ -7,6 +7,7 @@ import (
 	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/store"
+	"github.com/agentic-incubator/sully/internal/view"
 )
 
 // mail is everything a filing rule may look at: headers and flags, never the text of the message.
@@ -26,38 +27,10 @@ func mailOf(c store.Candidate) mail {
 	return mail{From: c.From, To: c.To, Subject: c.Subject, Labels: c.Labels, ListID: c.ListID, Seen: c.Seen, Flagged: c.Flagged}
 }
 
-// Match reports whether text fits a pattern. A * stands for any run of characters, upper and lower
-// case are the same, and everything else is taken literally: "[Gmail]/Sent Mail" and "[list] *" mean
-// just what they say.
-func Match(pattern, text string) bool {
-	parts := strings.Split(strings.ToLower(strings.TrimSpace(pattern)), "*")
-	text = strings.ToLower(strings.TrimSpace(text))
-	if len(parts) == 1 {
-		return text == parts[0]
-	}
-	first, last := parts[0], parts[len(parts)-1]
-	if !strings.HasPrefix(text, first) {
-		return false
-	}
-	text = text[len(first):]
-	if len(text) < len(last) || !strings.HasSuffix(text, last) {
-		return false
-	}
-	text = text[:len(text)-len(last)]
-	for _, part := range parts[1 : len(parts)-1] {
-		i := strings.Index(text, part)
-		if i < 0 {
-			return false
-		}
-		text = text[i+len(part):]
-	}
-	return true
-}
-
 func matchAny(patterns config.Patterns, values ...string) bool {
 	for _, p := range patterns {
 		for _, v := range values {
-			if Match(p, v) {
+			if view.Match(p, v) {
 				return true
 			}
 		}

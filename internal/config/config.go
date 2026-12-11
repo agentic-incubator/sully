@@ -74,6 +74,15 @@ type Config struct {
 	Tools    Tools    `toml:"tools"`
 	Obsidian Obsidian `toml:"obsidian"`
 	Notion   Notion   `toml:"notion"`
+	Views    Views    `toml:"views"`
+
+	// Lists are named lists of addresses or companies, used in views as "@name".
+	Lists map[string]Patterns `toml:"lists"`
+	// View holds the person's [[view]] blocks as written. Package view reads and checks them; a broken
+	// one is reported and skipped, never a reason for the settings to fail to load.
+	View []map[string]any `toml:"-"`
+	// ViewProblems are problems with how the views are written that are found while reading the file.
+	ViewProblems []string `toml:"-"`
 }
 
 // Accounts says which mail accounts sully works with.
@@ -255,6 +264,7 @@ func Default() Config {
 		Review:   Review{Skip: []string{}},
 		Tools:    Tools{MaxCalls: 12, ReadMaxChars: 8000, ResultLimit: 20},
 		Obsidian: Obsidian{Folder: "Mail Briefs"},
+		Views:    Views{Skip: []string{}},
 	}
 }
 

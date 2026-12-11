@@ -19,6 +19,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/agentic-incubator/sully/internal/view"
 )
 
 func toolNames(specs []ToolSpec) []string {
@@ -543,6 +545,16 @@ func TestToolsAreReadOnly(t *testing.T) {
 		"Tools":       func() error { _ = e.Tools(); return nil },
 		"Call":        func() error { _, err := e.Call(ctx, "search", json.RawMessage(`{"query": "lease"}`)); return err },
 		"PrepareRead": func() error { _, err := e.PrepareRead(ctx, idArgs); return err },
+		"RunView": func() error {
+			r, err := view.Load(view.Source{}).ResolveOneOff(view.View{
+				Conditions: view.Conditions{Kind: []string{"subscription", "invitation"}, Open: "needs-you", To: []string{"*"}, Label: []string{"*"}},
+				When:       "last 30d", GroupBy: "sender",
+			})
+			if err == nil {
+				_, err = e.RunView(ctx, r, ViewOptions{})
+			}
+			return err
+		},
 	}
 	// Every exported method is in the table above. A new one fails here until it is added and proven.
 	engine := reflect.TypeOf(e)

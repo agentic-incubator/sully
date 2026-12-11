@@ -45,6 +45,11 @@ archive pass, and how to schedule it with `archive.every`, `archive.at` and `arc
 | `sully find --similar ID` | mail that says much the same as one message |
 | `sully find --thread ID` | the whole conversation a message belongs to |
 | `sully find --when P` | mail from a period: `today`, `yesterday`, `this week`, `last week`, `work week`, `this month`, `last year`, `2026-12`, `2026-12-01..2026-12-07`, `week of 2026-12-07`, `last 7d` |
+| `sully view list` | every view, sully's own and the ones you wrote as `[[view]]` blocks in the settings file |
+| `sully view <name>` | a view's mail, newest first, grouped the way the view says (`--when P`, `--group-by G`, `--sort`, `--limit N` change it just this once; `--json` answers in JSON) |
+| `sully view <name> --page` | the view also as a page in your brief folder, each message with a link that opens it |
+| `sully view --from X --when P` | a one-off view without saving it. It takes every condition a view does: `--to`, `--company`, `--subject`, `--label`, `--list`, `--account`, `--folder`, `--kind`, `--direction`, `--unread`, `--flagged`, `--answered`, `--has-attachment`, `--attachment-kind`, `--attachment-name`, `--open`, `--sender` |
+| `sully view show <name>` | a view's settings, ready to copy into the settings file |
 | `sully ask "question"` | ask about your mail in your own words |
 | `sully subs` | newsletters, shops and services that keep writing to you |
 | `sully subs --page` | senders of list mail from the last 2 years with at least 2 mails, one row a company, A to Z, with unsubscribe links, mails a month, how much you opened and a warning on senders of mail you may need, as a page in your brief folder (`--since`, `--min N`, `--all` change what it covers) |
