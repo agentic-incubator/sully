@@ -63,7 +63,7 @@ agent can follow it alone, framed as situation, opportunity and impact.
   settings and the computer's region (`calendarOf` in `locale.go`). The plan named only `config`,
   `query` and `find.go`; the new package is the one change to that list. A `when` and a `since` or
   `until` together are refused, on the command line and in the tool. "last" also counts weeks (`2w`).
-- **Status:** done.
+- **Status:** done in 4c33ede.
 
 ### Step 2. The view engine
 
