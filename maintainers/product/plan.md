@@ -81,8 +81,10 @@ the newsletters. Outlook's Other tab held a sign-in code, and Focused held a sto
 The rule needs no upkeep as senders change. A sample of sign-in codes, security alerts, bank alerts,
 receipts, orders, school and medical portal notices and messages from people, from the maintainer's
 own mail, found none carrying List-Unsubscribe, List-Id or Precedence. One known exception: GitHub
-puts all three headers on every notification, including review requests from people. Only its
-`X-GitHub-Reason` header tells them apart, so the rule needs an "except" line for it.
+puts list headers on its notifications, including review requests from people. Only its
+`X-GitHub-Reason` header tells them apart, so the rule needs an "except" line for it. A wider sample
+on 18 December 2026 found GitHub build notices with List-Id and `Precedence: list` but no
+List-Unsubscribe, so a rule on List-Unsubscribe alone does not catch every notice.
 
 **Gmail: filters cannot see headers.** Gmail filters match sender, words and size, not headers, and
 no built-in condition means "mailing list". Limits: 1,000 filters per account (Gmail API reference).
@@ -211,6 +213,115 @@ file with all the suggested filters for Gmail's Import filters. sully never crea
   accounts, `sully doctor` reports correctly with the rule on and off, and `TestNoSignIn` still
   passes.
 - **Covers:** R-SETUP-1 to R-SETUP-8, R-READ-3, R-CUR-6.
+- **Decided 18 December 2026:** setup offers two choices, bulk only or leave the Inbox alone
+  (follows D3). The `everything` key leaves `[inbox]`, and R-SETUP-1, R-SETUP-2 and surface.md
+  change to match. The Gmail filter file is written by an option on `sully subs`, from fixed rules,
+  with no new command. This replaces R-SETUP-3's "the file needs no command to write it": step 0
+  showed one filter for everyone cannot work on Gmail, because Gmail filters cannot see headers.
+- **Architecture (proposed):** seven parts.
+  1. **The setting.** `[inbox] bulk = [accounts]` in `internal/config`. Like every list setting it
+     is written whole, with commas: `sully config set inbox.bulk a@example.com,b@example.com`. An
+     account not in the list is left alone. The settings file cannot see the index, so an entry that
+     names no known account is reported by `sully doctor`, not refused by `config set`. The old
+     `everything` key is refused with a plain message. The removal steps (R-SETUP-7) end by setting
+     the list again without that account.
+  2. **Two words for two sets (R-CUR-6).** sully's word "bulk" (`IsBulk`) means list headers or an
+     automated sender address, so it also covers no-reply senders, which send sign-in codes. The
+     rules need a narrower set, called **hideable** here: mail with a list header (List-Unsubscribe,
+     List-Id, or `Precedence` bulk or list; decided 18 December 2026) that matches none of the
+     security, receipt, delivery or travel signals in `internal/query/heuristics.go`, nor the
+     never-hide groups in part 3. `Auto-Submitted` alone does not count, since alerts carry it.
+     Hideable mail is always bulk; bulk mail is not always hideable. The newsletter and promotion
+     views are not inside hideable either: a newsletter without the header, or a promotion that
+     matches the receipt signal, is in the view but not in hideable. A test pins this relation on
+     the fixture mail, and `docs/inbox.md` says it plainly ("the rule hides less than the
+     newsletters view shows").
+  3. **The Gmail filter file.** A new option on `sully subs`, `--gmail-filters <file>` (name decided
+     18 December 2026), writes one Gmail "Import filters" file per Gmail account. It reads only the
+     index, on the read-only handle, never a model. It groups hideable senders into families taken
+     from the curated views and writes one or more filters per family that skip the Inbox and apply
+     a label named for the family, such as `sully/Newsletters` (decided 18 December 2026). The label
+     is how the person spots sully's filters and deletes the old ones before importing a newer file,
+     and it gives one place to see what was hidden. It is the person's filter that applies it, never
+     sully. Each filter stays under a length cap (1,400 characters proposed). A sender is left out
+     if any of its mail ever matched a never-hide signal, or if it is a code host whose
+     notifications include requests from people (GitHub sends review requests with
+     List-Unsubscribe). The command prints each family with its sender count, so the skill can offer
+     "use, show the senders, or skip" family by family. The file is written in one step
+     (`internal/atomicfile`), with its time stamp taken from sully's clock so tests are repeatable.
+     Decided 18 December 2026: name the exact sending subdomain, and use the parent domain only when
+     every subdomain seen from it is hideable.
+
+     **Families, decided 18 December 2026: seven.** Newsletters, Promotions (with event, ticket and
+     travel deals), Developer notifications, Community and groups, Jobs and career, Product news from
+     tools, and Other lists for the small rest. A survey of the maintainer's own accounts (counts
+     kept out of the repository) found the first six cover most list mail, and that four families
+     would leave the largest share in Other lists, mixed with mail that should be seen. Each new
+     family is a curated view with its own list of public domains, like `@dev`. Four groups are in
+     no family, so they always reach the Inbox: school and family notices, messages from people sent
+     through a social network, meeting and work-app notices, and bank mail that may hold statements.
+     They join the never-hide signals, matched by sender address where one domain sends both kinds.
+  4. **The Outlook rule.** No file: the guide gives one rule, "Message header includes
+     List-Unsubscribe or List-Id, move to Archive, stop processing more rules", with an exception for
+     GitHub review requests and mentions. That rule has no exclusions of its own, so it hides any mail with
+     the header, which is wider than hideable.
+  5. **Doctor: where new bulk mail is landing (R-SETUP-6).** In Apple Mail a Gmail message is stored
+     in All Mail and carries the Inbox as a label, and sync can meet either first. So "first folder"
+     is not reliable. Instead a migration adds `in_inbox_ever`, set the first time sync sees the
+     message in the Inbox (folder or label) and never cleared. Rows from before the migration are
+     left out of the count. For each account in `[inbox] bulk`, over the last 7 days, doctor reports
+     counts, not a verdict:
+     - Gmail: the hideable mail that kept out of the Inbox, the hideable mail that reached it, and
+       how many hideable senders no filter in the latest file covers. Skipped families and new
+       senders always reach the Inbox, so this is expected, not a fault.
+     - Outlook: mail with List-Unsubscribe or List-Id that kept out of the Inbox and mail that
+       reached it, measured against the rule's own condition.
+     - Junk, Spam and Trash are left out of both sides.
+
+     It warns in plain words only in two cases: nearly all of it reached the Inbox (likely no rule
+     yet), or most of it kept out while `[inbox]` says leave it alone. Too little mail (fewer than 5)
+     says "too early to tell". Mail the person archives by hand before sully's next sync looks like
+     the rule working; the watcher's short interval keeps that small, and the guide says so.
+  6. **Doctor: how much has the mail app downloaded (R-READ-3).** Per account: whether All Mail
+     (Gmail) or Archive (Outlook) is in the index at all, how many messages it holds, and its oldest
+     date next to the Inbox's oldest. A missing or empty folder, or one whose oldest mail is much
+     newer than the Inbox's, gets a plain warning with the Apple Mail setting to change.
+  7. **Effects and clean-up (R-SETUP-2, R-SETUP-5).** The guide and the skill say, before the person
+     chooses: phone alerts stop for hidden mail, and Outlook's Junk runs before any rule. For the
+     one-time clean-up, `sully subs` with the new option also prints how many messages now in the
+     Inbox each family would match, so the person knows the size before using Gmail's "also apply
+     to existing mail" or Outlook's "run rule now".
+- **Tests first:**
+  - config: `[inbox]` reads and writes, and refuses the old `everything` key with a plain message.
+  - Hideable: made-up fixtures (a sign-in code from a no-reply sender, a receipt with an unsubscribe
+    link, a code-host review request) are never hideable, and the relation to the bulk, newsletter
+    and promotion sets in part 2 holds.
+  - Filter file: golden files from `example.com` style senders with a fixed clock. It parses as XML,
+    every filter is under the cap, and running it twice gives the same bytes.
+  - Doctor: the fake bridge with the rule on and off, too little mail, a Gmail message met first in
+    All Mail and later in the Inbox, mail moved by hand, Junk, and an `[inbox]` entry that names no
+    account. `TestNoSignIn`, `TestToolsAreReadOnly` and the read-only tests still pass.
+- **Docs:** a guide page `docs/inbox.md` (choices and their effects, Gmail steps, Outlook steps,
+  check Junk, the one-time clean-up, how to undo), wording for the setup skill in step 8,
+  `docs/commands.md` for the new option, and R-SETUP-1, R-SETUP-2, R-SETUP-3 and surface.md amended.
+  The doc diff is shown before it is committed.
+- **Not yet seen on a live settings page, so marked unverified until a user-run pass on the step 0
+  test accounts:** the Outlook exception on `X-GitHub-Reason`, the List-Id condition, importing a
+  filter file with long `from:` lists, whether import creates the `sully/...` label, the length cap
+  against Gmail's real limit, and Outlook's "run rule now".
+- **Read check, done 18 December 2026 (R-READ-1, R-READ-2).** Apple Mail held the two step 0 test
+  accounts beside other accounts. sully ran from a build of this branch with its own settings file
+  (`accounts.use` set to the two test accounts) and its own index, both in a temporary folder and
+  deleted after. The trial's Gmail filter and Outlook rule had sent mail straight past the Inbox.
+  - The other accounts were recorded as off, with no folder and no message read. This needed a fix
+    first: on a new index, discovery listed the folders of every account before the settings turned
+    any off. `syncer.DiscoverFor` now applies the settings as each account is recorded, and
+    `TestDiscoverForLeavesOutUnchosenAccounts` pins it.
+  - `sully sync` recorded 35 Gmail messages that sit only in All Mail, with no Inbox label, and 23
+    Outlook messages in Archive.
+  - `sully find` returned such messages from both accounts by their subjects.
+  - `sully brief --dry-run` listed them in the brief, in the newsletter, promotion and subscription
+    sections.
 
 ### Step 6. Retire filing and the archive pass
 
