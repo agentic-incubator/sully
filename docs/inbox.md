@@ -9,7 +9,7 @@ doing, and its views and briefs still show that mail wherever it lands.
 
 | Choice | What happens |
 | --- | --- |
-| **Only list mail skips the Inbox** (recommended) | Newsletters, sales and notices go straight to All Mail (Gmail) or Archive (Outlook). Mail from people, sign-in codes, receipts, deliveries and bookings still reach the Inbox. |
+| **Only list mail skips the Inbox** (recommended) | Newsletters, sales and notices go straight to All Mail (Gmail) or Archive (Outlook). Mail from people still reaches the Inbox. On Gmail, senders of sign-in codes, receipts, deliveries and bookings are left out of the filters, so they reach it too. Outlook's rule cannot tell them apart: a receipt that has an unsubscribe link goes to Archive (see [Outlook](#outlook)). |
 | **Leave the Inbox alone** | Nothing changes. sully works the same either way. |
 
 There is no "everything skips the Inbox" choice. A rule like that also hides sign-in codes, and
@@ -46,7 +46,7 @@ like `gmail-filters-dana@example.com.xml`. It lists the senders in families, eac
 | --- | --- | --- |
 | Newsletters | `sully/Newsletters` | Mail you subscribed to for what it says |
 | Promotions | `sully/Promotions` | Sales, offers, event and travel deals |
-| Developer | `sully/Developer` | Code hosts, builds, cloud services. GitHub's notices are kept out except review requests, mentions, assignments and security alerts |
+| Developer | `sully/Developer` | Code hosts, builds, cloud services. Only GitHub gets exceptions: its review requests, mentions, assignments and security alerts still reach the Inbox. Other code hosts' notices are hidden whole |
 | Community | `sully/Community` | Groups, forums, mailing lists people write to |
 | Jobs | `sully/Jobs` | Job boards and career sites |
 | Product news | `sully/Product news` | Apps and tools writing about themselves |

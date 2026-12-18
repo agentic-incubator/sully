@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -154,6 +155,9 @@ func planGmailFilters(mail []filterMail, s *view.Set) []filterFamily {
 	}
 	terms := map[string]*covered{}
 	add := func(term, family string, sds ...*sender) {
+		if !safeTerm(term) {
+			return // an address or list name with odd characters could add search words: leave it out
+		}
 		c, ok := terms[term]
 		if !ok {
 			c = &covered{family: family, senders: map[string]bool{}}
@@ -234,7 +238,9 @@ func planGmailFilters(mail []filterMail, s *view.Set) []filterFamily {
 			return false
 		}
 		for _, e := range keep {
-			if at := strings.LastIndex(e, "@"); at >= 0 && under(strings.ToLower(e[at+1:]), d) {
+			// "boss@id.example", "*@id.example" and a bare "id.example" all name the domain after any @.
+			kd := strings.TrimPrefix(strings.ToLower(e[strings.LastIndex(e, "@")+1:]), "*.")
+			if kd != "" && under(kd, d) {
 				return false
 			}
 		}
@@ -509,4 +515,21 @@ func runGmailFilters(ctx context.Context, a *app, l *lookup, path string) error 
 		"Phone alerts stop for mail a filter keeps out of the Inbox. sully imports nothing itself.\n" +
 		"sully knows banks, meeting apps and people's messages only by a short list: check each sender above.\n")
 	return nil
+}
+
+// termValue is what may follow from: or list: in a filter: a plain address, domain or list name.
+// Anything else (spaces, quotes, brackets, a leading dash) could change what Gmail searches for.
+var termValue = regexp.MustCompile(`^[a-z0-9][a-z0-9._%+-]*(@[a-z0-9][a-z0-9.-]*)?$`)
+
+// safeTerm reports whether a term is sully's fixed GitHub term or one plain from: or list: value.
+func safeTerm(term string) bool {
+	if term == gitHubTerm {
+		return true
+	}
+	for _, op := range []string{"from:", "list:"} {
+		if v, ok := strings.CutPrefix(term, op); ok {
+			return termValue.MatchString(v)
+		}
+	}
+	return false
 }

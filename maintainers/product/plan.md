@@ -249,7 +249,10 @@ file with all the suggested filters for Gmail's Import filters. sully never crea
      accounts: 3 of 17 list senders were left out, two of them wrongly (a store whose sale subject
      said "orders", an airline's fare sale saying "flights"). Decided 18 December 2026: a subject
      that reads as an offer does not count, so real receipts and codes still leave a sender out and
-     sales no longer do. Only the subject is read for that, never the address, and never for a
+     a sale that says so ("30% off", "sale") no longer does. A fare notice with no offer words
+     ("Flights as low as $35") still reads as a booking and keeps its sender out: the safe side.
+     All three senders were on the test Outlook account, so the Gmail file could not show the
+     change; unit tests cover both cases. Only the subject is read for that, never the address, and never for a
      security notice. The command prints each family with its sender count, so the skill can offer
      "use, show the senders, or skip" family by family. The file is written in one step
      (`internal/atomicfile`), with its time stamp taken from sully's clock so tests are repeatable.
@@ -278,9 +281,8 @@ file with all the suggested filters for Gmail's Import filters. sully never crea
      family is a curated view with its own list of public domains, like `@dev`. Four groups are in
      no family, so they always reach the Inbox: school and family notices, messages from people sent
      through a social network, meeting and work-app notices, and bank mail that may hold statements.
-     They join the never-hide signals as shipped data, a list sully keeps beside `@dev` (school and
-     organization domains by the rule `organizationDomain` already uses, and named senders for the
-     rest), matched by sender address where one domain sends both kinds. A case the data does not
+     They join the never-hide signals as shipped data, a list sully keeps beside `@dev` (schools and public offices by domain, through `query.SchoolDomain`, which leaves out
+     .org; named senders and domains for the rest, in the `keep` list of curated.toml), matched by sender address where one domain sends both kinds. A case the data does not
      settle is not hideable.
   4. **The Outlook rule.** No file: the guide gives one rule, "Message header includes
      List-Unsubscribe or List-Id, move to Archive, stop processing more rules", with an exception
@@ -349,7 +351,11 @@ file with all the suggested filters for Gmail's Import filters. sully never crea
   - `sully brief --dry-run` listed them in the brief, in the newsletter, promotion and subscription
     sections.
 - **Status:** done in 2e8fc7c. Left for step 10: one import of a generated file on the test Gmail
-  and the Outlook rule's conditions, the list under "Not yet seen on a live settings page".
+  and the Outlook rule's conditions, the list under "Not yet seen on a live settings page". The
+  import settles `list:` first: newsletters hosted by a mailing service go by `list:`, not `from:`.
+  Forged senders: the index has no sign-in proof (DKIM), so a forged From could widen a term; the
+  person reads every term before importing. R-SETUP-5's Outlook clean-up ("Run rule now") gives no
+  count.
 
 ### Step 6. Retire filing and the archive pass
 

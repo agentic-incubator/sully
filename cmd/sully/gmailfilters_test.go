@@ -326,3 +326,58 @@ func TestGmailFiltersNeverCatchMoreThanTheyShould(t *testing.T) {
 		}
 	}
 }
+
+// A keep entry written as a bare domain (id.apple.com) also stops a term for its parent: a
+// from:apple.com filter would hide it.
+func TestGmailFiltersRespectBareKeepDomains(t *testing.T) {
+	s := curatedSet(t)
+	mail := []filterMail{
+		{From: "news@email.apple.com", Subject: "New this week", Headers: unsub},
+		{From: "offers@store.apple.com", Subject: "Save 20% today", Headers: unsub},
+	}
+	terms := allTerms(planGmailFilters(mail, s))
+	if slices.Contains(terms, "from:apple.com") {
+		t.Errorf("from:apple.com would hide id.apple.com, which the keep list names: %v", terms)
+	}
+	if !slices.Contains(terms, "from:email.apple.com") || !slices.Contains(terms, "from:store.apple.com") {
+		t.Errorf("the two usable subdomains should be named on their own: %v", terms)
+	}
+}
+
+// A fare sale with no offer words still reads as a booking, so its sender stays out: the safe side.
+func TestGmailFiltersFareSale(t *testing.T) {
+	s := curatedSet(t)
+	mail := []filterMail{
+		{From: "deals@air.example", Subject: "Fall sale: 30% off flights", Headers: unsub},
+		{From: "fares@jet.example", Subject: "Flights as low as $35", Headers: unsub},
+	}
+	terms := allTerms(planGmailFilters(mail, s))
+	if !slices.Contains(terms, "from:air.example") {
+		t.Errorf("a fare sale with offer words should be hidden as a promotion: %v", terms)
+	}
+	if slices.Contains(terms, "from:jet.example") {
+		t.Errorf("a fare notice with no offer words reads as a booking and should stay out: %v", terms)
+	}
+}
+
+// A From address or List-Id with odd characters never becomes a term: it could add search words.
+func TestGmailFiltersRefuseOddValues(t *testing.T) {
+	for _, term := range []string{`from:a b@x.example`, `from:"x"@x.example`, `from:(x)@x.example`, `from:-x.example`,
+		`from:x@x.example OR in:inbox`, `list:a{b}.example`, `subject:x`} {
+		if safeTerm(term) {
+			t.Errorf("safeTerm(%q) = true", term)
+		}
+	}
+	for _, term := range []string{"from:news@shop.example", "from:mail.shop.example", "list:posts.garden.example", gitHubTerm} {
+		if !safeTerm(term) {
+			t.Errorf("safeTerm(%q) = false", term)
+		}
+	}
+	mail := []filterMail{{From: `news@odd(x).example`, Subject: "Hello", Headers: unsub},
+		{From: `pat@odd2.example`, Subject: "Hello", Headers: query.ListHeaders{ListID: `<a"b OR in:inbox>`}}}
+	for _, term := range allTerms(planGmailFilters(mail, curatedSet(t))) {
+		if strings.ContainsAny(term, `()" `) || strings.Contains(term, "odd(") {
+			t.Errorf("an odd address or list name became a term: %q", term)
+		}
+	}
+}
