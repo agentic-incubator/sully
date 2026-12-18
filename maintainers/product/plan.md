@@ -348,6 +348,8 @@ file with all the suggested filters for Gmail's Import filters. sully never crea
   - `sully find` returned such messages from both accounts by their subjects.
   - `sully brief --dry-run` listed them in the brief, in the newsletter, promotion and subscription
     sections.
+- **Status:** done in 2e8fc7c. Left for step 10: one import of a generated file on the test Gmail
+  and the Outlook rule's conditions, the list under "Not yet seen on a live settings page".
 
 ### Step 6. Retire filing and the archive pass
 
