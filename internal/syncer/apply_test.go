@@ -158,3 +158,38 @@ func TestApply(t *testing.T) {
 		}
 	})
 }
+
+// TestDiscoverForLeavesOutUnchosenAccounts pins that an account the settings leave out is never
+// opened: on a new index its folders are not listed, so not even their names reach sully's index.
+func TestDiscoverForLeavesOutUnchosenAccounts(t *testing.T) {
+	// A new index: nothing has been discovered yet.
+	w := world{client: fake.New(bridge.ClientAppleMail), db: storetest.OpenTemp(t)}
+	w.client.AddAccount("g", bridge.ProviderGmail, gmailAddr)
+	w.client.AddAccount("o", bridge.ProviderOutlook, outlookAddr)
+	w.client.AddAccount("x", bridge.ProviderOther, otherAddr)
+	accounts, err := DiscoverFor(ctx, w.client, w.db, uses(gmailAddr))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range accounts {
+		if want := a.Email == gmailAddr; a.Enabled != want {
+			t.Errorf("%s enabled = %v, want %v", a.Email, a.Enabled, want)
+		}
+	}
+	if n := one[int](t, w.db, `SELECT count(*) FROM folder f JOIN account a ON f.account_id = a.id WHERE a.email <> ?`, gmailAddr); n != 0 {
+		t.Errorf("%d folders recorded for accounts the settings leave out", n)
+	}
+	if n := one[int](t, w.db, `SELECT count(*) FROM folder f JOIN account a ON f.account_id = a.id WHERE a.email = ?`, gmailAddr); n == 0 {
+		t.Error("no folders recorded for the chosen account")
+	}
+	// A nil choice behaves like Discover: every Gmail and Outlook account is on.
+	again, err := DiscoverFor(ctx, w.client, w.db, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range again {
+		if a.Email == outlookAddr && a.Enabled {
+			t.Error("a nil choice turned on an account an earlier choice turned off")
+		}
+	}
+}

@@ -57,6 +57,14 @@ type Result struct {
 // outlook), with their folders. Folders are listed only for accounts that are turned on: an account the
 // person has not chosen is left alone. An account already in the index keeps its on/off choice.
 func Discover(ctx context.Context, src bridge.Source, db store.Writer) ([]store.Account, error) {
+	return DiscoverFor(ctx, src, db, nil)
+}
+
+// DiscoverFor is Discover with the person's choice of accounts applied as each account is recorded,
+// before any of its folders are listed: an account use leaves out is turned off at once, so it is never
+// opened, and not even its folder names reach the index. The on/off rule is Apply's. A nil use is
+// Discover.
+func DiscoverFor(ctx context.Context, src bridge.Source, db store.Writer, use func(email string) bool) ([]store.Account, error) {
 	found, err := src.Accounts(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list the accounts in the mail client: %w", err)
@@ -69,6 +77,18 @@ func Discover(ctx context.Context, src bridge.Source, db store.Writer) ([]store.
 		acct, err := db.UpsertAccount(ctx, a)
 		if err != nil {
 			return out, fmt.Errorf("record account %s: %w", a.Email, err)
+		}
+		if use != nil {
+			want := use(acct.Email)
+			if want && acct.Provider != bridge.ProviderGmail && acct.Provider != bridge.ProviderOutlook {
+				want = acct.Enabled
+			}
+			if want != acct.Enabled {
+				if err := db.SetAccountEnabled(ctx, acct.ID, want); err != nil {
+					return out, fmt.Errorf("turn account %s on or off: %w", acct.Email, err)
+				}
+				acct.Enabled = want
+			}
 		}
 		out = append(out, acct)
 		if !acct.Enabled {

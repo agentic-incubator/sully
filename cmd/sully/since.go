@@ -60,7 +60,7 @@ func ensureFilingSince(ctx context.Context, db *store.DB, start time.Time) (sinc
 // discover asks one mail app which accounts it has, records them, and turns each on or off to match
 // the settings.
 func discover(ctx context.Context, src bridge.Source, db *store.DB, cfg config.Config) error {
-	if _, err := syncer.Discover(ctx, src, db); err != nil {
+	if _, err := syncer.DiscoverFor(ctx, src, db, cfg.Accounts.Uses); err != nil {
 		return err
 	}
 	return syncer.Apply(ctx, db, cfg.Accounts.Uses)
