@@ -13,26 +13,22 @@ import (
 // all --json: an agent that asks for JSON never gets plain text back with exit code 0.
 func TestAnOptionOfAnotherFormIsTurnedAway(t *testing.T) {
 	w := newWorld(t)
-	before := w.setting("file.delay")
+	before := w.setting("brief.at")
 	for line, option := range map[string]string{
-		"bridge install --json":                              "--json",
-		"bridge install --client thunderbird --json":         "--json",
-		"bridge uninstall --json":                            "--json",
-		"bridge probe --json":                                "--json",
-		"bridge probe --dry-run":                             "--dry-run",
-		"bridge status --out report.txt":                     "--out",
-		"bridge status --dry-run":                            "--dry-run",
-		"schedule install --json":                            "--json",
-		"schedule remove --json":                             "--json",
-		"schedule remove --no-watch":                         "--no-watch",
-		"schedule show --no-brief":                           "--no-brief",
-		"config set file.delay 9h --json":                    "--json",
-		"config path --json":                                 "--json",
-		"config edit --json":                                 "--json",
-		"config rule add --from a@example.com --keep --json": "--json",
-		"config rule remove 1 --json":                        "--json",
-		"config rule remove 1 --keep":                        "--keep",
-		"config rule list --from a@example.com":              "--from",
+		"bridge install --json":                      "--json",
+		"bridge install --client thunderbird --json": "--json",
+		"bridge uninstall --json":                    "--json",
+		"bridge probe --json":                        "--json",
+		"bridge probe --dry-run":                     "--dry-run",
+		"bridge status --out report.txt":             "--out",
+		"bridge status --dry-run":                    "--dry-run",
+		"schedule install --json":                    "--json",
+		"schedule remove --json":                     "--json",
+		"schedule remove --no-watch":                 "--no-watch",
+		"schedule show --no-brief":                   "--no-brief",
+		"config set brief.at 09:00 --json":           "--json",
+		"config path --json":                         "--json",
+		"config edit --json":                         "--json",
 	} {
 		res := w.sully(strings.Fields(line)...)
 		if res.code != exitUsage || !strings.Contains(res.stderr, "there is no option "+option+" for `sully ") || res.stdout != "" {
@@ -40,14 +36,11 @@ func TestAnOptionOfAnotherFormIsTurnedAway(t *testing.T) {
 		}
 	}
 	// Nothing was done on the way to saying no.
-	if after := w.setting("file.delay"); after != before {
-		t.Errorf("a refused command changed file.delay from %s to %s", before, after)
-	}
-	if rules := w.object(exitOK, "config", "rule", "list", "--json"); len(path(t, rules, "rules").([]any)) != 0 {
-		t.Errorf("a refused command added a rule: %v", rules)
+	if after := w.setting("brief.at"); after != before {
+		t.Errorf("a refused command changed brief.at from %s to %s", before, after)
 	}
 	// The forms that do answer in JSON still do.
-	for _, line := range []string{"config show --json", "config get file.delay --json", "schedule show --json"} {
+	for _, line := range []string{"config show --json", "config get brief.at --json", "schedule show --json"} {
 		w.object(exitOK, strings.Fields(line)...)
 	}
 }

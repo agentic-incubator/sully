@@ -136,7 +136,7 @@ func TestConversationThroughTheHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = conn.Close() }()
-	id, events := uint64(0), 0
+	id, events := uint64(0), 0 // the conversation only reads, so nothing in it is announced
 	replay(t, func(op string, args json.RawMessage) wire.Reply {
 		id++
 		frame, err := json.Marshal(wire.Request{ID: id, Op: op, Args: args})
@@ -157,7 +157,7 @@ func TestConversationThroughTheHost(t *testing.T) {
 				t.Fatal(err)
 			}
 			if env.Event != "" {
-				events++ // "moved", after a move: not an answer
+				events++
 				continue
 			}
 			if env.ID == nil || *env.ID != id {
@@ -166,8 +166,8 @@ func TestConversationThroughTheHost(t *testing.T) {
 			return wire.Reply{ID: id, OK: env.OK, Result: env.Result, Error: env.Error}
 		}
 	})
-	if events == 0 {
-		t.Error("the moves in the conversation were not announced")
+	if events != 0 {
+		t.Errorf("%d events during a conversation that only reads: something in it changed mail", events)
 	}
 }
 

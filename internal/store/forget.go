@@ -135,9 +135,6 @@ func forgetSome(ctx context.Context, tx *sql.Tx, where string, args []any) (int6
 			return 0, err
 		}
 	}
-	if err := rememberHeldBack(ctx, tx, takenBackForgottenSQL); err != nil {
-		return 0, err
-	}
 	// Deleting a message cascades to its recipients, label links, attachments, references, embedding,
 	// filing log and purchases.
 	res, err := tx.ExecContext(ctx, `DELETE FROM message WHERE id IN (SELECT id FROM temp.forget_message)`)
@@ -217,7 +214,9 @@ func forgetAll(ctx context.Context, tx *sql.Tx) (int64, error) {
 			return 0, err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM meta WHERE key = ?`, metaHeldBackKey); err != nil {
+	// The key 0.1.1 kept its held-back marks under (the held_back table stays, so a 0.1.1 index
+	// opens unchanged; nothing writes either since 0.2.0, but forgetting everything clears them).
+	if _, err := tx.ExecContext(ctx, `DELETE FROM meta WHERE key = ?`, "held_back_key"); err != nil {
 		return 0, err
 	}
 	return n, nil

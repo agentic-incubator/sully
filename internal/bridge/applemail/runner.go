@@ -52,7 +52,7 @@ type osascriptRunner struct {
 }
 
 func (r osascriptRunner) Run(ctx context.Context, script, argJSON string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, r.path, "-l", scripts.LanguageOf(script), "-", argJSON)
+	cmd := exec.CommandContext(ctx, r.path, "-l", scripts.JavaScript, "-", argJSON)
 	cmd.Stdin = strings.NewReader(script)
 	var stdout, stderr cappedBuffer
 	stdout.limit, stderr.limit = maxScriptOutput, 64<<10
@@ -178,12 +178,6 @@ func codeInText(text string) string {
 // mapScriptError turns a script's error code (an Apple Event number or one of the scripts' own
 // words) into the errors every bridge reports, with words a person can act on.
 func mapScriptError(code, message string) error {
-	if err := menuScriptError(code); err != nil {
-		return err
-	}
-	if err := archiveScriptError(code); err != nil {
-		return err
-	}
 	lower := strings.ToLower(message)
 	switch {
 	case code == "-1743" || code == "-1744" || strings.Contains(lower, "not authorized") || strings.Contains(lower, "not allowed to send"):
@@ -198,8 +192,6 @@ func mapScriptError(code, message string) error {
 	case code == "-1712" || code == "TIMEOUT":
 		// errAETimeout
 		return fmt.Errorf("%w. Mail may still be busy syncing; try again in a few minutes", ErrTooSlow)
-	case code == "MAILBOX_NOT_CONFIRMED":
-		return fmt.Errorf("asked Mail to create the folder, but it did not show up in time. Check the folder list in Mail, then try again (%s)", message)
 	case code == "BAD_REQUEST":
 		return fmt.Errorf("sully asked Mail for something it could not understand: %s", message)
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -126,7 +127,6 @@ func newFixture(t *testing.T, variant string, fill func(md *applemailtest.MailDi
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.sleep = func(context.Context, time.Duration) error { return nil }
 	b.osVersion = func(context.Context) (string, error) { return "27.2", nil }
 	t.Cleanup(func() { _ = b.Close() })
 	return &fixture{md: md, b: b, runner: runner}
@@ -139,4 +139,11 @@ func mustJSON(t *testing.T, v any) string {
 		t.Fatal(err)
 	}
 	return string(out)
+}
+
+const gmail = applemailtest.GmailAccount
+
+// osascriptFailure mimics what the real runner returns when osascript exits with an Apple error.
+func osascriptFailure(code, text string) error {
+	return &RunError{Stderr: fmt.Sprintf("execution error: Error: %s (%s)", text, code), Err: errors.New("exit status 1")}
 }

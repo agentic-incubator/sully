@@ -126,7 +126,7 @@ func (b *Bridge) checkOsascript() bridge.Check {
 		return c
 	}
 	if _, err := b.lookPath(b.osascript); err != nil {
-		c.Detail = "The osascript program was not found. It is part of macOS and is how sully asks Mail to create folders and move mail."
+		c.Detail = "The osascript program was not found. It is part of macOS and is how sully asks Mail for accounts and for the text of a message."
 		c.Fix = "Check that /usr/bin is on your PATH. On Linux, use Thunderbird: `sully bridge install --client thunderbird`."
 		return c
 	}
@@ -175,3 +175,10 @@ func (b *Bridge) checkMail(ctx context.Context) []bridge.Check {
 }
 
 var _ bridge.Doctor = (*Bridge)(nil)
+
+// pingResult is what the ping script answers.
+type pingResult struct {
+	Running    bool   `json:"running"`
+	Scriptable bool   `json:"scriptable"`
+	Version    string `json:"version"`
+}

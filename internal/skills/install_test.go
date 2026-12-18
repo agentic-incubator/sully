@@ -2,6 +2,7 @@ package skills
 
 import (
 	"bytes"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -202,9 +203,9 @@ func TestInstallTheBuiltInSkills(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"sully-brief", "sully-config", "sully-doctor", "sully-file", "sully-find", "sully-setup", "sully-subs", "sully-views"}
+	want := []string{"sully-brief", "sully-config", "sully-doctor", "sully-find", "sully-setup", "sully-subs", "sully-views"}
 	if len(results) != 1 || !reflect.DeepEqual(results[0].Skills, want) {
-		t.Fatalf("results = %+v, want the seven skills", results)
+		t.Fatalf("results = %+v, want the built-in skills", results)
 	}
 	dir := filepath.Join(home, ".claude", "skills")
 	err = fs.WalkDir(bundled.FS(), ".", func(p string, d fs.DirEntry, err error) error {
@@ -326,6 +327,25 @@ func TestInstallReplacesOnlySullysSkills(t *testing.T) {
 		if !now.ModTime().Equal(was.ModTime()) || now.Size() != was.Size() || now.Mode() != was.Mode() {
 			t.Errorf("%s was touched", rel)
 		}
+	}
+}
+
+// An upgrade from 0.1.1 takes away the filing skill sully installed then, and keeps a sully-file
+// that the person wrote themselves (no marker).
+func TestInstallTakesAwayARetiredSkill(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, ".claude", "skills")
+	write(t, filepath.Join(dir, "sully-file", "SKILL.md"), "files mail\n")
+	write(t, filepath.Join(dir, "sully-file", Marker), markerText)
+	mustInstall(t, Options{Agents: []string{"claude"}, Home: home})
+	if _, err := os.Stat(filepath.Join(dir, "sully-file")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the old sully-file skill is still there: %v", err)
+	}
+
+	write(t, filepath.Join(dir, "sully-file", "SKILL.md"), "mine\n")
+	mustInstall(t, Options{Agents: []string{"claude"}, Home: home})
+	if got := read(t, filepath.Join(dir, "sully-file", "SKILL.md")); got != "mine\n" {
+		t.Errorf("a sully-file of the person's own was touched: %q", got)
 	}
 }
 

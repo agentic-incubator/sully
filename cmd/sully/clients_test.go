@@ -20,7 +20,6 @@ import (
 	"github.com/agentic-incubator/sully/internal/bridge/thunderbird/thunderbirdtest"
 	"github.com/agentic-incubator/sully/internal/bridge/thunderbird/wire"
 	"github.com/agentic-incubator/sully/internal/config"
-	"github.com/agentic-incubator/sully/internal/filer"
 )
 
 // Every name, address and subject in these tests is made up. Thunderbird is a stand-in that answers
@@ -47,20 +46,15 @@ func (w *world) thunderbird() *thunderbirdtest.FakeAddon {
 		w.t.Fatal(err)
 	}
 	// From here on every run of sully in this world is checked against this Thunderbird too: only the
-	// filing commands may ask it for a change, and only the reading commands for the text of a message
-	// (see sullyWith). And whatever the test does, sully asks it for nothing outside the eight requests.
+	// reading commands may ask it for the text of a message (see sullyWith). And whatever the test does,
+	// sully asks it for nothing outside the six requests, all of them reads.
 	w.tb = tb
 	w.t.Cleanup(func() { onlyKnownRequests(w.t, tb) })
 	return tb
 }
 
-// changes counts what Thunderbird was asked to change: the only two requests that change anything.
-func changes(tb *thunderbirdtest.FakeAddon) int {
-	return tb.Count(wire.OpEnsureFolder) + tb.Count(wire.OpMove)
-}
-
-// onlyKnownRequests fails the test when the stand-in was asked for anything outside the eight fixed
-// requests, of which only ensure_folder and move change anything.
+// onlyKnownRequests fails the test when the stand-in was asked for anything outside the six fixed
+// requests. Each of them only reads.
 func onlyKnownRequests(t *testing.T, tb *thunderbirdtest.FakeAddon) {
 	t.Helper()
 	for _, op := range tb.Requests() {
@@ -134,20 +128,15 @@ func TestWhichMailAppsAreInUse(t *testing.T) {
 func TestThunderbirdThroughTheCommandLine(t *testing.T) {
 	w := newWorld(t)
 	tb := w.thunderbird()
-	w.settings("[accounts]\nclient = \"thunderbird\"\n\n[file]\ndelay = \"0\"\n")
+	w.settings("[accounts]\nclient = \"thunderbird\"\n")
 
-	// run runs sully and checks that only a filing command changed anything in Thunderbird.
 	run := func(wantCode int, args ...string) result {
 		t.Helper()
-		before := changes(tb)
 		res := w.sully(args...)
 		if res.code != wantCode {
 			t.Fatalf("sully %s: exit %d, want %d\nstdout:\n%s\nstderr:\n%s", strings.Join(args, " "), res.code, wantCode, res.stdout, res.stderr)
 		}
-		files := args[0] == "file" || args[0] == "unfile" || args[0] == "watch"
-		if n := changes(tb) - before; n != 0 && !files {
-			t.Errorf("sully %s asked Thunderbird for %d changes", strings.Join(args, " "), n)
-		}
+		onlyKnownRequests(t, tb)
 		return res
 	}
 
@@ -170,65 +159,13 @@ func TestThunderbirdThroughTheCommandLine(t *testing.T) {
 	if path(t, synced, "first_sync") != true || path(t, synced, "new").(float64) < 5 || len(path(t, synced, "not_read").([]any)) != 0 {
 		t.Errorf("the first sync through Thunderbird: %v", synced)
 	}
-	// Everything in the made-up mailbox was there before sully: it is the backlog, and a normal run
-	// leaves it alone.
-	run(exitOK, "file")
-	if got := tb.Where(tbGmail, tbInvoice); fmt.Sprint(got) != "[INBOX [Gmail]/All Mail]" && fmt.Sprint(got) != "[[Gmail]/All Mail INBOX]" {
-		t.Errorf("before a backfill the invoice is in %v", got)
-	}
-	plan := w.parse("file --dry-run", run(exitOK, "file", "--dry-run", "--backfill", "--json").stdout)
-	if path(t, plan, "plan", "due").(float64) < 4 || path(t, plan, "ran") != false {
-		t.Errorf("the backfill plan through Thunderbird: %v", plan)
-	}
-	if n := changes(tb); n != 0 {
-		t.Fatalf("before the first filing, Thunderbird was asked for %d changes", n)
-	}
-	// The backfill files everything but one message: Gmail keeps sent mail in Sent whatever is asked,
-	// so that one ends up in both folders. sully says so, exits with 1 this once, and holds it for good.
-	first := run(exitFailure, "file", "--backfill", "--yes")
-	if !strings.Contains(first.stdout, "Filed 6 messages.") || !strings.Contains(first.stdout, "1 message could not be moved") || !strings.Contains(first.stdout, "copied instead of moved") {
-		t.Errorf("the backfill through Thunderbird said:\n%s", first.stdout)
-	}
-	if got := fmt.Sprint(tb.Where(tbGmail, tbInvoice)); !strings.Contains(got, "2026/11") || strings.Contains(got, "INBOX") {
-		t.Errorf("after the backfill the invoice is in %s, want 2026/11", got)
-	}
-	if got := fmt.Sprint(tb.Where(tbOutlook, tbMeeting)); got != "[2026/12]" {
-		t.Errorf("after the backfill the meeting note is in %s, want 2026/12", got)
-	}
-	if tb.Count(wire.OpEnsureFolder) == 0 || tb.Count(wire.OpMove) == 0 {
-		t.Fatalf("the backfill asked for %d folders and %d moves", tb.Count(wire.OpEnsureFolder), tb.Count(wire.OpMove))
-	}
-	// From now on the held message is counted, said in one plain line, and never asked for again.
-	moves := tb.Count(wire.OpMove)
-	held := "1 message is held where it is: your mail app said it can't move it, or copied it instead of moving. sully asked once and does not ask again."
-	for _, args := range [][]string{{"file", "--backfill", "--yes"}, {"file", "--dry-run", "--backfill"}} {
-		if res := run(exitOK, args...); !strings.Contains(res.stdout, held) {
-			t.Errorf("sully %v does not say what is held:\n%s", args, res.stdout)
-		}
-	}
-	if v := w.parse("file --dry-run --json", run(exitOK, "file", "--dry-run", "--backfill", "--json").stdout); path(t, v, "plan", "cant_move") != float64(1) || path(t, v, "plan", "accounts", 0, "cant_move") != float64(1) {
-		t.Errorf("the plan does not count the held message: %v", v)
-	}
-	if n := tb.Count(wire.OpMove) - moves; n != 0 {
-		t.Errorf("sully asked Thunderbird %d more times for a move it can't make", n)
-	}
-	if doctor := w.sully("doctor"); !strings.Contains(doctor.stdout, "Mail held where it is") || !strings.Contains(doctor.stdout, held) {
-		t.Errorf("doctor does not mention the held message:\n%s", doctor.stdout)
-	}
 
-	// New mail arrives; Thunderbird says so, and the watcher files it.
+	// New mail arrives; the watcher records it and leaves it where it is.
 	w.now = start.Add(10 * time.Minute)
 	tb.Deliver(tbOutlook, "Inbox", tbMessage("n1.note@contoso.example", start.Add(5*time.Minute)))
 	once := run(exitOK, "watch", "--once")
-	if got := fmt.Sprint(tb.Where(tbOutlook, "n1.note@contoso.example")); got != "[2026/12]" || !strings.Contains(once.stderr, "filed 1 message: Inbox -> 2026/12") {
+	if got := fmt.Sprint(tb.Where(tbOutlook, "n1.note@contoso.example")); got != "[Inbox]" || !strings.Contains(once.stderr, "recorded 1 new message") {
 		t.Errorf("the new note is in %s; the watcher said:\n%s", got, once.stderr)
-	}
-
-	// Moving back, later (within ten minutes of its own move sully does not believe an old listing).
-	w.now = start.Add(30 * time.Minute)
-	run(exitOK, "unfile", "--folder", "2026/11", "--yes")
-	if got := fmt.Sprint(tb.Where(tbGmail, tbInvoice)); !strings.Contains(got, "INBOX") || strings.Contains(got, "2026/11") {
-		t.Errorf("after moving back the invoice is in %s", got)
 	}
 	run(exitOK, "find", "--since", "400d", "--json")
 	run(exitOK, "subs", "--json")
@@ -247,18 +184,16 @@ func TestThunderbirdThroughTheCommandLine(t *testing.T) {
 	if status.code != exitFailure || !names[thunderbird.CheckAddon] || !names[thunderbird.CheckHelper] {
 		t.Errorf("bridge status with Thunderbird closed: exit %d, checks %v", status.code, names)
 	}
-	onlyKnownRequests(t, tb)
 	if n := len(w.mailApp().Calls); n != 0 {
 		t.Errorf("with Thunderbird chosen, sully ran %d Apple Mail scripts", n)
 	}
 }
 
-// Apple Mail and Thunderbird together. Each one's mail goes through it; a closed Thunderbird holds
+// Apple Mail and Thunderbird together. Each one's mail is read through it; a closed Thunderbird holds
 // back its own mail only, and the watcher says so once.
 func TestTwoMailAppsAtOnce(t *testing.T) {
 	w := newWorld(t)
 	tb := w.thunderbird()
-	w.settings("[file]\ndelay = \"1h\"\n")
 	w.deliver(mail{subject: "old", received: lastNovember})
 
 	accounts := w.object(exitOK, "accounts", "--json")
@@ -278,35 +213,22 @@ func TestTwoMailAppsAtOnce(t *testing.T) {
 		t.Errorf("doctor does not say that an account is in two mail apps:\n%s", doctor.stdout)
 	}
 
-	// New mail in both, recorded now and due in an hour.
-	apple := w.deliver(mail{subject: "new", received: start.Add(5 * time.Minute)})
+	// New mail in both, recorded now.
+	w.deliver(mail{subject: "new", received: start.Add(5 * time.Minute)})
 	tb.Deliver(tbOutlook, "Inbox", tbMessage("n1.note@contoso.example", start.Add(5*time.Minute)))
 	w.now = start.Add(10 * time.Minute)
 	w.ok("watch", "--once")
-	w.mailSyncs()
 
-	// Thunderbird is closed when the hour has passed. Apple Mail's mail is filed; Thunderbird's waits.
+	// Thunderbird is closed. Apple Mail's mail is still read; the watcher says once that Thunderbird's waits.
 	tb.Stop()
 	w.now = start.Add(2 * time.Hour)
 	res := w.ok("watch", "--once")
-	w.places("with Thunderbird closed", map[int64]string{apple: "2026/12"})
-	for _, want := range []string{"Thunderbird is not open, so its mail is not read or filed for now", "Thunderbird is not open, so its mail that is due waits to be filed until it is", "filed 1 message: INBOX -> 2026/12"} {
-		if strings.Count(res.stderr, want) != 1 {
-			t.Errorf("the watcher with Thunderbird closed should say once %q:\n%s", want, res.stderr)
-		}
+	if want := "Thunderbird is not open, so its mail is not read for now"; strings.Count(res.stderr, want) != 1 {
+		t.Errorf("the watcher with Thunderbird closed should say once %q:\n%s", want, res.stderr)
 	}
-	if got := fmt.Sprint(tb.Where(tbOutlook, "n1.note@contoso.example")); got != "[Inbox]" {
-		t.Errorf("with Thunderbird closed its note is in %s", got)
-	}
-	w.mailSyncs()
-	// A sync and a filing by hand say the same in one line each, and still do Apple Mail's share.
 	synced := w.sully("sync", "--json")
 	if v := w.parse("sync --json", synced.stdout); synced.code != exitOK || fmt.Sprint(path(t, v, "not_read")) != "[thunderbird]" || !strings.Contains(synced.stderr, "Thunderbird is not open, so its mail was not read this time") {
 		t.Errorf("sync with Thunderbird closed: exit %d, %v\n%s", synced.code, v, synced.stderr)
-	}
-	byHand := w.sully("file")
-	if byHand.code != exitFailure || !strings.Contains(byHand.stderr, "your mail app is not open") || !strings.Contains(byHand.stdout, "Still to file: 1 message") {
-		t.Errorf("file with Thunderbird closed: exit %d\n%s\n%s", byHand.code, byHand.stdout, byHand.stderr)
 	}
 
 	// The watcher that keeps running says each thing once, however many checks pass.
@@ -329,22 +251,18 @@ func TestTwoMailAppsAtOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wt := &watcher{a: a, db: db, mail: apps, cfg: cfg, pace: refreshPace{atLeast: refreshEvery}}
-	wt.filer = &filer.Filer{Client: apps, Store: db, Config: cfg.File, Zone: a.zone, Now: a.now, Since: since}
+	wt := &watcher{a: a, db: db, mail: apps, cfg: cfg, pace: refreshPace{atLeast: refreshEvery}, since: since}
 	check := func() {
 		t.Helper()
 		if _, err := wt.sync(context.Background()); err != nil {
 			t.Fatalf("a check with one mail app closed failed: %v\n%s", err, log.String())
-		}
-		if err := wt.file(context.Background()); err != nil {
-			t.Fatalf("filing with one mail app closed failed: %v\n%s", err, log.String())
 		}
 	}
 	for range 3 {
 		check()
 		w.now = w.now.Add(20 * time.Second)
 	}
-	if strings.Count(log.String(), "Thunderbird is not open, so its mail is not read") != 1 || strings.Count(log.String(), "waits to be filed until it is") != 1 {
+	if strings.Count(log.String(), "Thunderbird is not open, so its mail is not read") != 1 {
 		t.Errorf("three checks with Thunderbird closed said:\n%s", log.String())
 	}
 
@@ -352,11 +270,11 @@ func TestTwoMailAppsAtOnce(t *testing.T) {
 	tb.Start()
 	w.sully("bridge", "status", "--client", "thunderbird", "--json")
 	check()
-	if got := fmt.Sprint(tb.Where(tbOutlook, "n1.note@contoso.example")); got != "[2026/12]" {
-		t.Errorf("after Thunderbird came back its note is in %s, want 2026/12", got)
-	}
-	if !strings.Contains(log.String(), "Thunderbird answers again") || !strings.Contains(log.String(), "filed 1 message: Inbox -> 2026/12") {
+	if !strings.Contains(log.String(), "Thunderbird answers again") {
 		t.Errorf("when Thunderbird came back the watcher said:\n%s", log.String())
+	}
+	if got := fmt.Sprint(tb.Where(tbOutlook, "n1.note@contoso.example")); got != "[Inbox]" {
+		t.Errorf("the note moved to %s: sully only reads", got)
 	}
 	w.noMailText("watch", log.String())
 	onlyKnownRequests(t, tb)
@@ -388,7 +306,7 @@ func TestTheWatchersModelStep(t *testing.T) {
 	ctx := context.Background()
 	guard.askedElsewhere()
 
-	err = wt.afterFiling(ctx)
+	err = wt.afterSync(ctx)
 	if err == nil || !strings.Contains(err.Error(), "not answering at "+nowhereServer) || strings.Contains(err.Error(), "\n") {
 		t.Errorf("with the model down the step returned %v", err)
 	}
@@ -409,14 +327,14 @@ func TestTheWatchersModelStep(t *testing.T) {
 	m := newModels(t)
 	cfg.Embed.BaseURL = m.url
 	wt.cfg = cfg
-	if err := wt.afterFiling(ctx); err != nil || !strings.Contains(log.String(), "prepared 2 messages for search by meaning; 1 more message is waiting") {
+	if err := wt.afterSync(ctx); err != nil || !strings.Contains(log.String(), "prepared 2 messages for search by meaning; 1 more message is waiting") {
 		t.Errorf("the first round: %v\n%s", err, log.String())
 	}
-	if err := wt.afterFiling(ctx); err != nil || !strings.HasSuffix(strings.TrimSpace(log.String()), "prepared 1 message for search by meaning") {
+	if err := wt.afterSync(ctx); err != nil || !strings.HasSuffix(strings.TrimSpace(log.String()), "prepared 1 message for search by meaning") {
 		t.Errorf("the second round: %v\n%s", err, log.String())
 	}
 	before := log.Len()
-	if err := wt.afterFiling(ctx); err != nil || log.Len() != before {
+	if err := wt.afterSync(ctx); err != nil || log.Len() != before {
 		t.Errorf("with nothing waiting: %v\n%s", err, log.String()[before:])
 	}
 	if embedded, _ := m.sent(); len(embedded) != 3 {

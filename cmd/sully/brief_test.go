@@ -165,9 +165,6 @@ func TestBrief(t *testing.T) {
 			t.Errorf("sully %v: exit %d, want a usage error\n%s", args, res.code, res.stderr)
 		}
 	}
-	if n := w.requests()[scripts.Move] + w.requests()[scripts.EnsureMailbox] + w.requests()[scripts.NewMailbox]; n != 0 {
-		t.Errorf("writing briefs asked the mail app for %d changes", n)
-	}
 }
 
 // A brief that reaches no place is a failure, and is not noted: the next one covers the same mail.
@@ -371,10 +368,9 @@ func TestTheBriefsSettingsAreCheckedWhenTheyAreSaved(t *testing.T) {
 	// A file someone broke by hand does not stand in the way of changing something else, and every
 	// place that checks says what is wrong.
 	w.settings("[brief]\nskip = [\"no-such-section\"]\n")
-	if set := w.ok("config", "set", "file.delay", "3d"); !strings.Contains(set.stderr, "The brief's settings still need a fix") || w.setting("file.delay") != "3d" {
-		t.Errorf("config set with the brief's settings already wrong: %q, file.delay = %s", set.stderr, w.setting("file.delay"))
+	if set := w.ok("config", "set", "watch.idle_poll", "10m"); !strings.Contains(set.stderr, "The brief's settings still need a fix") || w.setting("watch.idle_poll") != "10m" {
+		t.Errorf("config set with the brief's settings already wrong: %q, watch.idle_poll = %s", set.stderr, w.setting("watch.idle_poll"))
 	}
-	w.ok("config", "rule", "add", "--from", "*@northwind.example", "--keep")
 	if doctor := w.sully("doctor"); !strings.Contains(doctor.stdout, "PROBLEM  Brief settings") || !strings.Contains(doctor.stdout, "no-such-section") || !strings.Contains(doctor.stdout, "`sully brief sections`") {
 		t.Errorf("doctor with the brief's settings wrong:\n%s", doctor.stdout)
 	}

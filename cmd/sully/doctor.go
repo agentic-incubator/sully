@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/config"
-	"github.com/agentic-incubator/sully/internal/filer"
 	"github.com/agentic-incubator/sully/internal/recipe"
 	"github.com/agentic-incubator/sully/internal/schedule"
 	"github.com/agentic-incubator/sully/internal/store"
@@ -22,12 +21,9 @@ var doctorCommand = command{
 		{"doctor [--json]", "check every part of sully and say what to fix"},
 	},
 	notes: "It checks the settings file, each mail app sully works with (Apple Mail, Thunderbird, or both) and\n" +
-		"what it needs there, sully's index, which accounts are in use, since when sully files new mail, mail\n" +
-		"that is held where it is, the background service, the engine that answers questions, the model for\n" +
-		"search by meaning, what an agent may read through `sully mcp`, and the brief's settings. With a Gmail\n" +
-		"account in Apple Mail, or the archive pass scheduled, it checks that macOS lets sully use Mail's\n" +
-		"Archive command: it asks System Events whether Mail's Message menu has an Archive item, and clicks\n" +
-		"nothing. The first time, macOS may ask you to allow that.\n\n" +
+		"what it needs there, sully's index, which accounts are in use, the background service, the engine\n" +
+		"that answers questions, the model for search by meaning, what an agent may read through `sully mcp`,\n" +
+		"and the brief's settings.\n\n" +
 		"Every line is ok, a note or a PROBLEM, and every problem says what to do. A note is something worth\n" +
 		"knowing that stops nothing, like \"no engine is chosen yet\". doctor changes nothing, never opens your\n" +
 		"mail app, reads no mail, and exits with 1 when there is a problem.\n\n" +
@@ -45,9 +41,12 @@ func runDoctor(ctx context.Context, a *app, args []string) error {
 	var checks []checkView
 	cfg, settings := checkSettings(a)
 	checks = append(checks, settings)
+	if notice := cfg.RetiredNotice(); notice != "" {
+		checks = append(checks, checkView{Name: "Old settings", OK: true, Warning: true, Detail: notice,
+			Fix: "Delete those sections, or run `sully config edit` and save: sully leaves them out."})
+	}
 	checks = append(checks, checkMailApp(ctx, cfg)...)
 	checks = append(checks, checkIndex(ctx, a, cfg)...)
-	checks = append(checks, checkArchive(ctx, a, cfg)...)
 	checks = append(checks, checkBackground(ctx, a, cfg)...)
 	checks = append(checks, checkModels(ctx, cfg)...)
 	checks = append(checks, checkBriefSettings(cfg))
@@ -73,7 +72,7 @@ func checkEngine(ctx context.Context, cfg config.Config) checkView {
 	switch {
 	case !engineChosen(e):
 		c.Warning = true
-		c.Detail = "No engine is chosen yet, so `sully ask` can't answer. Finding and filing mail work without one."
+		c.Detail = "No engine is chosen yet, so `sully ask` can't answer. Finding mail works without one."
 		c.Fix = "Pick one: `sully engine list` shows the choices, and `sully engine use ollama <model>` picks a model on this computer."
 	case e.IsClaudeCode():
 		c.Detail = "Claude Code, the `claude` program on this computer. `sully engine test` tries it."
@@ -233,25 +232,8 @@ func inTwoMailApps(all []store.Account) []string {
 	return twice
 }
 
-// checkHeld says how much mail is held where it is because the mail app can't move it. It is a note:
-// nothing is wrong, and nothing is to be done.
-func checkHeld(ctx context.Context, a *app, db *store.DB, cfg config.Config) []checkView {
-	f, err := a.newFiler(ctx, db, cfg.File)
-	if err != nil {
-		return nil
-	}
-	plan, err := f.Plan(ctx, filer.Options{Backfill: true}) // held mail is held whether it is new or backlog
-	if err != nil || plan.CantMove == 0 {
-		return nil
-	}
-	return []checkView{{
-		Name: "Mail held where it is", OK: true, Warning: true, Detail: heldLine(plan.CantMove),
-		Fix: "Nothing: it stays where it is. `sully file --dry-run` shows how much is held in each account, and `sully help file` says more.",
-	}}
-}
-
 // checkIndex looks at sully's own index without ever creating or changing it: does it open, which
-// accounts are in use, since when is new mail filed, and when did sully last read the mail app.
+// accounts are in use, and when did sully last read the mail app.
 func checkIndex(ctx context.Context, a *app, cfg config.Config) []checkView {
 	index := checkView{Name: "sully's index"}
 	path, err := a.indexFile()
@@ -314,23 +296,10 @@ func checkIndex(ctx context.Context, a *app, cfg config.Config) []checkView {
 	if twice := inTwoMailApps(all); len(twice) > 0 {
 		checks = append(checks, checkView{
 			Name: "Same account in two mail apps", OK: true, Warning: true,
-			Detail: fmt.Sprintf("%s: sully reads it in both mail apps and counts its mail twice. Each mail app's own copy is filed by that mail app, so nothing is moved twice.", strings.Join(twice, ", ")),
+			Detail: fmt.Sprintf("%s: sully reads it in both mail apps and counts its mail twice.", strings.Join(twice, ", ")),
 			Fix:    "To count it once, name one mail app: `sully config set accounts.client applemail` (or thunderbird).",
 		})
 	}
-
-	since := checkView{Name: "Files new mail since"}
-	switch when, err := filingSince(ctx, db); {
-	case errors.Is(err, errNeverSynced):
-		since.Detail, since.Fix = "Not decided yet: sully has not looked at your mail.", "Run `sully sync`."
-	case err != nil:
-		since.Detail, since.Fix = err.Error(), "Please report this. sully files nothing until it is fixed."
-	default:
-		since.OK = true
-		since.Detail = fmt.Sprintf("%s. Mail that arrived before then is the backlog: only `sully file --backfill` files it.", a.when(when))
-	}
-	checks = append(checks, since)
-	checks = append(checks, checkHeld(ctx, a, db, cfg)...)
 
 	last := checkView{Name: "Last look at your mail"}
 	switch value, err := db.Meta(ctx, metaLastSync); {
@@ -386,7 +355,7 @@ func checkBackground(ctx context.Context, a *app, cfg config.Config) []checkView
 		service.Detail = "Set up, but the computer has not started it."
 		service.Fix = "Run `sully schedule install` again."
 	default:
-		service.Detail = "Not set up, so new mail is not filed by itself."
+		service.Detail = "Not set up, so sully only notices new mail when you run it."
 		service.Fix = "Run `sully schedule install`."
 	}
 
@@ -411,8 +380,19 @@ func checkBackground(ctx context.Context, a *app, cfg config.Config) []checkView
 	if cfg.Rhythms.Any() {
 		checks = append(checks, checkRhythms(ctx, a, cfg, jobs, err))
 	}
-	return append(checks, checkEmbedJob(ctx, a, cfg, jobs, err))
+	checks = append(checks, checkEmbedJob(ctx, a, cfg, jobs, err))
+	if path, ok := leftoverArchiveJob(); ok {
+		checks = append(checks, checkView{
+			Name:   "Old archive job",
+			Detail: fmt.Sprintf("%s is left from an older sully. The archive pass left sully in 0.2.0, so this job only fails each time it starts.", path),
+			Fix:    "Run `sully schedule install` (or `sully schedule remove`): either one takes it away.",
+		})
+	}
+	return checks
 }
+
+// leftoverArchiveJob finds the archive pass's background job of sully 0.1.1. Tests replace it.
+var leftoverArchiveJob = schedule.LeftoverArchiveJob
 
 // checkRhythms reports on the weekly and monthly briefs and the yearly review that are on: when each is
 // next due, and any that is due now and not written. It reads the settings and the index, and writes

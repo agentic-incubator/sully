@@ -1,7 +1,6 @@
 package applemail
 
 import (
-	"context"
 	"encoding/base64"
 	"errors"
 	"path/filepath"
@@ -349,8 +348,6 @@ func TestBodyFallsBackToMail(t *testing.T) {
 				}
 			})
 			f.runner.state.Running = c.mailOpen
-			launched := false
-			f.b.launch = func(context.Context) error { launched = true; return nil }
 
 			ref := bridge.MessageRef{AccountRef: applemailtest.GmailAccount, FolderRef: f.md.MailboxURL(applemailtest.GmailAccount, "INBOX"), Ref: itoa(id)}
 			body, err := f.b.Body(ctx, ref, 0)
@@ -369,9 +366,6 @@ func TestBodyFallsBackToMail(t *testing.T) {
 			}
 			if got := f.runner.calls("body"); got != c.wantRuns {
 				t.Errorf("the body script ran %d times, want %d", got, c.wantRuns)
-			}
-			if launched {
-				t.Error("reading a body must never open Mail")
 			}
 		})
 	}

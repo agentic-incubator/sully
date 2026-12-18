@@ -10,11 +10,12 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
 
-// TestAddonPermissions is the guard AGENTS.md names: the add-on asks Thunderbird for five
+// TestAddonPermissions is the guard AGENTS.md names: the add-on asks Thunderbird for three
 // permissions and nothing else, and has no other way to widen what it may do.
 func TestAddonPermissions(t *testing.T) {
 	raw, err := Read("manifest.json")
@@ -49,7 +50,7 @@ func TestAddonPermissions(t *testing.T) {
 	if err := json.Unmarshal(m["permissions"], &perms); err != nil {
 		t.Fatalf("permissions: %v", err)
 	}
-	want := []string{"accountsFolders", "accountsRead", "messagesMove", "messagesRead", "nativeMessaging"}
+	want := []string{"accountsRead", "messagesRead", "nativeMessaging"}
 	got := append([]string(nil), perms...)
 	sort.Strings(got)
 	if !reflect.DeepEqual(got, want) {
@@ -112,16 +113,54 @@ func TestAddonPermissionsCoverCalls(t *testing.T) {
 			t.Errorf("the add-on asks for %q but uses nothing that needs it", p)
 		}
 	}
-	for call := range changingCalls {
-		if _, ok := allowedCalls[call]; !ok {
-			t.Errorf("%s is listed as a changing call but is not allowed", call)
+}
+
+// TestAddonOnlyReads is the guard behind "a bridge cannot change mail" for Thunderbird: no call the
+// add-on may make changes anything, its description does not promise filing, and its version is at
+// least 0.2.0, the first that only reads, so Thunderbird replaces an older add-on that could move mail.
+func TestAddonOnlyReads(t *testing.T) {
+	for call := range allowedCalls {
+		if changingCalls[call] {
+			t.Errorf("the add-on may call %s, which changes mail or folders", call)
 		}
+	}
+	raw, err := Read("manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m struct {
+		Description string `json:"description"`
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if d := strings.ToLower(m.Description); strings.Contains(d, "file mail") || strings.Contains(d, "folders") {
+		t.Errorf("the description still says the add-on files or moves mail: %q", m.Description)
+	}
+	if !versionAtLeast(Version(), "0.2.0") {
+		t.Errorf("version = %q, want 0.2.0 or later", Version())
 	}
 }
 
+// versionAtLeast compares dotted version numbers part by part.
+func versionAtLeast(v, min string) bool {
+	a, b := strings.Split(v, "."), strings.Split(min, ".")
+	for i := range b {
+		x, y := 0, 0
+		if i < len(a) {
+			x, _ = strconv.Atoi(a[i])
+		}
+		y, _ = strconv.Atoi(b[i])
+		if x != y {
+			return x > y
+		}
+	}
+	return true
+}
+
 // TestAddonNeverSends is the guard for the add-on's scripts, like TestNeverSends for the Apple Mail
-// scripts. The scripts may read, create a folder and move a message. They may not send, delete,
-// tag or mark mail, rename or delete folders, reach the network or run text as code.
+// scripts. The scripts may only read. They may not send, move, delete, tag or mark mail, create,
+// rename or delete folders, reach the network or run text as code.
 func TestAddonNeverSends(t *testing.T) {
 	used := map[string]bool{}
 	for _, name := range Files() {

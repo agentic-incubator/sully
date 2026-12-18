@@ -9,11 +9,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/agentic-incubator/sully/internal/config"
-	"github.com/agentic-incubator/sully/internal/filer"
 	"github.com/agentic-incubator/sully/internal/recipe"
 )
 
@@ -22,34 +20,17 @@ var configCommand = command{
 	usage: []usageLine{
 		{"config path", "print where the settings file is"},
 		{"config show [--json]", "print every setting"},
-		{"config get <key> [--json]", "print one setting, for example file.delay"},
+		{"config get <key> [--json]", "print one setting, for example brief.at"},
 		{"config set <key> <value>", "change one setting"},
 		{"config edit", "edit the settings file; it is checked before it is saved"},
-		{"config rule list [--json]", "list the filing rules"},
-		{"config rule add <conditions> --keep | --delay D", "add a filing rule (see `sully help config`)"},
-		{"config rule remove N", "remove filing rule number N"},
 	},
-	notes: "A filing rule says what happens to some of your mail instead of the usual filing. Rules are checked\n" +
-		"in order and the first one that matches wins. Say which mail with one or more of:\n\n" +
-		"  --from P      the sender's address, for example boss@example.com or *@school.example.org\n" +
-		"  --to P        a recipient's address\n" +
-		"  --label P     a Gmail label or Outlook category\n" +
-		"  --list-id P   a mailing list's List-ID\n" +
-		"  --subject P   the subject line, for example *invoice*\n" +
-		"  --flagged     starred mail (--flagged=false: mail that is not starred)\n" +
-		"  --unread      mail you have not read (--unread=false: mail you have read)\n\n" +
-		"and what happens to it with one of:\n\n" +
-		"  --keep        leave it in the Inbox\n" +
-		"  --delay D     file it after D instead of the usual delay: 0, 4h, 7d\n\n" +
-		"A * in a pattern stands for anything. Repeat an option to give several patterns.\n" +
-		"Example: sully config rule add --from boss@example.com --keep\n\n" +
-		"sully never keeps a password or a key in the settings file.\n",
-	run: runConfig,
+	notes: "sully never keeps a password or a key in the settings file.\n",
+	run:   runConfig,
 }
 
 func runConfig(ctx context.Context, a *app, args []string) error {
 	if len(args) > 0 && args[0] == "rule" {
-		return runConfigRule(a, args[1:])
+		return usagef("filing rules left sully in 0.2.0: sully no longer moves mail. Views show the same mail without moving it; see `sully view list`")
 	}
 	fs := a.flags()
 	asJSON := fs.Bool("json", false, "")
@@ -58,7 +39,7 @@ func runConfig(ctx context.Context, a *app, args []string) error {
 		return err
 	}
 	if len(words) == 0 {
-		return usagef("say which: path, show, get, set, edit or rule")
+		return usagef("say which: path, show, get, set or edit")
 	}
 	need := func(n int, form string, options ...string) error {
 		if len(words)-1 != n {
@@ -110,7 +91,7 @@ func runConfig(ctx context.Context, a *app, args []string) error {
 		}
 		return configEdit(ctx, a)
 	}
-	return usagef("%q is not something `sully config` knows: use path, show, get, set, edit or rule", words[0])
+	return usagef("%q is not something `sully config` knows: use path, show, get, set or edit", words[0])
 }
 
 // settingView is `sully config get <key> --json`.
@@ -124,7 +105,6 @@ type configView struct {
 	Path     string            `json:"path"`
 	Exists   bool              `json:"exists"` // false: no settings file yet, these are the defaults
 	Settings map[string]string `json:"settings"`
-	Rules    []ruleView        `json:"rules"`
 }
 
 func configShow(a *app, asJSON bool) error {
@@ -139,7 +119,7 @@ func configShow(a *app, asJSON bool) error {
 	_, statErr := os.Stat(path)
 	exists := statErr == nil
 	if asJSON {
-		view := configView{Path: path, Exists: exists, Settings: map[string]string{}, Rules: rulesView(cfg)}
+		view := configView{Path: path, Exists: exists, Settings: map[string]string{}}
 		for _, key := range cfg.Keys() {
 			if value, err := cfg.Get(key); err == nil {
 				view.Settings[key] = value
@@ -159,8 +139,6 @@ func configShow(a *app, asJSON bool) error {
 		}
 	}
 	t.flush()
-	a.out("\n")
-	printRules(a, cfg)
 	return nil
 }
 
@@ -191,11 +169,6 @@ func configSet(ctx context.Context, a *app, key, value string) error {
 	// The same for the nightly job's start. Its end (embed.until) is read each night.
 	if key == "embed.at" {
 		a.errf("Run `sully schedule install` again for the nightly job to start at %s; until then it starts at the old time.\n", now)
-	}
-	// The archive pass's job is written from these too, and only exists once install ran.
-	switch key {
-	case "archive.every", "archive.at", "archive.day":
-		a.errf("The archive pass now runs %s. Run `sully schedule install` for its background job to follow.\n", cfg.Archive.Describe())
 	}
 	return nil
 }
@@ -293,185 +266,4 @@ func firstSet(values ...string) string {
 		}
 	}
 	return ""
-}
-
-// ruleView is one filing rule in `sully config rule list --json`.
-type ruleView struct {
-	Number  int      `json:"number"`
-	Summary string   `json:"summary"` // which mail, in a few words
-	Does    string   `json:"does"`    // "keep" or "delay"
-	Delay   string   `json:"delay"`   // for "delay": how long
-	From    []string `json:"from"`
-	To      []string `json:"to"`
-	Label   []string `json:"label"`
-	ListID  []string `json:"list_id"`
-	Subject []string `json:"subject"`
-	Flagged *bool    `json:"flagged"` // null: the rule does not look at it
-	Unread  *bool    `json:"unread"`
-}
-
-// rulesView is `sully config rule list --json`.
-type rulesListView struct {
-	Rules []ruleView `json:"rules"`
-}
-
-func rulesView(cfg config.Config) []ruleView {
-	list := func(p config.Patterns) []string { return append([]string{}, p...) }
-	out := []ruleView{}
-	for i, r := range cfg.File.Rules {
-		v := ruleView{
-			Number: i + 1, Summary: filer.RuleSummary(r), Does: "delay",
-			From: list(r.From), To: list(r.To), Label: list(r.Label), ListID: list(r.ListID), Subject: list(r.Subject),
-			Flagged: r.Flagged, Unread: r.Unread,
-		}
-		switch {
-		case r.Action == config.ActionKeep:
-			v.Does = "keep"
-		case r.Delay != nil:
-			v.Delay = r.Delay.String()
-		default:
-			v.Delay = cfg.File.Delay.String()
-		}
-		out = append(out, v)
-	}
-	return out
-}
-
-func printRules(a *app, cfg config.Config) {
-	rules := rulesView(cfg)
-	if len(rules) == 0 {
-		a.out("No filing rules: all mail is filed after the usual delay (%s). Add one with `sully config rule add`.\n", cfg.File.Delay)
-		return
-	}
-	t := newTable(a.stdout)
-	t.row("RULE", "MAIL", "WHAT HAPPENS")
-	for _, r := range rules {
-		does := "stays in the Inbox"
-		if r.Does == "delay" {
-			does = "filed after " + r.Delay
-			if r.Delay == "0" {
-				does = "filed at once"
-			}
-		}
-		t.row(strconv.Itoa(r.Number), r.Summary, does)
-	}
-	t.flush()
-	a.out("The first rule that matches a message wins. All other mail is filed after %s.\n", cfg.File.Delay)
-}
-
-func runConfigRule(a *app, args []string) error {
-	fs := a.flags()
-	asJSON := fs.Bool("json", false, "")
-	var rule config.Rule
-	fs.Var((*patternsFlag)(&rule.From), "from", "")
-	fs.Var((*patternsFlag)(&rule.To), "to", "")
-	fs.Var((*patternsFlag)(&rule.Label), "label", "")
-	fs.Var((*patternsFlag)(&rule.ListID), "list-id", "")
-	fs.Var((*patternsFlag)(&rule.Subject), "subject", "")
-	fs.Var(&maybeFlag{into: &rule.Flagged}, "flagged", "")
-	fs.Var(&maybeFlag{into: &rule.Unread}, "unread", "")
-	keep := fs.Bool("keep", false, "")
-	delay := fs.String("delay", "", "")
-	words, err := a.parse(fs, args)
-	if err != nil {
-		return err
-	}
-	if len(words) == 0 {
-		return usagef("say which: rule list, rule add or rule remove N")
-	}
-	cfg, err := a.config()
-	if err != nil {
-		return err
-	}
-	switch words[0] {
-	case "list":
-		if len(words) != 1 {
-			return usagef("write it as: sully config rule list")
-		}
-		if err := optionsFor(fs, "config rule list", "json"); err != nil {
-			return err
-		}
-		if *asJSON {
-			return a.printJSON(rulesListView{Rules: rulesView(cfg)})
-		}
-		printRules(a, cfg)
-		return nil
-	case "add":
-		if len(words) != 1 {
-			return usagef("%q is one word too many: give the rule with options, for example --from boss@example.com --keep", words[1])
-		}
-		if *asJSON {
-			return usagef("there is no option --json for `sully config rule add`. `sully config rule list --json` shows the rules")
-		}
-		switch {
-		case *keep && *delay != "":
-			return usagef("a rule either keeps mail in the Inbox (--keep) or gives it its own delay (--delay), not both")
-		case *keep:
-			rule.Action = config.ActionKeep
-		case *delay != "":
-			d, err := config.ParseDuration(*delay)
-			if err != nil {
-				return usagef("--delay takes a length of time like 0, 4h or 7d: %v", err)
-			}
-			rule.Delay = &d
-		default:
-			return usagef("say what happens to this mail: --keep (stay in the Inbox) or --delay D (file after D)")
-		}
-		if err := cfg.AddRule(rule); err != nil {
-			return usageError{msg: err.Error()}
-		}
-		if err := a.saveConfig(cfg); err != nil {
-			return fmt.Errorf("the rule was not saved: %w", err)
-		}
-		a.out("Added rule %d.\n", len(cfg.File.Rules))
-		printRules(a, cfg)
-		return nil
-	case "remove":
-		if len(words) != 2 {
-			return usagef("write it as: sully config rule remove N, with the number `sully config rule list` shows")
-		}
-		if err := optionsFor(fs, "config rule remove"); err != nil {
-			return err
-		}
-		n, err := strconv.Atoi(words[1])
-		if err != nil {
-			return usagef("%q is not a rule number. `sully config rule list` shows the numbers", words[1])
-		}
-		if err := cfg.RemoveRule(n); err != nil {
-			return fmt.Errorf("%w. `sully config rule list` shows them", err)
-		}
-		if err := a.saveConfig(cfg); err != nil {
-			return fmt.Errorf("the change was not saved: %w", err)
-		}
-		a.out("Removed rule %d.\n", n)
-		printRules(a, cfg)
-		return nil
-	}
-	return usagef("%q is not something `sully config rule` knows: use list, add or remove", words[0])
-}
-
-// patternsFlag collects an option that may be given several times.
-type patternsFlag config.Patterns
-
-func (p *patternsFlag) String() string { return strings.Join(*p, ",") }
-
-func (p *patternsFlag) Set(value string) error {
-	*p = append(*p, value)
-	return nil
-}
-
-// maybeFlag is a yes/no option that also knows when it was not given at all.
-type maybeFlag struct{ into **bool }
-
-func (m *maybeFlag) String() string { return "" }
-
-func (m *maybeFlag) IsBoolFlag() bool { return true }
-
-func (m *maybeFlag) Set(value string) error {
-	b, err := strconv.ParseBool(value)
-	if err != nil {
-		return errors.New("use true or false")
-	}
-	*m.into = &b
-	return nil
 }

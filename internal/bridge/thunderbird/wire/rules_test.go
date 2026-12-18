@@ -6,6 +6,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,22 +19,6 @@ type guardCases struct {
 		Path string `json:"path"`
 		Want bool   `json:"want"`
 	} `json:"month_paths"`
-	Destinations []struct {
-		Name    string   `json:"name"`
-		Path    string   `json:"path"`
-		Special []string `json:"special"`
-		Above   []string `json:"above"`
-		Root    bool     `json:"root"`
-		Virtual bool     `json:"virtual"`
-		Restore bool     `json:"restore"`
-		Allowed bool     `json:"allowed"`
-	} `json:"destinations"`
-	Creations []struct {
-		Name    string   `json:"name"`
-		Path    string   `json:"path"`
-		Above   []string `json:"above"`
-		Allowed bool     `json:"allowed"`
-	} `json:"creations"`
 	Priorities []struct {
 		Path    string   `json:"path"`
 		Special []string `json:"special"`
@@ -51,9 +36,8 @@ func loadGuardCases(t *testing.T) guardCases {
 	if err := json.Unmarshal(raw, &cases); err != nil {
 		t.Fatal(err)
 	}
-	if len(cases.MonthPaths) < 20 || len(cases.Destinations) < 30 || len(cases.Creations) < 8 || len(cases.Priorities) < 6 {
-		t.Fatalf("guard_cases.json looks cut short: %d, %d, %d, %d cases",
-			len(cases.MonthPaths), len(cases.Destinations), len(cases.Creations), len(cases.Priorities))
+	if len(cases.MonthPaths) < 20 || len(cases.Priorities) < 6 {
+		t.Fatalf("guard_cases.json looks cut short: %d, %d cases", len(cases.MonthPaths), len(cases.Priorities))
 	}
 	return cases
 }
@@ -65,18 +49,6 @@ func TestGuardRules(t *testing.T) {
 	for _, c := range cases.MonthPaths {
 		if got := IsMonthPath(c.Path); got != c.Want {
 			t.Errorf("IsMonthPath(%q) = %v, want %v", c.Path, got, c.Want)
-		}
-	}
-	for _, c := range cases.Destinations {
-		problem := DestinationProblem(Destination{Path: c.Path, Special: c.Special, Above: c.Above, Root: c.Root, Virtual: c.Virtual}, c.Restore)
-		if (problem == "") != c.Allowed {
-			t.Errorf("%s: allowed = %v (%q), want %v", c.Name, problem == "", problem, c.Allowed)
-		}
-	}
-	for _, c := range cases.Creations {
-		problem := CreationProblem(c.Path, c.Above)
-		if (problem == "") != c.Allowed {
-			t.Errorf("creating %s: allowed = %v (%q), want %v", c.Name, problem == "", problem, c.Allowed)
 		}
 	}
 	for _, c := range cases.Priorities {
@@ -150,7 +122,7 @@ func TestGoAndAddonAgree(t *testing.T) {
 		t.Errorf("the add-on's error codes are %v, sully's are %v", got, codes)
 	}
 	numbers := map[string]int{
-		"PROTOCOL": Protocol, "FRAME_LIMIT": FrameLimit, "MAX_MOVE": MaxMove, "MAX_LIMIT": MaxLimit,
+		"PROTOCOL": Protocol, "FRAME_LIMIT": FrameLimit, "MAX_LIMIT": MaxLimit,
 		"DEFAULT_LIMIT": DefaultLimit, "MAX_PATH": MaxPath, "MAX_LEVELS": MaxLevels, "MAX_ID": MaxID,
 	}
 	for name, want := range numbers {
@@ -159,8 +131,7 @@ func TestGoAndAddonAgree(t *testing.T) {
 		}
 	}
 	lists := map[string][]string{
-		"NEVER_INTO": neverInto, "NEVER_UNDER_RESTORE": neverUnderRestore, "NEVER_UNDER_FILING": neverUnderFiling,
-		"RESTORE_INTO": restoreInto, "NOT_LISTED": notListed,
+		"NOT_LISTED": notListed,
 	}
 	for name, want := range lists {
 		if got := jsList(t, name); !reflect.DeepEqual(got, want) {
@@ -176,15 +147,17 @@ func TestGoAndAddonAgree(t *testing.T) {
 }
 
 func TestKnownOp(t *testing.T) {
-	if len(Ops) != 8 {
-		t.Fatalf("there are %d requests, want 8", len(Ops))
+	// The requests are exactly these six, all of them reads. "ensure_folder" and "move" left in 0.2.0:
+	// the host refuses them before they reach Thunderbird, even if an older add-on would obey.
+	if want := []string{"ping", "accounts", "folders", "list", "get", "body"}; !slices.Equal(Ops, want) {
+		t.Fatalf("the requests are %v, want exactly %v", Ops, want)
 	}
 	for _, op := range Ops {
 		if !KnownOp(op) {
 			t.Errorf("%q is not known", op)
 		}
 	}
-	for _, op := range []string{"", "delete", "archive", "send", "update", "copy", "tags", "PING", "ping ", "move\x00", "rename_folder"} {
+	for _, op := range []string{"", "delete", "archive", "send", "update", "copy", "tags", "PING", "ping ", "move\x00", "rename_folder", "move", "ensure_folder"} {
 		if KnownOp(op) {
 			t.Errorf("%q must not be a known request", op)
 		}
@@ -195,14 +168,6 @@ func TestKnownOp(t *testing.T) {
 }
 
 func TestCheck(t *testing.T) {
-	ids := func(n int) string {
-		list := make([]string, n)
-		for i := range list {
-			list[i] = fmt.Sprintf("m%d@example.com", i)
-		}
-		raw, _ := json.Marshal(list)
-		return string(raw)
-	}
 	cases := []struct {
 		name string
 		op   string
@@ -216,11 +181,12 @@ func TestCheck(t *testing.T) {
 		{"list", "list", `{"account":"account1","limit":50}`, ""},
 		{"get", "get", `{"account":"account1","path":"INBOX","id":"a@example.com"}`, ""},
 		{"body", "body", `{"account":"account1","path":"INBOX","id":"a@example.com"}`, ""},
-		{"ensure a month folder", "ensure_folder", `{"account":"account1","path":"2026/12"}`, ""},
-		{"ensure the Inbox (an undo looks it up)", "ensure_folder", `{"account":"account1","path":"INBOX"}`, ""},
-		{"move into a month folder", "move", `{"account":"account1","from":"INBOX","to":"2026/12","ids":["a@example.com"]}`, ""},
-		{"undo into the Inbox", "move", `{"account":"account1","from":"2026/12","to":"INBOX","ids":["a@example.com"],"restore":true}`, ""},
-		{"move 500", "move", `{"account":"account1","from":"INBOX","to":"2026/12","ids":` + ids(500) + `}`, ""},
+
+		// Since 0.2.0 the host refuses the two requests that changed mail, however they are worded.
+		{"ensure a month folder", "ensure_folder", `{"account":"account1","path":"2026/12"}`, CodeUnknownOp},
+		{"move into a month folder", "move", `{"account":"account1","from":"INBOX","to":"2026/12","ids":["a@example.com"]}`, CodeUnknownOp},
+		{"undo into the Inbox", "move", `{"account":"account1","from":"2026/12","to":"INBOX","ids":["a@example.com"],"restore":true}`, CodeUnknownOp},
+		{"move without details", "move", ``, CodeUnknownOp},
 
 		{"delete", "delete", `{}`, CodeUnknownOp},
 		{"send", "send", `{}`, CodeUnknownOp},
@@ -228,22 +194,6 @@ func TestCheck(t *testing.T) {
 		{"upper case", "MOVE", `{}`, CodeUnknownOp},
 		{"details as a list", "list", `[1,2]`, CodeBadRequest},
 		{"details as text", "ping", `"x"`, CodeBadRequest},
-		{"ensure without details", "ensure_folder", ``, CodeBadRequest},
-		{"ensure without account", "ensure_folder", `{"path":"2026/12"}`, CodeBadRequest},
-		{"ensure with a broken path", "ensure_folder", `{"account":"account1","path":"2026/../12"}`, CodeBadRequest},
-		{"ensure with a number for a path", "ensure_folder", `{"account":"account1","path":7}`, CodeBadRequest},
-		{"move without details", "move", ``, CodeBadRequest},
-		{"move without account", "move", `{"from":"INBOX","to":"2026/12","ids":["a@example.com"]}`, CodeBadRequest},
-		{"move without from", "move", `{"account":"account1","to":"2026/12","ids":["a@example.com"]}`, CodeBadRequest},
-		{"move without to", "move", `{"account":"account1","from":"INBOX","ids":["a@example.com"]}`, CodeBadRequest},
-		{"move without messages", "move", `{"account":"account1","from":"INBOX","to":"2026/12","ids":[]}`, CodeBadRequest},
-		{"move 501", "move", `{"account":"account1","from":"INBOX","to":"2026/12","ids":` + ids(501) + `}`, CodeBadRequest},
-		{"move with an empty id", "move", `{"account":"account1","from":"INBOX","to":"2026/12","ids":[""]}`, CodeBadRequest},
-		{"move with a number for an id", "move", `{"account":"account1","from":"INBOX","to":"2026/12","ids":[7]}`, CodeBadRequest},
-		{"move with restore as text", "move", `{"account":"account1","from":"INBOX","to":"2026/12","ids":["a"],"restore":"yes"}`, CodeBadRequest},
-		{"move into the Inbox without saying undo", "move", `{"account":"account1","from":"2026/12","to":"INBOX","ids":["a@example.com"]}`, CodeRefused},
-		{"move into Trash", "move", `{"account":"account1","from":"INBOX","to":"Trash","ids":["a@example.com"]}`, CodeRefused},
-		{"move into an ordinary folder", "move", `{"account":"account1","from":"INBOX","to":"Receipts","ids":["a@example.com"]}`, CodeRefused},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

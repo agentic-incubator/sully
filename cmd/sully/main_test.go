@@ -133,11 +133,11 @@ func newWorld(t *testing.T) *world {
 	t.Setenv("SULLY_ACCOUNTS_DB", md.AccountsDB)
 	t.Setenv("SULLY_OSASCRIPT", fakeOsascript)
 	t.Setenv("FAKE_MAIL_STATE", w.state)
-	w.settings("[file]\ndelay = \"0\"\n")
+	w.settings("")
 	old := clock
 	clock = func() time.Time { return w.now }
 	t.Cleanup(func() { clock = old })
-	t.Cleanup(w.onlyEnsureAndMove) // whatever a test does, sully asks the mail app for nothing else
+	t.Cleanup(w.onlyReads) // whatever a test does, sully asks the mail app for nothing but reading
 	return w
 }
 
@@ -178,40 +178,17 @@ func (w *world) sully(args ...string) result {
 func (w *world) sullyWith(ctx context.Context, typed string, args ...string) result {
 	w.t.Helper()
 	before := w.mailFolder()
-	changesBefore, textsBefore := w.asked()
-	reqsBefore := w.requests()
-	archivesBefore, looksBefore := reqsBefore[scripts.Archive]+reqsBefore[scripts.ArchiveBatch], reqsBefore[scripts.ArchiveCheck]
+	textsBefore := w.asked()
 	if len(args) > 0 {
 		w.ran = append(w.ran, args[0])
 	}
 	var stdout, stderr bytes.Buffer
 	code := run(ctx, append([]string{"--config", w.config, "--db", w.db}, args...), strings.NewReader(typed), &stdout, &stderr)
 	res := result{code: code, stdout: stdout.String(), stderr: stderr.String()}
-	changes, texts := w.asked()
-	reqsAfter := w.requests()
-	archives := reqsAfter[scripts.Archive] + reqsAfter[scripts.ArchiveBatch] - archivesBefore
-	if looks := reqsAfter[scripts.ArchiveCheck] - looksBefore; looks > 0 && (len(args) == 0 || args[0] != "doctor") {
-		w.t.Errorf("sully %s asked System Events about Mail's Archive menu %d time(s); only `sully doctor` may", strings.Join(args, " "), looks)
-	}
+	texts := w.asked()
+	// sully never changes the Mail folder, and since 0.2.0 asks no mail app for a change of any kind.
 	if after := w.mailFolder(); after != before {
-		// The made-up Mail writes its own index and moves message files when sully asks it for a change,
-		// as the real Mail does. Only then, and only in files it wrote, is a change not counted against
-		// sully.
-		if changes > changesBefore || archives > 0 {
-			own := w.mailApp().Wrote
-			before, after = withoutFiles(before, own), withoutFiles(after, own)
-		}
-		if after != before {
-			w.t.Errorf("sully %s changed the Mail folder itself.\nbefore:\n%s\nafter:\n%s", strings.Join(args, " "), before, after)
-		}
-	}
-	// The archive pass is the one other change, and only `sully archive` may ask for it; it never asks
-	// for a folder or a move.
-	if archives > 0 && (len(args) == 0 || args[0] != "archive") {
-		w.t.Errorf("sully %s asked Mail to archive %d message(s); only `sully archive` may", strings.Join(args, " "), archives)
-	}
-	if n := changes - changesBefore; n > 0 && (len(args) == 0 || !filesMail[args[0]]) {
-		w.t.Errorf("sully %s asked a mail app for %d change(s) (a folder or a move); only %v may", strings.Join(args, " "), n, filesMail)
+		w.t.Errorf("sully %s changed the Mail folder.\nbefore:\n%s\nafter:\n%s", strings.Join(args, " "), before, after)
 	}
 	if n := texts - textsBefore; n > 0 && (len(args) == 0 || !readsText[args[0]]) {
 		w.t.Errorf("sully %s asked a mail app for the text of %d message(s); only %v may read message text", strings.Join(args, " "), n, readsText)
@@ -220,22 +197,16 @@ func (w *world) sullyWith(ctx context.Context, typed string, args ...string) res
 	return res
 }
 
-// asked counts what the made-up mail apps were asked for so far: changes (a folder to make sure of, a
-// move) and the text of a message. The made-up Thunderbird counts once a test has added it.
-func (w *world) asked() (changes, texts int) {
+// asked counts how many times the made-up mail apps were asked for the text of a message so far. The
+// made-up Thunderbird counts once a test has added it.
+func (w *world) asked() (texts int) {
 	w.t.Helper()
-	apple := w.requests()
-	changes, texts = apple[scripts.EnsureMailbox]+apple[scripts.NewMailbox]+apple[scripts.Move], apple[scripts.Body]
+	texts = w.requests()[scripts.Body]
 	if w.tb != nil {
-		changes += w.tb.Count(wire.OpEnsureFolder) + w.tb.Count(wire.OpMove)
 		texts += w.tb.Count(wire.OpBody)
 	}
-	return changes, texts
+	return texts
 }
-
-// filesMail names the commands that file mail or move it back. No other command may ask a mail app to
-// change anything, whatever its options and whatever a model or a message says.
-var filesMail = map[string]bool{"file": true, "unfile": true, "watch": true}
 
 // readsText names the commands that may read the text of a message: the ones that prepare mail for
 // search by meaning, and the two that let a model read a message it found. Every other command works
@@ -301,27 +272,6 @@ func (w *world) mailFolder() string {
 	return sb.String()
 }
 
-// withoutFiles leaves the lines of the named files out of a mailFolder listing.
-func withoutFiles(listing string, paths []string) string {
-	skip := map[string]bool{}
-	for _, p := range paths {
-		skip[p] = true
-	}
-	var kept []string
-	for _, line := range strings.Split(listing, "\n") {
-		path := line
-		if i := strings.LastIndex(line, " "); i > 0 {
-			if j := strings.LastIndex(line[:i], " "); j > 0 {
-				path = line[:j]
-			}
-		}
-		if !skip[path] {
-			kept = append(kept, line)
-		}
-	}
-	return strings.Join(kept, "\n")
-}
-
 // ok runs sully and fails the test unless it exits with 0.
 func (w *world) ok(args ...string) result {
 	w.t.Helper()
@@ -352,15 +302,32 @@ func (w *world) requests() map[string]int {
 // than "make sure this folder exists", "move these messages" and, from `sully archive` only (checked on
 // every run), "archive this message". Which commands may read the text of a message is checked on
 // every run (see readsText).
-func (w *world) onlyEnsureAndMove() {
+func (w *world) onlyReads() {
 	w.t.Helper()
 	for script, n := range w.requests() {
 		switch script {
-		case scripts.Ping, scripts.Accounts, scripts.Body, scripts.ArchiveCheck: // these only ask
-		case scripts.EnsureMailbox, scripts.NewMailbox, scripts.Move, scripts.Archive, scripts.ArchiveBatch: // the only changes sully may ask for: a folder (by script, or through the menu on Exchange), a move, and Mail's Archive command for filed Gmail mail
+		case scripts.Ping, scripts.Accounts, scripts.Body: // these only ask
 		default:
-			w.t.Errorf("sully ran the script %q %d time(s); it may only run %s, %s, %s, %s, %s, %s, %s, %s and %s",
-				script, n, scripts.Ping, scripts.Accounts, scripts.Body, scripts.ArchiveCheck, scripts.EnsureMailbox, scripts.NewMailbox, scripts.Move, scripts.Archive, scripts.ArchiveBatch)
+			w.t.Errorf("sully ran the script %q %d time(s); it may only run %s, %s and %s, which only read",
+				script, n, scripts.Ping, scripts.Accounts, scripts.Body)
+		}
+	}
+}
+
+const outlook = applemailtest.OutlookAccount
+
+// Made-up moments before sully's first sync (2026-12-05 10:00 UTC), in the middle of a month.
+var (
+	lastOctober  = time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC)
+	lastNovember = time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
+)
+
+// places fails the test unless each message shows in the folder named, in the made-up Mail.
+func (w *world) places(when string, want map[int64]string) {
+	w.t.Helper()
+	for id, folder := range want {
+		if got := w.mailApp().Where(id); got != folder {
+			w.t.Errorf("%s: message %d is in %q, want %q", when, id, got, folder)
 		}
 	}
 }

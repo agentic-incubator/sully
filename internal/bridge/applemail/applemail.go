@@ -4,13 +4,11 @@
 //
 //   - message metadata comes from Mail's "Envelope Index" SQLite file, opened read-only;
 //   - body text comes from Mail's .emlx files, read into memory and never written anywhere;
-//   - the two filing changes, "create this folder" and "move this message", are asked of Mail itself
-//     through the small scripts in bridges/applemail, run by osascript. Mail then syncs them;
-//   - one more, only when the person turned the archive pass on: on Gmail, take a message sully filed
-//     out of the Inbox through Mail's own Archive command (archive.go).
+//   - account names, and the text of a message Mail has not saved to disk, are asked of Mail itself
+//     through the three small scripts in bridges/applemail, run by osascript. They only read.
 //
-// Nothing in this package writes to Mail's files, and no script can send, delete, reply, forward or
-// change a flag (TestNeverSends and TestArchiveScripts check every script).
+// Nothing in this package writes to Mail's files, and no script can change mail (TestNeverSends
+// checks every script).
 //
 // UNVERIFIED: none of this has been run against a real Mail store yet. It is built from the cited
 // facts in the research sheet (see docs/bridges.md for the sources and their licences) and tested
@@ -46,7 +44,6 @@ const (
 
 const (
 	defaultOsascript     = "osascript"
-	defaultMoveChunk     = 25
 	defaultScriptTimeout = 120 * time.Second
 )
 
@@ -70,18 +67,8 @@ type Options struct {
 	// Osascript is the osascript program. Default "osascript"; SULLY_OSASCRIPT overrides the default
 	// (tests point it at tools/fakeosascript).
 	Osascript string
-	// MoveChunk is how many messages one script run moves. Default 25.
-	MoveChunk int
 	// ScriptTimeout is the longest one script run may take. Default two minutes.
 	ScriptTimeout time.Duration
-	// MoveCheckTries and MoveCheckEvery bound the wait, after each batch of moves, for Mail's index to
-	// show where the messages went. Defaults: 40 checks, a quarter of a second apart.
-	MoveCheckTries int
-	MoveCheckEvery time.Duration
-	// Launch opens Mail in the background when a change is asked for and Mail is closed. The default
-	// runs "open -g -j -a Mail", and only on a Mac that reads ~/Library/Mail with no runner or
-	// program overridden (here or in the environment), so a test can never open the real Mail.
-	Launch func(ctx context.Context) error
 }
 
 // Bridge is the Apple Mail implementation of bridge.Bridge and bridge.Doctor.
@@ -92,15 +79,9 @@ type Bridge struct {
 	osascript     string
 	customRunner  bool
 	scriptsOff    bool // reading a Mail folder that is not the default, with no stand-in for osascript
-	launch        func(ctx context.Context) error
-	moveChunk     int
 	scriptTimeout time.Duration
 
-	moveCheckTries int
-	moveCheckEvery time.Duration
-
 	// Seams for tests.
-	sleep     func(ctx context.Context, d time.Duration) error
 	osVersion func(ctx context.Context) (string, error)
 	lookPath  func(file string) (string, error)
 	now       func() time.Time
@@ -112,8 +93,6 @@ type Bridge struct {
 
 	headers headerCache // header reads remembered between listings (see messages.go)
 
-	menuMu   sync.Mutex
-	menuHold map[string]menuHold // per account: a New Mailbox failure, and until when not to try again
 }
 
 // Seams for tests: which system this is and where the home folder is.
@@ -138,16 +117,11 @@ func New(o Options) (*Bridge, error) {
 		mailDir:       firstNonEmpty(o.MailDir, envMail),
 		accountsDB:    firstNonEmpty(o.AccountsDB, envAccounts),
 		osascript:     firstNonEmpty(o.Osascript, envOsa, defaultOsascript),
-		moveChunk:     o.MoveChunk,
 		scriptTimeout: o.ScriptTimeout,
-		launch:        o.Launch,
 
-		moveCheckTries: o.MoveCheckTries,
-		moveCheckEvery: o.MoveCheckEvery,
-		sleep:          sleepCtx,
-		osVersion:      macOSVersion,
-		lookPath:       exec.LookPath,
-		now:            time.Now,
+		osVersion: macOSVersion,
+		lookPath:  exec.LookPath,
+		now:       time.Now,
 	}
 	home, homeErr := userHomeDir()
 	if b.mailDir == "" || b.accountsDB == "" {
@@ -164,17 +138,8 @@ func New(o Options) (*Bridge, error) {
 	// Is this the real Mail's own folder? Only then may scripts reach the real Mail.
 	usualMailDir := homeErr == nil && filepath.Clean(b.mailDir) == filepath.Join(home, "Library", "Mail")
 	scriptsReplaced := o.Runner != nil || o.Osascript != "" || envOsa != ""
-	if b.moveChunk <= 0 {
-		b.moveChunk = defaultMoveChunk
-	}
 	if b.scriptTimeout <= 0 {
 		b.scriptTimeout = defaultScriptTimeout
-	}
-	if b.moveCheckTries <= 0 {
-		b.moveCheckTries = defaultMoveCheckTries
-	}
-	if b.moveCheckEvery <= 0 {
-		b.moveCheckEvery = defaultMoveCheckEvery
 	}
 	switch {
 	case o.Runner != nil:
@@ -183,9 +148,6 @@ func New(o Options) (*Bridge, error) {
 		b.runner, b.scriptsOff = refusingRunner{}, true
 	default:
 		b.runner = osascriptRunner{path: b.osascript}
-	}
-	if b.launch == nil && goos == "darwin" && usualMailDir && !scriptsReplaced {
-		b.launch = openMailInBackground
 	}
 	return b, nil
 }
@@ -224,26 +186,6 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
-}
-
-func sleepCtx(ctx context.Context, d time.Duration) error {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-t.C:
-		return nil
-	}
-}
-
-// openMailInBackground starts Mail without bringing it to the front (-g) and hidden (-j).
-func openMailInBackground(ctx context.Context) error {
-	out, err := exec.CommandContext(ctx, "open", "-g", "-j", "-a", "Mail").CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("could not open Mail: %w: %s", err, strings.TrimSpace(string(out)))
-	}
-	return nil
 }
 
 // macOSVersion asks the system for its version, for example "27.2".

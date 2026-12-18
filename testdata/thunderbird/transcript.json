@@ -10,7 +10,7 @@
         "ok": true,
         "result": {
           "protocol": 1,
-          "addon": "0.1.1",
+          "addon": "0.2.0",
           "app": "Thunderbird",
           "app_version": "161.0"
         }
@@ -947,7 +947,7 @@
       }
     },
     {
-      "name": "ensure a folder that is there",
+      "name": "ensure_folder is refused: the add-on only reads since 0.2.0",
       "request": {
         "op": "ensure_folder",
         "args": {
@@ -956,153 +956,14 @@
         }
       },
       "reply": {
-        "ok": true,
-        "result": {
-          "folder": {
-            "path": "2026/11",
-            "name": "11",
-            "special": []
-          },
-          "created": false
-        }
-      }
-    },
-    {
-      "name": "ensure the Inbox",
-      "request": {
-        "op": "ensure_folder",
-        "args": {
-          "account": "account1",
-          "path": "INBOX"
-        }
-      },
-      "reply": {
-        "ok": true,
-        "result": {
-          "folder": {
-            "path": "INBOX",
-            "name": "Inbox",
-            "special": [
-              "inbox"
-            ]
-          },
-          "created": false
-        }
-      }
-    },
-    {
-      "name": "ensure a new month",
-      "request": {
-        "op": "ensure_folder",
-        "args": {
-          "account": "account1",
-          "path": "2026/12"
-        }
-      },
-      "reply": {
-        "ok": true,
-        "result": {
-          "folder": {
-            "path": "2026/12",
-            "name": "12",
-            "special": []
-          },
-          "created": true
-        }
-      }
-    },
-    {
-      "name": "ensure the new month again",
-      "request": {
-        "op": "ensure_folder",
-        "args": {
-          "account": "account1",
-          "path": "2026/12"
-        }
-      },
-      "reply": {
-        "ok": true,
-        "result": {
-          "folder": {
-            "path": "2026/12",
-            "name": "12",
-            "special": []
-          },
-          "created": false
-        }
-      }
-    },
-    {
-      "name": "ensure a new year and month",
-      "request": {
-        "op": "ensure_folder",
-        "args": {
-          "account": "account2",
-          "path": "2027/01"
-        }
-      },
-      "reply": {
-        "ok": true,
-        "result": {
-          "folder": {
-            "path": "2027/01",
-            "name": "01",
-            "special": []
-          },
-          "created": true
-        }
-      }
-    },
-    {
-      "name": "ensure an ordinary folder that is not there",
-      "request": {
-        "op": "ensure_folder",
-        "args": {
-          "account": "account1",
-          "path": "Receipts/New"
-        }
-      },
-      "reply": {
         "ok": false,
         "error": {
-          "code": "not_found"
+          "code": "unknown_op"
         }
       }
     },
     {
-      "name": "ensure a month folder inside Trash",
-      "request": {
-        "op": "ensure_folder",
-        "args": {
-          "account": "account1",
-          "path": "[Gmail]/Trash/2026/12"
-        }
-      },
-      "reply": {
-        "ok": false,
-        "error": {
-          "code": "refused"
-        }
-      }
-    },
-    {
-      "name": "ensure with a broken path",
-      "request": {
-        "op": "ensure_folder",
-        "args": {
-          "account": "account1",
-          "path": "2026//12"
-        }
-      },
-      "reply": {
-        "ok": false,
-        "error": {
-          "code": "bad_request"
-        }
-      }
-    },
-    {
-      "name": "folders after creating",
+      "name": "folders again",
       "request": {
         "op": "folders",
         "args": {
@@ -1166,23 +1027,13 @@
               "path": "Projects",
               "name": "Projects",
               "special": []
-            },
-            {
-              "path": "2027",
-              "name": "2027",
-              "special": []
-            },
-            {
-              "path": "2027/01",
-              "name": "01",
-              "special": []
             }
           ]
         }
       }
     },
     {
-      "name": "move into the new month",
+      "name": "move is refused: the add-on only reads since 0.2.0",
       "request": {
         "op": "move",
         "args": {
@@ -1197,256 +1048,14 @@
         }
       },
       "reply": {
-        "ok": true,
-        "result": {
-          "results": [
-            {
-              "id": "g1.invoice@mail.acme.example",
-              "ok": true
-            },
-            {
-              "id": "nobody@example.com",
-              "ok": false,
-              "code": "not_found"
-            },
-            {
-              "id": "g2.newsletter@news.northwind.example",
-              "ok": true
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "move again: already there",
-      "request": {
-        "op": "move",
-        "args": {
-          "account": "account1",
-          "from": "INBOX",
-          "to": "2026/12",
-          "ids": [
-            "g1.invoice@mail.acme.example"
-          ]
-        }
-      },
-      "reply": {
-        "ok": true,
-        "result": {
-          "results": [
-            {
-              "id": "g1.invoice@mail.acme.example",
-              "ok": true,
-              "note": "already_there"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "move into Trash",
-      "request": {
-        "op": "move",
-        "args": {
-          "account": "account1",
-          "from": "INBOX",
-          "to": "[Gmail]/Trash",
-          "ids": [
-            "g9.notlocal@mail.contoso.example"
-          ]
-        }
-      },
-      "reply": {
         "ok": false,
         "error": {
-          "code": "refused"
+          "code": "unknown_op"
         }
       }
     },
     {
-      "name": "move into Junk as an undo",
-      "request": {
-        "op": "move",
-        "args": {
-          "account": "account1",
-          "from": "INBOX",
-          "to": "[Gmail]/Spam",
-          "ids": [
-            "g9.notlocal@mail.contoso.example"
-          ],
-          "restore": true
-        }
-      },
-      "reply": {
-        "ok": false,
-        "error": {
-          "code": "refused"
-        }
-      }
-    },
-    {
-      "name": "move into an ordinary folder",
-      "request": {
-        "op": "move",
-        "args": {
-          "account": "account1",
-          "from": "INBOX",
-          "to": "Receipts",
-          "ids": [
-            "g9.notlocal@mail.contoso.example"
-          ]
-        }
-      },
-      "reply": {
-        "ok": false,
-        "error": {
-          "code": "refused"
-        }
-      }
-    },
-    {
-      "name": "move back to the Inbox without saying it is an undo",
-      "request": {
-        "op": "move",
-        "args": {
-          "account": "account1",
-          "from": "2026/12",
-          "to": "INBOX",
-          "ids": [
-            "g1.invoice@mail.acme.example"
-          ]
-        }
-      },
-      "reply": {
-        "ok": false,
-        "error": {
-          "code": "refused"
-        }
-      }
-    },
-    {
-      "name": "move back to the Inbox as an undo",
-      "request": {
-        "op": "move",
-        "args": {
-          "account": "account1",
-          "from": "2026/12",
-          "to": "INBOX",
-          "ids": [
-            "g1.invoice@mail.acme.example"
-          ],
-          "restore": true
-        }
-      },
-      "reply": {
-        "ok": true,
-        "result": {
-          "results": [
-            {
-              "id": "g1.invoice@mail.acme.example",
-              "ok": true
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "move out of Gmail's Sent: copied, not moved",
-      "request": {
-        "op": "move",
-        "args": {
-          "account": "account1",
-          "from": "[Gmail]/Sent Mail",
-          "to": "2026/12",
-          "ids": [
-            "g4.reply@example.com"
-          ],
-          "wait_ms": 0
-        }
-      },
-      "reply": {
-        "ok": true,
-        "result": {
-          "results": [
-            {
-              "id": "g4.reply@example.com",
-              "ok": false,
-              "code": "copied_not_moved"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "move to a folder that is not there",
-      "request": {
-        "op": "move",
-        "args": {
-          "account": "account1",
-          "from": "INBOX",
-          "to": "2031/01",
-          "ids": [
-            "g9.notlocal@mail.contoso.example"
-          ]
-        }
-      },
-      "reply": {
-        "ok": false,
-        "error": {
-          "code": "not_found"
-        }
-      }
-    },
-    {
-      "name": "move without messages",
-      "request": {
-        "op": "move",
-        "args": {
-          "account": "account1",
-          "from": "INBOX",
-          "to": "2026/12",
-          "ids": []
-        }
-      },
-      "reply": {
-        "ok": false,
-        "error": {
-          "code": "bad_request"
-        }
-      }
-    },
-    {
-      "name": "move in the Outlook account",
-      "request": {
-        "op": "move",
-        "args": {
-          "account": "account2",
-          "from": "Inbox",
-          "to": "2027/01",
-          "ids": [
-            "o2.report@contoso.example",
-            "o1.meeting@contoso.example"
-          ]
-        }
-      },
-      "reply": {
-        "ok": true,
-        "result": {
-          "results": [
-            {
-              "id": "o2.report@contoso.example",
-              "ok": true
-            },
-            {
-              "id": "o1.meeting@contoso.example",
-              "ok": true
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "list the Gmail account after the moves",
+      "name": "list the Gmail account again",
       "request": {
         "op": "list",
         "args": {
@@ -1530,7 +1139,7 @@
               "read": true,
               "flagged": false,
               "size": 64120,
-              "path": "2026/12"
+              "path": "INBOX"
             },
             {
               "id": "g9.notlocal@mail.contoso.example",
@@ -1570,7 +1179,7 @@
       }
     },
     {
-      "name": "list the Outlook account after the moves",
+      "name": "list the Outlook account again",
       "request": {
         "op": "list",
         "args": {
@@ -1596,7 +1205,7 @@
               "read": false,
               "flagged": false,
               "size": 3100,
-              "path": "2027/01"
+              "path": "Inbox"
             },
             {
               "id": "o2.report@contoso.example",
@@ -1611,7 +1220,7 @@
               "read": false,
               "flagged": false,
               "size": 220000,
-              "path": "2027/01"
+              "path": "Inbox"
             },
             {
               "id": "o3.sent@contoso.example",

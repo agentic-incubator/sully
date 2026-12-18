@@ -21,7 +21,7 @@ var embedCommand = command{
 		"searchable that way, sully reads its text from your mail app's copy, asks a small model (the\n" +
 		"embedding model) for a list of numbers that stands for the text, keeps the numbers in its index and\n" +
 		"drops the text. The text is never written to disk.\n\n" +
-		"This happens in the background. `sully watch` prepares new mail after filing it, a hundred\n" +
+		"This happens in the background. `sully watch` prepares new mail as it comes, a hundred\n" +
 		"messages at a time. The nightly job (`sully schedule install` sets it up) prepares everything else\n" +
 		"that waits, between embed.at and embed.until (02:00 and 06:00 unless you change them): it does\n" +
 		"nothing when nothing waits, stops at embed.until, and carries on the next night.\n\n" +

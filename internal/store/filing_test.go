@@ -306,39 +306,6 @@ func TestFilingLogUnknownRows(t *testing.T) {
 	}
 }
 
-func TestLogAndFinishFilingBatch(t *testing.T) {
-	f := newFixture(t)
-	a := f.put(t, mail("b1@example.org", "s@example.org", "One", 0))
-	b := f.put(t, mail("b2@example.org", "s@example.org", "Two", 0))
-	ids, err := f.LogFilingBatch(ctx, []FilingRequest{
-		{MessageID: a, FromFolder: "INBOX", ToFolder: "2026/12", At: t0},
-		{MessageID: b, FromFolder: "INBOX", ToFolder: "2026/12", At: t0},
-	})
-	if err != nil || len(ids) != 2 {
-		t.Fatalf("LogFilingBatch = %v, %v", ids, err)
-	}
-	month, err := f.FolderByPath(ctx, f.gmail.ID, "2026/12")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := f.FinishFilingBatch(ctx, []FilingOutcome{
-		{LogID: ids[0], MessageID: a, FolderID: month.ID, NewClientRef: "a-new", ConfirmedAt: t0.Add(time.Minute)},
-		{LogID: ids[1], FailReason: "could not move"},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	entries, err := f.FilingLog(ctx, FilingFilter{})
-	if err != nil || len(entries) != 2 {
-		t.Fatalf("FilingLog = %+v, %v", entries, err)
-	}
-	if entries[0].Error != "could not move" || !entries[0].ConfirmedAt.IsZero() {
-		t.Errorf("failed entry = %+v", entries[0])
-	}
-	if entries[1].ConfirmedAt.IsZero() || entries[1].ClientRef != "a-new" {
-		t.Errorf("confirmed entry = %+v", entries[1])
-	}
-}
-
 func TestRefreshMessagesPreservesHeadersAndUpdatesFlags(t *testing.T) {
 	f := newFixture(t)
 	m := mail("rf1@example.org", "news@example.org", "Digest", 0)

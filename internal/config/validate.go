@@ -19,14 +19,12 @@ var ErrNoEmailDelivery = errors.New("email delivery isn't available yet; use mar
 func (c Config) Validate() error {
 	checks := []func() error{
 		c.Accounts.validate,
-		c.File.Validate,
 		c.Watch.validate,
 		c.Calendar.validate,
 		c.Brief.validate,
 		func() error { return c.Rhythms.validate(c.Brief) },
 		c.Engine.Validate,
 		c.validateEmbed,
-		c.Archive.validate,
 		c.Review.validate,
 		c.Tools.validate,
 		c.Views.validate,
@@ -47,87 +45,6 @@ func (a Accounts) validate() error {
 	for _, email := range a.Use {
 		if !looksLikeEmail(email) {
 			return fmt.Errorf("accounts.use must list email addresses, like you@example.com, got %q", email)
-		}
-	}
-	return nil
-}
-
-// Validate checks the filing settings and every rule.
-func (f File) Validate() error {
-	if f.Delay < 0 {
-		return errors.New("file.delay can't be negative: use 0 to file mail at once")
-	}
-	if err := ValidateFolders(f.Folders); err != nil {
-		return err
-	}
-	if f.Batch < 1 || f.Batch > 1000 {
-		return fmt.Errorf("file.batch must be between 1 and 1000, got %d (200 is the usual value)", f.Batch)
-	}
-	for i, r := range f.Rules {
-		if err := r.Validate(); err != nil {
-			return fmt.Errorf("filing rule %d: %w", i+1, err)
-		}
-	}
-	return nil
-}
-
-// Validate checks one filing rule.
-func (r Rule) Validate() error {
-	if !r.HasCondition() {
-		return errors.New("it has no condition, so it would match every message: add from, to, label, list_id, subject, flagged or unread")
-	}
-	if r.Action != "" && r.Action != ActionKeep {
-		return fmt.Errorf("action must be %q (leave the mail in the Inbox) or left out, got %q", ActionKeep, r.Action)
-	}
-	if r.Delay != nil && *r.Delay < 0 {
-		return errors.New("delay can't be negative")
-	}
-	if r.Keeps() && r.Delay != nil {
-		return errors.New("it has both action = \"keep\" and a delay: a rule either keeps mail in the Inbox or gives it its own delay")
-	}
-	conditions := []struct {
-		name string
-		list Patterns
-	}{{"from", r.From}, {"to", r.To}, {"label", r.Label}, {"list_id", r.ListID}, {"subject", r.Subject}}
-	for _, c := range conditions {
-		for _, p := range c.list {
-			if strings.TrimSpace(p) == "" {
-				return fmt.Errorf("%s has an empty pattern", c.name)
-			}
-		}
-	}
-	return nil
-}
-
-// FolderTokens are the placeholders a folder name pattern may use.
-var FolderTokens = []string{"{yyyy}", "{mm}", "{Mon}", "{Month}"}
-
-var folderToken = regexp.MustCompile(`\{[^{}]*\}`)
-
-// ValidateFolders checks a folder name pattern such as "{yyyy}/{mm}". It needs the year and a month,
-// so that every month gets a folder of its own.
-func ValidateFolders(pattern string) error {
-	usual := `(the usual value is "{yyyy}/{mm}")`
-	if strings.TrimSpace(pattern) == "" {
-		return fmt.Errorf("file.folders is empty %s", usual)
-	}
-	for _, token := range folderToken.FindAllString(pattern, -1) {
-		if !slices.Contains(FolderTokens, token) {
-			return fmt.Errorf("file.folders has %s, which sully does not know: use %s", token, strings.Join(FolderTokens, ", "))
-		}
-	}
-	if strings.ContainsAny(folderToken.ReplaceAllString(pattern, ""), "{}") {
-		return fmt.Errorf("file.folders has a stray { or }: got %q %s", pattern, usual)
-	}
-	if !strings.Contains(pattern, "{yyyy}") {
-		return fmt.Errorf("file.folders must include the year as {yyyy}, got %q %s", pattern, usual)
-	}
-	if !strings.Contains(pattern, "{mm}") && !strings.Contains(pattern, "{Mon}") && !strings.Contains(pattern, "{Month}") {
-		return fmt.Errorf("file.folders must include the month as {mm}, {Mon} or {Month}, got %q %s", pattern, usual)
-	}
-	for _, level := range strings.Split(pattern, "/") {
-		if strings.TrimSpace(level) == "" {
-			return fmt.Errorf("file.folders has an empty folder name between the slashes: got %q %s", pattern, usual)
 		}
 	}
 	return nil

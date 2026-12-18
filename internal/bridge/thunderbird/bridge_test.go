@@ -345,19 +345,14 @@ func TestMessagesCursor(t *testing.T) {
 		cursor = next
 	})
 
-	t.Run("mail that moved is reported in its new folder", func(t *testing.T) {
+	t.Run("mail the person moved is reported in its new folder", func(t *testing.T) {
 		f.clock.add(time.Minute)
-		to, err := f.b.EnsureFolder(f.ctx, gmail, "2026/12")
-		if err != nil {
-			t.Fatal(err)
-		}
-		ref := bridge.MessageRef{AccountRef: gmail, FolderRef: gmail + ":/INBOX", Ref: "n1.new@lists.example.org"}
-		if res, err := f.b.Move(f.ctx, []bridge.MessageRef{ref}, to); err != nil || res[0].Err != nil {
-			t.Fatalf("Move: %v, %+v", err, res)
+		if !f.addon.MoveByHand(gmail, "INBOX", "2026/11", "n1.new@lists.example.org") {
+			t.Fatal("the stand-in does not have the message in the Inbox")
 		}
 		msgs, next := f.readAll(gmail, "", cursor, 3)
-		if len(msgs) != 1 || msgs[0].MessageID != "n1.new@lists.example.org" || msgs[0].FolderRef != gmail+":/2026/12" {
-			t.Errorf("got %+v, want the moved message in 2026/12", msgs)
+		if len(msgs) != 1 || msgs[0].MessageID != "n1.new@lists.example.org" || msgs[0].FolderRef != gmail+":/2026/11" {
+			t.Errorf("got %+v, want the moved message in 2026/11", msgs)
 		}
 		cursor = next
 	})
@@ -510,333 +505,8 @@ func TestBody(t *testing.T) {
 	})
 }
 
-func TestEnsureFolder(t *testing.T) {
-	f := setup(t)
-
-	existing, err := f.b.EnsureFolder(f.ctx, gmail, "2026/11")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := (bridge.Folder{AccountRef: gmail, Ref: gmail + ":/2026/11", Path: "2026/11", Role: bridge.RoleYearMonth}); existing != want {
-		t.Errorf("an existing month = %+v, want %+v", existing, want)
-	}
-	inbox, err := f.b.EnsureFolder(f.ctx, gmail, "INBOX")
-	if err != nil || inbox.Role != bridge.RoleInbox || inbox.Ref != gmail+":/INBOX" {
-		t.Errorf("the Inbox (an undo asks for it) = %+v, %v", inbox, err)
-	}
-	before := f.addon.FolderPaths(gmail)
-
-	created, err := f.b.EnsureFolder(f.ctx, gmail, "2027/01")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if created.Path != "2027/01" || created.Role != bridge.RoleYearMonth || created.Ref != gmail+":/2027/01" {
-		t.Errorf("a new month = %+v", created)
-	}
-	after := f.addon.FolderPaths(gmail)
-	if len(after) != len(before)+2 {
-		t.Errorf("folders before: %v\nafter: %v\nwant exactly 2027 and 2027/01 added", before, after)
-	}
-	listed, _ := f.b.Folders(f.ctx, gmail)
-	found := false
-	for _, folder := range listed {
-		found = found || folder == created
-	}
-	if !found {
-		t.Errorf("Folders() does not list the new folder exactly as EnsureFolder returned it: %+v", created)
-	}
-	if again, err := f.b.EnsureFolder(f.ctx, gmail, "2027/01"); err != nil || again != created {
-		t.Errorf("asking again = %+v, %v", again, err)
-	}
-
-	refused := map[string]struct {
-		account, path string
-		want          error
-	}{
-		"an ordinary folder that is not there": {gmail, "Receipts/New", bridge.ErrNotFound},
-		"a month folder inside Trash":          {gmail, "[Gmail]/Trash/2026/12", thunderbird.ErrRefused},
-		"a month folder inside Sent":           {gmail, "[Gmail]/Sent Mail/2026/12", thunderbird.ErrRefused},
-		"a broken path":                        {gmail, "2026/../12", thunderbird.ErrRefused},
-		"an empty path":                        {gmail, "", thunderbird.ErrRefused},
-		"an unknown account":                   {"account99", "2026/12", bridge.ErrNotFound},
-		"no account":                           {"", "2026/12", bridge.ErrNotFound},
-	}
-	for name, tc := range refused {
-		if _, err := f.b.EnsureFolder(f.ctx, tc.account, tc.path); !errors.Is(err, tc.want) {
-			t.Errorf("%s: %v, want %v", name, err, tc.want)
-		}
-	}
-	if got := f.addon.FolderPaths(gmail); !reflect.DeepEqual(got, after) {
-		t.Errorf("a refused request created a folder: %v", got)
-	}
-}
-
 func ref(account, path, id string) bridge.MessageRef {
 	return bridge.MessageRef{AccountRef: account, FolderRef: account + ":/" + path, Ref: id, MessageID: id}
-}
-
-func TestMove(t *testing.T) {
-	f := setup(t)
-	month, err := f.b.EnsureFolder(f.ctx, gmail, "2026/12")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Run("mail from two folders, one result each, in order", func(t *testing.T) {
-		refs := []bridge.MessageRef{
-			ref(gmail, "INBOX", "g2.newsletter@news.northwind.example"),
-			ref(gmail, "Receipts", "g3.receipt@shop.fabrikam.example"),
-			ref(gmail, "INBOX", "nobody@example.org"),
-			ref(gmail, "INBOX", "g1.invoice@mail.acme.example"),
-		}
-		res, err := f.b.Move(f.ctx, refs, month)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(res) != len(refs) {
-			t.Fatalf("%d results for %d messages", len(res), len(refs))
-		}
-		for i, r := range res {
-			if r.Ref != refs[i] {
-				t.Errorf("result %d is for %+v", i, r.Ref)
-			}
-		}
-		for _, i := range []int{0, 1, 3} {
-			if res[i].Err != nil || res[i].NewRef != refs[i].Ref {
-				t.Errorf("result %d = %+v, want moved with the same ref", i, res[i])
-			}
-		}
-		if !errors.Is(res[2].Err, bridge.ErrNotFound) || res[2].NewRef != "" {
-			t.Errorf("the message that is not there: %+v", res[2])
-		}
-		if got := f.addon.Where(gmail, "g1.invoice@mail.acme.example"); !reflect.DeepEqual(got, []string{"2026/12", "[Gmail]/All Mail"}) {
-			t.Errorf("g1 is now in %v", got)
-		}
-		if got := f.addon.Where(gmail, "g3.receipt@shop.fabrikam.example"); !reflect.DeepEqual(got, []string{"2026/12", "[Gmail]/All Mail"}) {
-			t.Errorf("g3 is now in %v", got)
-		}
-	})
-
-	t.Run("moving again reports the mail as already there", func(t *testing.T) {
-		res, err := f.b.Move(f.ctx, []bridge.MessageRef{ref(gmail, "INBOX", "g1.invoice@mail.acme.example")}, month)
-		if err != nil || res[0].Err != nil {
-			t.Errorf("res = %+v, err = %v", res, err)
-		}
-	})
-
-	t.Run("copied, not moved, is an error", func(t *testing.T) {
-		// Gmail keeps sent mail in Sent: Thunderbird can only copy it.
-		res, err := f.b.Move(f.ctx, []bridge.MessageRef{ref(gmail, "[Gmail]/Sent Mail", "g4.reply@example.com")}, month)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !errors.Is(res[0].Err, thunderbird.ErrCopiedNotMoved) || res[0].NewRef != "" {
-			t.Errorf("res = %+v, want ErrCopiedNotMoved", res[0])
-		}
-		// It is in both folders now, and a second try would not change that: the filer, which
-		// knows only package bridge, is told so by bridge.ErrUnsupported and does not ask again.
-		if got := f.addon.Where(gmail, "g4.reply@example.com"); !reflect.DeepEqual(got, []string{"2026/12", "[Gmail]/All Mail", "[Gmail]/Sent Mail"}) {
-			t.Errorf("g4 is now in %v, want it in the month folder and still in Sent", got)
-		}
-		if !errors.Is(res[0].Err, bridge.ErrUnsupported) {
-			t.Errorf("%v is not a bridge.ErrUnsupported", res[0].Err)
-		}
-		if !strings.Contains(res[0].Err.Error(), "it is now in both folders") || strings.Contains(res[0].Err.Error(), bridge.ErrUnsupported.Error()) {
-			t.Errorf("the error does not say what happened in its own words: %v", res[0].Err)
-		}
-		for _, other := range []error{bridge.ErrClientNotRunning, bridge.ErrPermission, bridge.ErrNotFound, thunderbird.ErrRefused} {
-			if errors.Is(res[0].Err, other) {
-				t.Errorf("%v is also %v", res[0].Err, other)
-			}
-		}
-	})
-
-	t.Run("each way a move can go wrong is reported for its message", func(t *testing.T) {
-		f.addon.SetMoveOutcome(func(id string) string {
-			switch id {
-			case "x.stays@example.org":
-				return wire.MoveNotMoved
-			case "x.lost@example.org":
-				return wire.MoveUnconfirmed
-			case "x.copied@example.org":
-				return wire.MoveCopiedNotMoved
-			}
-			return ""
-		})
-		defer f.addon.SetMoveOutcome(nil)
-		var refs []bridge.MessageRef
-		for _, id := range []string{"x.fine@example.org", "x.stays@example.org", "x.lost@example.org", "x.copied@example.org"} {
-			f.addon.Put(gmail, "INBOX", thunderbirdtest.Message{ID: id, Date: f.clock.Now(), Subject: id})
-			refs = append(refs, ref(gmail, "INBOX", id))
-		}
-		res, err := f.b.Move(f.ctx, refs, month)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if res[0].Err != nil {
-			t.Errorf("the ordinary one: %v", res[0].Err)
-		}
-		if res[1].Err == nil || !strings.Contains(res[1].Err.Error(), "did not move") {
-			t.Errorf("the one that stayed: %v", res[1].Err)
-		}
-		if res[2].Err == nil || !strings.Contains(res[2].Err.Error(), "not shown up") {
-			t.Errorf("the one that got lost: %v", res[2].Err)
-		}
-		if !errors.Is(res[3].Err, thunderbird.ErrCopiedNotMoved) || !errors.Is(res[3].Err, bridge.ErrUnsupported) {
-			t.Errorf("the one that was copied: %v", res[3].Err)
-		}
-		if got := f.addon.Where(gmail, "x.copied@example.org"); !reflect.DeepEqual(got, []string{"2026/12", "INBOX"}) {
-			t.Errorf("the one that was copied is in %v, want both folders", got)
-		}
-		// The other two may go better another time, so they are ordinary failures: worth a later try.
-		for _, i := range []int{1, 2} {
-			if errors.Is(res[i].Err, bridge.ErrUnsupported) {
-				t.Errorf("result %d (%v) says another try can never help", i, res[i].Err)
-			}
-		}
-		for i := 1; i < 4; i++ {
-			if res[i].NewRef != "" {
-				t.Errorf("result %d failed but has a new ref", i)
-			}
-		}
-	})
-
-	t.Run("a refs problem is reported for that message only", func(t *testing.T) {
-		f.addon.Put(gmail, "INBOX", thunderbirdtest.Message{ID: "y.ok@example.org", Date: f.clock.Now()})
-		refs := []bridge.MessageRef{
-			{AccountRef: gmail, FolderRef: "", Ref: "y.nowhere@example.org"},
-			{AccountRef: gmail, FolderRef: gmail + ":/INBOX"},
-			ref(outlook, "Inbox", "o1.meeting@contoso.example"),
-			ref(gmail, "INBOX", "y.ok@example.org"),
-		}
-		res, err := f.b.Move(f.ctx, refs, month)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !errors.Is(res[0].Err, bridge.ErrNotFound) || !errors.Is(res[1].Err, bridge.ErrNotFound) || !errors.Is(res[2].Err, thunderbird.ErrRefused) {
-			t.Errorf("results = %+v", res[:3])
-		}
-		if res[3].Err != nil {
-			t.Errorf("the good one: %v", res[3].Err)
-		}
-		if got := f.addon.Where(outlook, "o1.meeting@contoso.example"); !reflect.DeepEqual(got, []string{"Inbox"}) {
-			t.Errorf("mail of another account was touched: %v", got)
-		}
-	})
-}
-
-func TestMoveGuardRails(t *testing.T) {
-	f := setup(t)
-	g1 := []bridge.MessageRef{ref(gmail, "INBOX", "g1.invoice@mail.acme.example")}
-	folders, err := f.b.Folders(f.ctx, gmail)
-	if err != nil {
-		t.Fatal(err)
-	}
-	byPath := map[string]bridge.Folder{}
-	for _, folder := range folders {
-		byPath[folder.Path] = folder
-	}
-
-	t.Run("never into Trash, Junk, Drafts or All Mail, and Thunderbird is not even asked", func(t *testing.T) {
-		for _, path := range []string{"[Gmail]/Trash", "[Gmail]/Spam", "[Gmail]/Drafts", "[Gmail]/All Mail"} {
-			res, err := f.b.Move(f.ctx, g1, byPath[path])
-			if !errors.Is(err, thunderbird.ErrRefused) || res != nil {
-				t.Errorf("into %s: %+v, %v; want ErrRefused", path, res, err)
-			}
-		}
-		if n := f.addon.Count(wire.OpMove); n != 0 {
-			t.Errorf("%d move requests reached Thunderbird", n)
-		}
-	})
-
-	t.Run("the add-on refuses what a wrong role would let through", func(t *testing.T) {
-		// The same folders, described without their role, as a careless caller might.
-		for _, path := range []string{"[Gmail]/Trash", "[Gmail]/Spam", "[Gmail]/Drafts", "[Gmail]/All Mail", "[Gmail]/Trash/2026"} {
-			to := bridge.Folder{AccountRef: gmail, Ref: gmail + ":/" + path, Path: path, Role: bridge.RoleOther}
-			res, err := f.b.Move(f.ctx, g1, to)
-			if err != nil {
-				t.Fatalf("into %s: %v", path, err)
-			}
-			if !errors.Is(res[0].Err, thunderbird.ErrRefused) {
-				t.Errorf("into %s: %v, want ErrRefused", path, res[0].Err)
-			}
-			// The rules are fixed, so the filer must not ask again; and a refusal is neither a
-			// closed Thunderbird nor a missing permission.
-			if !errors.Is(res[0].Err, bridge.ErrUnsupported) || errors.Is(res[0].Err, bridge.ErrClientNotRunning) || errors.Is(res[0].Err, bridge.ErrPermission) {
-				t.Errorf("into %s: %v, want a bridge.ErrUnsupported and nothing about the client as a whole", path, res[0].Err)
-			}
-		}
-		if got := f.addon.Where(gmail, "g1.invoice@mail.acme.example"); !reflect.DeepEqual(got, []string{"INBOX", "[Gmail]/All Mail"}) {
-			t.Errorf("g1 moved to %v", got)
-		}
-	})
-
-	t.Run("a folder that cannot be named", func(t *testing.T) {
-		for name, to := range map[string]bridge.Folder{
-			"nothing":            {},
-			"the account":        {AccountRef: gmail},
-			"a broken path":      {AccountRef: gmail, Path: "2026/../12"},
-			"mismatched ref":     {AccountRef: outlook, Ref: gmail + ":/2026/11", Path: "2026/11"},
-			"a folder not there": {AccountRef: gmail, Ref: gmail + ":/2031/01", Path: "2031/01"},
-		} {
-			res, err := f.b.Move(f.ctx, g1, to)
-			failed := err != nil || (len(res) == 1 && res[0].Err != nil)
-			if !failed {
-				t.Errorf("%s: the move went ahead: %+v", name, res)
-			}
-		}
-	})
-
-	t.Run("an undo may put mail back into the Inbox, Sent or an ordinary folder", func(t *testing.T) {
-		month := byPath["2026/11"]
-		filed := []bridge.MessageRef{ref(gmail, "2026/11", "g5.filed@mail.contoso.example")}
-		for _, back := range []string{"INBOX", "Receipts"} {
-			res, err := f.b.Move(f.ctx, filed, byPath[back])
-			if err != nil || res[0].Err != nil {
-				t.Fatalf("back into %s: %+v, %v", back, res, err)
-			}
-			if got := f.addon.Where(gmail, "g5.filed@mail.contoso.example"); !reflect.DeepEqual(got, []string{back, "[Gmail]/All Mail"}) {
-				t.Errorf("after the undo into %s it is in %v", back, got)
-			}
-			again := []bridge.MessageRef{ref(gmail, back, "g5.filed@mail.contoso.example")}
-			if res, err := f.b.Move(f.ctx, again, month); err != nil || res[0].Err != nil {
-				t.Fatalf("filing again: %+v, %v", res, err)
-			}
-		}
-	})
-}
-
-func TestMoveInChunks(t *testing.T) {
-	f := setup(t)
-	const n = 250
-	refs := make([]bridge.MessageRef, n)
-	for i := range refs {
-		id := fmt.Sprintf("bulk%03d@example.org", i)
-		f.addon.Put(outlook, "Inbox", thunderbirdtest.Message{ID: id, Date: f.clock.Now().Add(time.Duration(i) * time.Second)})
-		refs[i] = ref(outlook, "Inbox", id)
-	}
-	month, err := f.b.EnsureFolder(f.ctx, outlook, "2026/12")
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := f.b.Move(f.ctx, refs, month)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i, r := range res {
-		if r.Err != nil || r.NewRef != refs[i].Ref || r.Ref != refs[i] {
-			t.Fatalf("result %d = %+v", i, r)
-		}
-	}
-	if got := f.addon.Count(wire.OpMove); got != 3 {
-		t.Errorf("%d move requests for %d messages, want 3 (at most 100 each)", got, n)
-	}
-	if got := f.addon.Where(outlook, "bulk249@example.org"); !reflect.DeepEqual(got, []string{"2026/12"}) {
-		t.Errorf("the last one is in %v", got)
-	}
-	if res, err := f.b.Move(f.ctx, nil, month); err != nil || len(res) != 0 {
-		t.Errorf("moving nothing: %+v, %v", res, err)
-	}
 }
 
 func TestThunderbirdClosed(t *testing.T) {
@@ -844,11 +514,6 @@ func TestThunderbirdClosed(t *testing.T) {
 	if _, err := f.b.Accounts(f.ctx); err != nil {
 		t.Fatal(err)
 	}
-	month, err := f.b.EnsureFolder(f.ctx, gmail, "2026/12")
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	f.addon.Stop() // Thunderbird is closed
 	if _, err := f.b.Accounts(f.ctx); !errors.Is(err, bridge.ErrClientNotRunning) {
 		t.Errorf("Accounts: %v, want ErrClientNotRunning", err)
@@ -856,12 +521,9 @@ func TestThunderbirdClosed(t *testing.T) {
 	if _, err := f.b.Messages(f.ctx, bridge.ListQuery{AccountRef: gmail}); !errors.Is(err, bridge.ErrClientNotRunning) {
 		t.Errorf("Messages: %v, want ErrClientNotRunning", err)
 	}
-	if _, err := f.b.EnsureFolder(f.ctx, gmail, "2027/02"); !errors.Is(err, bridge.ErrClientNotRunning) {
-		t.Errorf("EnsureFolder: %v, want ErrClientNotRunning", err)
-	}
-	res, err := f.b.Move(f.ctx, []bridge.MessageRef{ref(gmail, "INBOX", "g1.invoice@mail.acme.example")}, month)
-	if !errors.Is(err, bridge.ErrClientNotRunning) || res != nil {
-		t.Errorf("Move: %+v, %v; want nothing attempted and ErrClientNotRunning", res, err)
+	_, err := f.b.Body(f.ctx, ref(gmail, "INBOX", "g1.invoice@mail.acme.example"), 1000)
+	if !errors.Is(err, bridge.ErrClientNotRunning) {
+		t.Errorf("Body: %v, want ErrClientNotRunning", err)
 	}
 	if err == nil || !strings.Contains(err.Error(), "Open Thunderbird") {
 		t.Errorf("the error does not say what to do: %v", err)

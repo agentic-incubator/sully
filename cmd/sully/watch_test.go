@@ -9,9 +9,7 @@ import (
 	"testing"
 	"time"
 
-	scripts "github.com/agentic-incubator/sully/bridges/applemail"
 	"github.com/agentic-incubator/sully/internal/config"
-	"github.com/agentic-incubator/sully/internal/filer"
 )
 
 func TestTwoWatchersTheSecondRefuses(t *testing.T) {
@@ -40,7 +38,7 @@ func TestTwoWatchersTheSecondRefuses(t *testing.T) {
 	// The first one stops; now a watcher may run.
 	lock.release(w.now)
 	w.ok("watch", "--once")
-	w.places("after the first watcher stopped", map[int64]string{id: "2026/12"})
+	w.places("after the first watcher stopped", map[int64]string{id: "INBOX"})
 }
 
 func TestWatchLock(t *testing.T) {
@@ -104,7 +102,11 @@ func TestWatchRunsUntilToldToStop(t *testing.T) {
 	stderr, done := w.begin(ctx, "watch")
 	// The first check is over when the watcher says how often it will check from now on.
 	waitFor(t, "the watcher's first check", func() bool { return strings.Contains(stderr.String(), "checking for new mail every") })
-	w.places("after the watcher's first check", map[int64]string{fresh: "2026/12", old: "INBOX"})
+	for _, id := range []int64{old, fresh} {
+		if got := w.mailApp().Where(id); got != "INBOX" {
+			t.Errorf("message %d is in %q after the watcher's first check: sully only reads", id, got)
+		}
+	}
 
 	// While it runs, a second watcher refuses.
 	second := w.sully("watch", "--once")
@@ -125,12 +127,14 @@ func TestWatchRunsUntilToldToStop(t *testing.T) {
 	for _, want := range []string{
 		"2026-12-05 10:10:00 sully is watching your mail",
 		"recorded 1 new message",
-		"filed 1 message: INBOX -> 2026/12",
 		"sully stopped watching",
 	} {
 		if !strings.Contains(res.stderr, want) {
 			t.Errorf("the watcher's log does not say %q:\n%s", want, res.stderr)
 		}
+	}
+	if strings.Contains(res.stderr, "filed") {
+		t.Errorf("the watcher still files:\n%s", res.stderr)
 	}
 	w.noMailText("watch", res.stderr)
 	for _, line := range strings.Split(strings.TrimSpace(res.stderr), "\n") {
@@ -144,32 +148,18 @@ func TestWatchRunsUntilToldToStop(t *testing.T) {
 	if err != nil || state.Running || state.Note.Stopped.IsZero() {
 		t.Errorf("after the watcher stopped: %+v, %v", state, err)
 	}
-	w.mailSyncs()
 	w.ok("watch", "--once")
 }
 
 func TestWatchStopsOnAFailureItCannotRecoverFrom(t *testing.T) {
 	w := newWorld(t)
-	w.settings("[file]\ndelay = \"soon\"\n")
+	w.settings("[watch]\npoll = \"soon\"\n")
 	res := w.sully("watch")
 	if res.code != exitFailure || !strings.Contains(res.stderr, "sully config edit") {
 		t.Errorf("watch with broken settings: exit %d, stderr %q", res.code, res.stderr)
 	}
 	if res := w.sully("watch", "--twice"); res.code != exitUsage {
 		t.Errorf("watch --twice: exit %d", res.code)
-	}
-	if n := w.requests()[scripts.Move]; n != 0 {
-		t.Errorf("%d moves were asked for", n)
-	}
-}
-
-func TestTheWatcherNeverFilesBeforeTheLineIsDrawn(t *testing.T) {
-	w := newWorld(t)
-	var log bytes.Buffer
-	a := &app{stderr: &log, now: clock, zone: time.UTC, configPath: w.config}
-	wt := &watcher{a: a, filer: &filer.Filer{}}
-	if err := wt.file(context.Background()); !errors.Is(err, errNeverSynced) {
-		t.Errorf("filing with no line drawn: %v, want errNeverSynced", err)
 	}
 }
 
@@ -181,18 +171,18 @@ func TestTheWatcherPicksUpChangedSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wt := &watcher{a: a, cfg: cfg, filer: &filer.Filer{Config: cfg.File}, settings: stampOf(w.config)}
+	wt := &watcher{a: a, cfg: cfg, settings: stampOf(w.config)}
 
 	wt.reloadSettings()
 	if log.Len() != 0 {
 		t.Errorf("unchanged settings were read again: %q", log.String())
 	}
 
-	// A new rule is followed from the next check on, without restarting the watcher.
-	w.settings("[file]\ndelay = \"2h\"\n\n[[file.rule]]\nfrom = \"boss@example.com\"\naction = \"keep\"\n")
+	// A new setting is followed from the next check on, without restarting the watcher.
+	w.settings("[brief]\nat = \"07:00\"\n")
 	wt.reloadSettings()
-	if wt.filer.Config.Delay.String() != "2h" || len(wt.filer.Config.Rules) != 1 || wt.cfg.File.Delay.String() != "2h" {
-		t.Errorf("after the settings changed the filer follows %+v", wt.filer.Config)
+	if wt.cfg.Brief.At != "07:00" || a.cfg == nil || a.cfg.Brief.At != "07:00" {
+		t.Errorf("after the settings changed the watcher follows brief.at = %q", wt.cfg.Brief.At)
 	}
 	if !strings.Contains(log.String(), "sully now follows the new settings") {
 		t.Errorf("the log after a change: %q", log.String())
@@ -200,21 +190,21 @@ func TestTheWatcherPicksUpChangedSettings(t *testing.T) {
 
 	// A mistake changes nothing, is said once, and names no setting's value.
 	log.Reset()
-	w.settings("[file]\ndelay = \"whenever-boss@example.com-says\"\n")
+	w.settings("[brief]\nat = \"whenever-boss@example.com-says\"\n")
 	wt.reloadSettings()
 	wt.reloadSettings()
-	if wt.filer.Config.Delay.String() != "2h" || len(wt.filer.Config.Rules) != 1 {
-		t.Errorf("after a mistake in the settings the filer follows %+v", wt.filer.Config)
+	if wt.cfg.Brief.At != "07:00" {
+		t.Errorf("after a mistake in the settings the watcher follows brief.at = %q", wt.cfg.Brief.At)
 	}
 	if got := log.String(); strings.Count(got, "has a mistake in it, so sully keeps the settings it had") != 1 || strings.Contains(got, "boss@example.com") {
 		t.Errorf("the log after a mistake: %q", got)
 	}
 
 	// Corrected, it is picked up again.
-	w.settings("[file]\ndelay = \"3h\"\n")
+	w.settings("[brief]\nat = \"08:00\"\n")
 	wt.reloadSettings()
-	if wt.filer.Config.Delay.String() != "3h" || len(wt.filer.Config.Rules) != 0 {
-		t.Errorf("after the correction the filer follows %+v", wt.filer.Config)
+	if wt.cfg.Brief.At != "08:00" {
+		t.Errorf("after the correction the watcher follows brief.at = %q", wt.cfg.Brief.At)
 	}
 }
 
@@ -269,7 +259,6 @@ func TestTheWatcherNeverMovesTheLine(t *testing.T) {
 	w.now = start.Add(4 * time.Hour)
 	w.deliver(mail{subject: "after sully", received: start.Add(2 * time.Hour)})
 	w.ok("watch", "--once")
-	w.mailSyncs()
 	w.ok("watch", "--once")
 	if got := w.filingSince(); got != want || want != "2026-12-05T10:00:00Z" {
 		t.Errorf("after the watcher ran, filing-since = %q, want %q", got, want)

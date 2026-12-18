@@ -85,16 +85,13 @@ func TestDoctor(t *testing.T) {
 		t.Fatal(err)
 	}
 	ready := doctor()
-	for _, name := range []string{"Settings file", "sully's index", "Accounts in use", "Files new mail since", "Last look at your mail", "Background service", "Watcher"} {
+	for _, name := range []string{"Settings file", "sully's index", "Accounts in use", "Last look at your mail", "Background service", "Watcher"} {
 		if c := ready[name]; c == nil || c["ok"] != true {
 			t.Errorf("after setup, %q = %v", name, c)
 		}
 	}
 	if d := ready["Accounts in use"]["detail"].(string); !strings.Contains(d, applemailtest.GmailAddress) || !strings.Contains(d, applemailtest.OutlookAddress) || strings.Contains(d, applemailtest.OtherAddress) {
 		t.Errorf("Accounts in use = %q", d)
-	}
-	if d := ready["Files new mail since"]["detail"].(string); !strings.Contains(d, "2026-12-05 10:00 UTC") {
-		t.Errorf("Files new mail since = %q", d)
 	}
 	if d := ready["Watcher"]["detail"].(string); !strings.Contains(d, "Running since 2026-12-05 10:00 UTC") {
 		t.Errorf("Watcher = %q", d)
@@ -112,7 +109,7 @@ func TestDoctor(t *testing.T) {
 	}
 
 	// Broken settings are one failed line, and the other checks still run.
-	w.settings("[file]\ndelay = \"soon\"\n")
+	w.settings("[brief]\nat = \"soon\"\n")
 	broken := doctor()
 	if c := broken["Settings file"]; c["ok"] != false || !strings.Contains(c["fix"].(string), "sully config edit") {
 		t.Errorf("with broken settings, Settings file = %v", c)
@@ -126,7 +123,7 @@ func TestDoctor(t *testing.T) {
 	if human.code != exitFailure || !strings.Contains(human.stdout, "PROBLEM  Settings file") || !strings.Contains(human.stdout, "What to do: Run `sully config edit`") || !strings.Contains(human.stdout, "to fix") {
 		t.Errorf("doctor for people: exit %d\n%s", human.code, human.stdout)
 	}
-	w.onlyEnsureAndMove()
+	w.onlyReads()
 }
 
 func TestDoctorWithThunderbirdChosen(t *testing.T) {

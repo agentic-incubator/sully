@@ -19,15 +19,9 @@ var forgetCommand = command{
 		"  --folder F   mail in one folder, for example 2026/12\n" +
 		"  --all        everything; your accounts and settings stay, and `sully sync` reads the mail again\n" +
 		"  --yes        do not ask (for scripts)\n\n" +
-		"With the mail, sully forgets its record of having filed it, what it read out of receipts, and what\n" +
-		"it prepared for search. So `sully unfile` can no longer move that mail back.\n\n" +
-		"After --sender or --folder, mail you moved back to the Inbox earlier stays where you put it, also\n" +
-		"when sully reads it anew: sully keeps one scrambled mark per such mail, from which nothing about the\n" +
-		"mail can be read. (Mail without a Message-ID, which is rare, gets no mark: sully cannot tell it\n" +
-		"apart again.)\n\n" +
-		"After --all nothing that came from your mail is left in the index, not even those marks. So mail\n" +
-		"you moved back to the Inbox counts as new mail from then on, and may be filed again.\n\n" +
-		"Forgetting does not change which mail counts as the backlog.\n",
+		"With the mail, sully forgets what it read out of receipts and what it prepared for search. Your\n" +
+		"mail itself is not touched.\n\n" +
+		"Forgetting does not change which mail counts as new.\n",
 	run: runForget,
 }
 
@@ -78,14 +72,8 @@ func runForget(ctx context.Context, a *app, args []string) error {
 	if err != nil {
 		return err
 	}
-	// The question says what forgetting costs, not only what it spares: with the mail sully forgets
-	// its record of having filed it. After --sender or --folder, what the person moved back stays held
-	// back all the same (the index keeps a keyed hash for it, see store/heldback.go), so nothing is said
-	// about it. After --all those marks are gone too, and that is said.
-	cost := " Your mail itself is not touched. But sully also forgets what it filed: `sully unfile` can no longer move that mail back."
-	if filter.All {
-		cost += " And mail you moved back to the Inbox may be filed again."
-	}
+	// The question says what forgetting touches: the index only, never the mail.
+	cost := " Your mail itself is not touched."
 	answer, err := a.mayProceed(ctx, *yes, question+cost)
 	if err != nil {
 		return err

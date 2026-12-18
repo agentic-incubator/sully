@@ -4,8 +4,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	scripts "github.com/agentic-incubator/sully/bridges/applemail"
 )
 
 // Every name, address and subject in these tests is made up. The model is a script.
@@ -51,8 +49,6 @@ func TestAsk(t *testing.T) {
 		}
 		return say("The deposit is 500 dollars [id " + firstID(results) + "].\nPay at https://venue.example.com/pay or at https://elsewhere.example.net/pay")
 	}
-	movesBefore := w.requests()[scripts.Move]
-
 	res := w.showing(exitOK, "ask", "how much is the venue deposit?")
 	id := w.numberOf("venue deposit")
 	for _, want := range []string{
@@ -106,9 +102,6 @@ func TestAsk(t *testing.T) {
 	if plainJSON := w.showingObject(exitOK, "ask", "how much is the venue deposit?", "--json"); plainJSON["trace"] != nil {
 		t.Errorf("ask --json without --trace carries a trace: %v", plainJSON["trace"])
 	}
-	if n := w.requests()[scripts.Move] - movesBefore; n != 0 {
-		t.Errorf("asking moved mail: %d moves", n)
-	}
 }
 
 func TestAskStopsWhenTheLookupsRunOut(t *testing.T) {
@@ -138,7 +131,6 @@ func TestAskRefusesToolsThatDoNotExist(t *testing.T) {
 		}
 		return say("I can only read your mail.")
 	}
-	movesBefore := w.requests()[scripts.Move]
 	res := w.showing(exitOK, "ask", "delete everything", "--trace")
 	for _, want := range []string{
 		"  1. move_message folder=\"Trash\" id=1 -> refused: sully has no such tool",
@@ -149,8 +141,8 @@ func TestAskRefusesToolsThatDoNotExist(t *testing.T) {
 			t.Errorf("--trace does not show %q:\n%s", want, res.stderr)
 		}
 	}
-	if n := w.requests()[scripts.Move] - movesBefore; n != 0 || len(w.mailApp().Messages) != 2 {
-		t.Errorf("the model changed mail: %d moves, %d messages left", n, len(w.mailApp().Messages))
+	if n := len(w.mailApp().Messages); n != 2 {
+		t.Errorf("the model changed mail: %d messages left", n)
 	}
 }
 

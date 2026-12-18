@@ -45,7 +45,8 @@ func LoadFile(p string) (Config, error) {
 }
 
 // Parse reads settings from TOML text, on top of the defaults, and checks them. A setting sully does
-// not know is an error, so a typing mistake in a filing rule can't quietly change what is filed.
+// not know is an error, so a typing mistake can't quietly change what sully does. The [file] and
+// [archive] sections of a 0.1.1 file are the exception: they are listed in Retired and ignored.
 func Parse(data []byte) (Config, error) {
 	c := Default()
 	md, err := toml.Decode(string(data), &c)
@@ -65,7 +66,12 @@ func Parse(data []byte) (Config, error) {
 		return c, ErrNoEmailDelivery // an [email] table, from before email delivery was put off
 	}
 	var unknown []string
+	retired := map[string]bool{}
 	for _, key := range md.Undecoded() {
+		if isRetiredSection(key[0]) {
+			retired[key[0]] = true // [file] or [archive] from 0.1.1: read, ignored, named in a notice
+			continue
+		}
 		if key[0] == "view" {
 			continue // the [[view]] blocks: read by decodeViews and checked by package view
 		}
@@ -76,6 +82,10 @@ func Parse(data []byte) (Config, error) {
 		}
 		unknown = append(unknown, key.String())
 	}
+	for name := range retired {
+		c.Retired = append(c.Retired, name)
+	}
+	sort.Strings(c.Retired)
 	if len(unknown) > 0 {
 		sort.Strings(unknown)
 		return c, fmt.Errorf("sully does not know the setting %s: check the spelling, or run `sully config get` to see every setting", strings.Join(unknown, ", "))
@@ -125,11 +135,10 @@ func Marshal(c Config) ([]byte, error) {
 	}
 	head := struct {
 		Accounts Accounts `toml:"accounts"`
-		File     File     `toml:"file"`
 		Watch    Watch    `toml:"watch"`
 		Calendar Calendar `toml:"calendar"`
 		Brief    Brief    `toml:"brief"`
-	}{c.Accounts, c.File, c.Watch, c.Calendar, c.Brief}
+	}{c.Accounts, c.Watch, c.Calendar, c.Brief}
 	if err := encode(head); err != nil {
 		return nil, err
 	}
@@ -153,12 +162,11 @@ func Marshal(c Config) ([]byte, error) {
 		Rhythms  Rhythms  `toml:"rhythms"`
 		Engine   Engine   `toml:"engine"`
 		Embed    Embed    `toml:"embed"`
-		Archive  Archive  `toml:"archive"`
 		Review   Review   `toml:"review"`
 		Tools    Tools    `toml:"tools"`
 		Obsidian Obsidian `toml:"obsidian"`
 		Notion   Notion   `toml:"notion"`
-	}{c.Rhythms, c.Engine, c.Embed, c.Archive, c.Review, c.Tools, c.Obsidian, c.Notion}
+	}{c.Rhythms, c.Engine, c.Embed, c.Review, c.Tools, c.Obsidian, c.Notion}
 	buf.WriteString("\n")
 	if err := encode(tail); err != nil {
 		return nil, err

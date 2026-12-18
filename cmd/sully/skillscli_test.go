@@ -110,7 +110,7 @@ type skillRun struct {
 }
 
 // runSkillLine runs one line on a made-up computer of its own: three old messages in Mail, already
-// read into sully's index, one filing rule, no model server, no background jobs, and a home folder that
+// read into sully's index, no model server, no background jobs, and a home folder that
 // is thrown away. Whether the command then does well is not the question here. The question is whether
 // sully knows the command, its second word, its options and their values, which is exit code 2 when it
 // does not; and, for `sully config`, whether the setting exists and takes the value.
@@ -121,7 +121,6 @@ func runSkillLine(t *testing.T, args []string) skillRun {
 	w.showsMail = true // find and open print senders and subjects; that is their job
 	w.threeMessages()
 	w.ok("sync")
-	w.ok("config", "rule", "add", "--from", "list@northwind.example", "--delay", "7d") // rule 1, for the lines that take one away
 	// A file named without a folder lands in a folder that is thrown away. The next made-up computer is
 	// built from the package's folder again, so this one is left as soon as the line has run.
 	here, err := os.Getwd()
@@ -202,7 +201,7 @@ func TestSkillsUseRealCommands(t *testing.T) {
 			}
 		}
 	}
-	for _, skill := range []string{"sully-brief", "sully-config", "sully-doctor", "sully-file", "sully-find", "sully-setup", "sully-subs", "sully-views"} {
+	for _, skill := range []string{"sully-brief", "sully-config", "sully-doctor", "sully-find", "sully-setup", "sully-subs", "sully-views"} {
 		if bySkill[skill] < 3 {
 			t.Errorf("only %d sully commands were found in %s, so this test proves little about it", bySkill[skill], skill)
 		}
@@ -216,8 +215,8 @@ func TestSkillsUseRealCommands(t *testing.T) {
 func TestSkillLinesThatSullyTurnsAway(t *testing.T) {
 	for line, want := range map[string]string{
 		"sully tidy":                         "no command",
-		"sully file --force":                 "no option",
-		"sully unfile":                       "--since",
+		"sully file --force":                 "no command",
+		"sully unfile":                       "no command",
 		"sully config get --json":            "",
 		"sully config":                       "",
 		"sully schedule uninstall":           "",
@@ -231,13 +230,14 @@ func TestSkillLinesThatSullyTurnsAway(t *testing.T) {
 		"sully bridge install --client lynx": "",
 		"sully engine use":                   "",
 		"sully accounts list":                "",
-		// A setting that does not exist, a value sully refuses, a rule that is not there.
+		// A setting that does not exist, a value sully refuses, a command that left sully.
 		"sully config set brief.lenght short":           "",
 		"sully config get no.such.setting":              "",
 		"sully config set brief.length huge":            "",
 		"sully config set brief.deliver markdown,email": "",
 		"sully config set brief.skip heads-up":          "",
-		"sully config rule remove 7":                    "",
+		"sully config rule list":                        "",
+		"sully file --backfill":                         "",
 	} {
 		lines := skillLines("made-up", "Run `"+line+"`.")
 		if len(lines) != 1 {

@@ -45,9 +45,9 @@ const (
 	EmbedLabel   = "io.github.agentic-incubator.sully.embed" // launchd label of the nightly job
 	EmbedService = "sully-embed.service"                     // systemd unit that runs one night's work
 	EmbedTimer   = "sully-embed.timer"                       // systemd timer that starts EmbedService
-	// ArchiveLabel is the launchd label of the archive pass. It exists on macOS only: the pass is for
-	// Gmail in Apple Mail.
-	ArchiveLabel = "io.github.agentic-incubator.sully.archive"
+	// RetiredArchiveLabel is the launchd label of the archive pass, which left sully in 0.2.0. Nothing
+	// installs it any more; install and remove take away a job an older sully left on a Mac.
+	RetiredArchiveLabel = "io.github.agentic-incubator.sully.archive"
 )
 
 // Plan describes the jobs to install.
@@ -61,9 +61,6 @@ type Plan struct {
 	// when empty).
 	Embed   bool
 	EmbedAt string
-	// Archive is the archive pass's settings. Its job, `sully archive --scheduled`, is installed only
-	// when Archive.Scheduled() (every is nightly, weekly or monthly), and only on macOS.
-	Archive config.Archive
 	// Rhythms are the weekly and monthly briefs and the yearly review. Each one that is on adds a start
 	// of the brief job on its own day and time (BriefAt fills in a rhythm with no time of its own).
 	Rhythms config.Rhythms
@@ -193,19 +190,30 @@ func (t target) embedPaths() []string {
 func (t target) allPaths() []string {
 	paths := append(append([]string{t.watchPath()}, t.briefPaths()...), t.embedPaths()...)
 	if t.goos == "darwin" {
-		paths = append(paths, t.archivePath())
+		paths = append(paths, t.retiredArchivePath())
 	}
 	return paths
 }
 
-// archivePath is the archive pass's plist. There is no systemd unit for it.
-func (t target) archivePath() string {
-	return filepath.Join(t.unitDir(), ArchiveLabel+".plist")
+// retiredArchivePath is where sully 0.1.1 put the archive pass's plist on a Mac. There was never a
+// systemd unit for it.
+func (t target) retiredArchivePath() string {
+	return filepath.Join(t.unitDir(), RetiredArchiveLabel+".plist")
 }
 
-// archives reports whether the plan installs the archive pass on this computer.
-func (p Plan) archives(t target) bool {
-	return t.goos == "darwin" && p.Archive.Scheduled()
+// leftoverArchive reports whether a Mac still has the archive job of an older sully.
+func (t target) leftoverArchive() bool {
+	return t.goos == "darwin" && exists(t.retiredArchivePath())
+}
+
+// LeftoverArchiveJob reports whether this computer still has the archive job of sully 0.1.1, which
+// `sully schedule install` or `sully schedule remove` takes away.
+func LeftoverArchiveJob() (string, bool) {
+	t, err := current()
+	if err != nil || !t.leftoverArchive() {
+		return "", false
+	}
+	return t.retiredArchivePath(), true
 }
 
 // defaultPath is the PATH the jobs get when Plan.Env has none. launchd and systemd do not read the
@@ -236,7 +244,6 @@ type job struct {
 	brief   bool
 	embed   bool
 	embedAt clock
-	archive *archiveWhen // nil: no archive pass
 	cadence cadence
 	rhythms []rhythmStart // extra starts of the brief job
 	logDir  string
@@ -247,8 +254,8 @@ type envVar struct{ name, value string }
 
 // resolve fills in the defaults and refuses values that would make a broken unit file.
 func (p Plan) resolve(t target) (job, error) {
-	if !p.Watch && !p.Brief && !p.Embed && !p.archives(t) {
-		return job{}, errors.New("nothing to schedule: choose the watcher, the brief, the nightly job or the archive pass")
+	if !p.Watch && !p.Brief && !p.Embed {
+		return job{}, errors.New("nothing to schedule: choose the watcher, the brief or the nightly job")
 	}
 	if p.Sully == "" || !filepath.IsAbs(p.Sully) {
 		return job{}, fmt.Errorf("the path to sully must be a full path starting with /, got %q", p.Sully)
@@ -280,11 +287,6 @@ func (p Plan) resolve(t target) (job, error) {
 	}
 	if j.embedAt, err = parseEmbedAt(p.EmbedAt); err != nil {
 		return job{}, err
-	}
-	if p.archives(t) {
-		if j.archive, err = archiveWhenOf(p.Archive); err != nil {
-			return job{}, err
-		}
 	}
 	if j.env, err = p.environment(t); err != nil {
 		return job{}, err
@@ -347,9 +349,6 @@ func (j job) briefLog() string    { return filepath.Join(j.logDir, "brief.log") 
 func (j job) embedArgs() []string { return []string{j.sully, "embed", "--scheduled"} }
 func (j job) embedLog() string    { return filepath.Join(j.logDir, "embed.log") }
 
-func (j job) archiveArgs() []string { return []string{j.sully, "archive", "--scheduled"} }
-func (j job) archiveLog() string    { return filepath.Join(j.logDir, "archive.log") }
-
 // unitMode is the mode of a unit file. launchd and systemd expect them readable; they hold no secrets.
 const unitMode os.FileMode = 0o644
 
@@ -377,9 +376,6 @@ func (p Plan) files(t target) ([]File, error) {
 		}
 		if j.embed {
 			out = append(out, File{t.embedPaths()[0], j.embedPlist(), unitMode})
-		}
-		if j.archive != nil {
-			out = append(out, File{t.archivePath(), j.archivePlist(), unitMode})
 		}
 		return out, nil
 	}

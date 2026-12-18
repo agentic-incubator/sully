@@ -11,7 +11,7 @@ export const PROTOCOL = 1;
 export const HOST = "sully";
 
 // Every request sully may make. Anything else is refused.
-export const OPS = ["ping", "accounts", "folders", "list", "get", "body", "ensure_folder", "move"];
+export const OPS = ["ping", "accounts", "folders", "list", "get", "body"];
 
 // Every error code a reply may carry.
 export const CODES = ["bad_request", "unknown_op", "refused", "not_found", "body_not_local", "too_large", "failed"];
@@ -20,20 +20,13 @@ export const CODES = ["bad_request", "unknown_op", "refused", "not_found", "body
 export const FRAME_LIMIT = 1000000;
 export const REPLY_BUDGET = 700000;
 export const BODY_BUDGET = 300000;
-export const MAX_MOVE = 500;
 export const MAX_LIMIT = 1000;
 export const DEFAULT_LIMIT = 200;
 export const MAX_PATH = 512;
 export const MAX_LEVELS = 6;
 export const MAX_ID = 1000;
-export const DEFAULT_WAIT = 8000;
-export const MAX_WAIT = 60000;
 
 // Folder kinds, as Thunderbird names them in "specialUse".
-const NEVER_INTO = ["trash", "junk", "drafts", "templates", "outbox", "archives"];
-const NEVER_UNDER_RESTORE = ["trash", "junk", "drafts", "templates", "outbox"];
-const NEVER_UNDER_FILING = ["trash", "junk", "drafts", "templates", "outbox", "archives", "sent"];
-const RESTORE_INTO = ["inbox", "sent"];
 const NOT_LISTED = ["trash", "junk", "drafts", "templates", "outbox"];
 
 // The headers sully reads for new mail, beyond what Thunderbird's message list gives.
@@ -103,59 +96,6 @@ export function levelsOf(path) {
 // sully's settings produces such a path.
 export function isMonthPath(path) {
   return levelsOf(path) !== null && YEAR.test(path);
-}
-
-// destinationProblem says why mail may not be moved into a folder, or "" when it may.
-//
-//   dest.path     the folder's path without the leading slash
-//   dest.special  its special uses (inbox, sent, trash, ...)
-//   dest.above    the special uses of every folder it sits inside
-//   dest.root     true for the account itself
-//   dest.virtual  true for saved searches, unified and tag folders
-//
-// Filing (restore false) only goes into month folders. Undo (restore true) may also put mail back
-// into the Inbox, Sent or an ordinary folder. Neither may ever reach Trash, Junk, Drafts,
-// Templates, the Outbox or the Archives.
-export function destinationProblem(dest, restore) {
-  const special = dest.special || [];
-  const above = dest.above || [];
-  if (dest.root === true || levelsOf(dest.path) === null) {
-    return "sully does not move mail into the account itself, only into a folder.";
-  }
-  if (dest.virtual === true) {
-    return "sully does not move mail into saved searches or unified folders.";
-  }
-  if (hasAny(special, NEVER_INTO)) {
-    return "sully never moves mail into Trash, Junk, Drafts, Templates, the Outbox or the Archives.";
-  }
-  if (hasAny(above, restore ? NEVER_UNDER_RESTORE : NEVER_UNDER_FILING)) {
-    return "sully never moves mail into a folder inside Trash, Junk, Drafts, Templates, the Outbox, the Archives or Sent.";
-  }
-  if (restore) {
-    if (!special.every((s) => RESTORE_INTO.includes(s))) {
-      return "sully only puts mail back into the Inbox, Sent or an ordinary folder.";
-    }
-    return "";
-  }
-  if (special.length > 0) {
-    return "sully files mail into month folders only. Putting mail back into the Inbox or Sent is an undo and must be asked for as one.";
-  }
-  if (!isMonthPath(dest.path)) {
-    return "sully files mail into month folders only, such as 2026/12.";
-  }
-  return "";
-}
-
-// creationProblem says why a folder may not be created, or "" when it may. sully only creates
-// month folders, and never inside a special folder other than the Inbox.
-export function creationProblem(path, above) {
-  if (!isMonthPath(path)) {
-    return "sully only creates month folders, such as 2026/12.";
-  }
-  if (hasAny(above, NEVER_UNDER_FILING)) {
-    return "sully never creates folders inside Trash, Junk, Drafts, Templates, the Outbox, the Archives or Sent.";
-  }
-  return "";
 }
 
 // listable says whether sully reads the messages of a folder with these special uses.

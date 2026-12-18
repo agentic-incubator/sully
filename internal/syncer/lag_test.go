@@ -8,6 +8,7 @@ import (
 
 	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/store"
+	"github.com/agentic-incubator/sully/internal/store/storetest"
 )
 
 // laggingSource is a mail client whose own index is behind what the client just did. While lag is on,
@@ -80,14 +81,42 @@ func (f *filed) ref(t *testing.T) bridge.MessageRef {
 		Ref: one[string](t, f.db, `SELECT client_ref FROM message WHERE id = ?`, f.id)}
 }
 
-// move asks the client to move the message and returns the client's new ref for it.
+// move puts the message into a folder in the made-up client, as sully 0.1.1 once did, and returns
+// the client's new ref for it.
 func (f *filed) move(t *testing.T, to bridge.Folder) string {
 	t.Helper()
-	res, err := f.client.Move(ctx, []bridge.MessageRef{f.ref(t)}, to)
-	if err != nil || len(res) != 1 || res[0].Err != nil {
-		t.Fatalf("the made-up client refused the move: %v, %v", res, err)
+	if !f.client.MoveByHand(filedID, to.Path) {
+		t.Fatal("the made-up client does not have the message")
 	}
-	return res[0].NewRef
+	page, err := f.client.Messages(ctx, bridge.ListQuery{AccountRef: "g", FolderRef: to.Ref})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range page.Messages {
+		if m.MessageID == filedID {
+			return m.Ref
+		}
+	}
+	t.Fatalf("the message is not in %s after the move", to.Path)
+	return ""
+}
+
+// folderNamed returns the made-up client's folder at path in the Gmail account, making it if need be.
+func (f *filed) folderNamed(t *testing.T, path string) bridge.Folder {
+	t.Helper()
+	f.client.Deliver("g", path, bridge.Message{MessageID: "folder-maker@example.org", Subject: "x"}, "")
+	f.client.Remove("folder-maker@example.org")
+	folders, err := f.client.Folders(ctx, "g")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fo := range folders {
+		if fo.Path == path {
+			return fo
+		}
+	}
+	t.Fatalf("no folder %s", path)
+	return bridge.Folder{}
 }
 
 func (f *filed) folderID(t *testing.T, path string) int64 {
@@ -114,9 +143,7 @@ func newFiled(t *testing.T) *filed {
 	f.clock = t0.Add(time.Hour)
 	gmail := account(t, f.db, gmailAddr)
 	var err error
-	if f.dec, err = f.client.EnsureFolder(ctx, "g", "2026/12"); err != nil {
-		t.Fatal(err)
-	}
+	f.dec = f.folderNamed(t, "2026/12")
 	if _, err := f.db.UpsertFolder(ctx, gmail.ID, f.dec); err != nil {
 		t.Fatal(err)
 	}
@@ -129,13 +156,8 @@ func newFiled(t *testing.T) *filed {
 			f.inbox = fo
 		}
 	}
-	if f.logID, err = f.db.LogFiling(ctx, f.id, "INBOX", "2026/12", f.clock); err != nil {
-		t.Fatal(err)
-	}
+	f.logID = storetest.Filed(t, f.db, storetest.OldFiling{MessageID: f.id, From: "INBOX", To: "2026/12", Requested: f.clock, Confirmed: f.clock})
 	newRef := f.move(t, f.dec)
-	if err := f.db.ConfirmFiling(ctx, f.logID, f.clock); err != nil {
-		t.Fatal(err)
-	}
 	if err := f.db.MessageMoved(ctx, f.id, f.folderID(t, "2026/12"), newRef); err != nil {
 		t.Fatal(err)
 	}
@@ -223,9 +245,7 @@ func TestSyncKeepsToAnUndoSullyJustMade(t *testing.T) {
 	f.src.snapshot(t, "g", "o")
 
 	// sully moves it back, as the unfiler does.
-	if err := f.db.MarkUndone(ctx, f.logID, f.clock); err != nil {
-		t.Fatal(err)
-	}
+	storetest.Undo(t, f.db, f.logID, f.clock)
 	newRef := f.move(t, f.inbox)
 	if err := f.db.MessageMoved(ctx, f.id, f.folderID(t, "INBOX"), newRef); err != nil {
 		t.Fatal(err)
@@ -247,18 +267,14 @@ func TestSyncKeepsToAnUndoSullyJustMade(t *testing.T) {
 			t.Fatalf("%s: a minute after sully moved it back the index has the message in %q", name, got)
 		}
 	}
-	// It is the filer's to look at again, and it knows the message was moved back.
-	cs, err := f.db.Candidates(ctx, account(t, f.db, gmailAddr).ID, nil, 0)
-	if err != nil {
-		t.Fatal(err)
+	// The index has it back in the Inbox, under its new ref, with the old filing marked moved back.
+	if got := candidates(t, f.db, gmailAddr); !slices.Contains(got, filedID) {
+		t.Errorf("Inbox and Sent = %v; want %s back in the Inbox", got, filedID)
 	}
-	var back *store.Candidate
-	for i := range cs {
-		if cs[i].MessageHdr == filedID {
-			back = &cs[i]
-		}
+	if ref := one[string](t, f.db, `SELECT client_ref FROM message WHERE id = ?`, f.id); ref != newRef {
+		t.Errorf("ref = %q, want %q", ref, newRef)
 	}
-	if back == nil || !back.UndoneAt.Equal(undone) || back.ClientRef != newRef {
-		t.Errorf("candidates = %+v; want the message back in the Inbox, moved back at %s, under the ref %q", cs, undone, newRef)
+	if at := one[int64](t, f.db, `SELECT undone_at FROM filing_log WHERE id = ?`, f.logID); at != undone.Unix() {
+		t.Errorf("moved back at %d, want %d", at, undone.Unix())
 	}
 }

@@ -370,6 +370,60 @@ file with all the suggested filters for Gmail's Import filters. sully never crea
   every remaining script and the add-on's permissions, a 0.1.1 settings file loads with a notice,
   and `sully doctor` no longer asks for the Accessibility permission.
 - **Covers:** R-READ-4, R-READ-5, R-AGENT-3, R-AGENT-5, section 8 of the requirements.
+- **Architecture (proposed):** seven parts.
+  1. **The bridge reads, and only reads.** `bridge.Bridge` becomes `Source` alone. `Organizer`,
+     `Archiver`, `BulkInboxChecker`, `BatchArchiver`, `MoveResult` and their kin leave
+     `internal/bridge`. The Apple Mail bridge loses `organizer.go`, `mailboxmenu.go`, `archive.go`,
+     `movecheck.go` and the Accessibility permission check; the scripts `ensure_mailbox.js`,
+     `move.js`, `new_mailbox.applescript` and the three archive scripts are deleted. Left are
+     `accounts.js`, `body.js` and `ping.js`. The fake bridge in `internal/bridge/fake` loses its
+     move and folder calls.
+  2. **Thunderbird.** The add-on drops `accountsFolders` (create, rename, delete folders) and
+     `messagesMove` (move, copy, archive), per Thunderbird's MV3 docs
+     (webextension-api.thunderbird.net, the folders and messages pages, read 18 December 2026):
+     listing folders needs only `accountsRead`, reading messages only `messagesRead`. Left:
+     `accountsRead`, `messagesRead`, `nativeMessaging`. `core.js` loses its folder-create and move
+     code, and the `wire` protocol loses those requests, so the host refuses them even from an old
+     add-on. The add-on version rises to 0.2.0 and its description stops mentioning filing.
+  3. **The guard (R-READ-4).** Pinned lists, each with a test that plants a bad case and sees it
+     caught, as the existing guards do. Reflection on Go methods was rejected in the design check:
+     it misses scripts, add-on calls and unexported helpers. The lists: the embedded Apple Mail
+     scripts are exactly `accounts.js`, `body.js` and `ping.js`; `TestNeverSends` no longer allows
+     any change verb (move, make, set, delete); the add-on's call table (`scan_test.go`) has no
+     create, move, copy, archive, update or delete; the wire protocol's requests are exactly ping,
+     accounts, folders, list, get and body, and the host refuses any other before relaying it; and
+     every place sully starts `osascript` is on a short list. `TestAddonPermissions` pins the three
+     permissions. `TestMenuScripts` and `TestArchiveScripts` go with the scripts they guard. An old
+     add-on (below 0.2.0) still holds `messagesMove` until Thunderbird updates it; the host never
+     relays a move to it, and `sully doctor` says when the installed add-on is older.
+  4. **Packages and commands go.** `internal/filer` and `internal/archive` are deleted, with
+     `sully file`, `unfile`, `archive` and `config rule`, `doctor_archive.go`, and
+     `skills/sully-file`. The watcher's steps become notice, record and embed (the plan's
+     "fingerprint" is the embed step); `File` leaves `watch.Steps`. `internal/schedule` loses the
+     archive unit, and `sully schedule install` and `remove` also take away an archive unit a 0.1.1
+     install left behind, saying so. Until then `sully doctor` reports a leftover archive unit, since
+     it would keep calling a command that is gone.
+  5. **The index keeps its tables.** `filing_log` and `held_back` stay in `schema.sql`, so an index
+     from 0.1.1 opens without a migration (SchemaVersion stays 1). Nothing writes them any more:
+     the write calls in `internal/store` (`LogFiling*`, `FinishFilingBatch`, `ConfirmArchiveBatch`,
+     `MarkUndone`, `markHeldBack`, candidates) are deleted, by caller: `MarkLeftFolder` belongs to
+     sync and stays, and the own-move check in `messages.go` only reads old rows, so it stays inert
+     until a later clean-up. Their tests get a test-only seeder for log rows. Two readers stay
+     until later steps: the brief's "Filed" section (`internal/query/window.go`, removed in step 7)
+     and the yearly review's Inbox-size count (`internal/review`), which only reads old rows.
+     `sully forget` keeps clearing both tables.
+  6. **Old settings (0.1.1 files).** `[file]` and `[archive]` are still read, so a 0.1.1 settings
+     file loads, but nothing uses them, `Default()` no longer fills them and `Marshal` no longer
+     writes them. The notice comes from what the file on disk holds, never on a fresh install: one
+     line on standard error per command run, naming the sections to delete, and never inside
+     `--json` output or the MCP stream. `sully config set file.*` or `archive.*` is
+     refused with the same words, and `sully config` never writes those sections.
+  7. **Doctor and rules.** `sully doctor` drops the filing checks, the archive check and the
+     Accessibility check. Steps 8 and 9 own the skills' and guides' wording; this step makes only
+     the edits that keep the gate green (a skill naming a removed command, `docs/privacy.md` and
+     AGENTS.md naming deleted guard tests; `docs/filing.md` stays until step 9 replaces it, since
+     the README links to it). The first rule in `AGENTS.md` becomes: sully never changes mail, and the
+     only things it asks a mail app for are reading. The layout table loses filer and archive.
 
 ### Step 7. The brief after filing
 

@@ -18,11 +18,11 @@ var syncCommand = command{
 	},
 	notes: "sully records who wrote, when, the subject, the folder and attachment names. --full reads everything\n" +
 		"again instead of only what is new.\n\n" +
-		"The first sync also notes the time. Mail that was already in your Inbox before that moment is left\n" +
-		"alone; only `sully file --backfill` files it. Mail that arrives afterwards is filed as it comes.\n\n" +
+		"The first sync also notes the time, which tells the mail that was already there from new mail.\n" +
+		"sully reads your mail and never changes it.\n\n" +
 		"A sync only records. When search by meaning is switched on, it says in one line how many messages\n" +
-		"wait to be prepared for it. They are prepared in the background: `sully watch` does new mail after\n" +
-		"filing it, and the nightly job does the rest between embed.at and embed.until (both set up by\n" +
+		"wait to be prepared for it. They are prepared in the background: `sully watch` does new mail as it\n" +
+		"comes, and the nightly job does the rest between embed.at and embed.until (both set up by\n" +
 		"`sully schedule install`). `sully embed` does them all now.\n",
 	run: runSync,
 }
@@ -146,9 +146,8 @@ func runSync(ctx context.Context, a *app, args []string) error {
 		a.out("%s %s.\n", searchWaitingLine(waiting, startOver), howSearchCatchesUp(cfg))
 	}
 	if first {
-		a.out("\nThis was sully's first look at your mail. The mail that was already in your Inbox stays there:\n" +
-			"`sully file --backfill` shows what filing it would do, and asks before moving anything.\n" +
-			"Mail that arrives from now on is filed by `sully watch` (set it up with `sully schedule install`).\n")
+		a.out("\nThis was sully's first look at your mail. Mail that arrives from now on is recorded by\n" +
+			"`sully watch` (set it up with `sully schedule install`). sully never moves or changes your mail.\n")
 	}
 	return runErr
 }
@@ -165,4 +164,40 @@ func searchWaitingLine(waiting int, startOver bool) string {
 func howSearchCatchesUp(cfg config.Config) string {
 	return "the background jobs prepare them (new mail as it is filed, the rest each night from " + cfg.Embed.At +
 		" once `sully schedule install` set that up), or `sully embed` does them all now"
+}
+
+// quickSync reads what is new in the mail app into sully's index, the way `sully sync` does, and
+// returns how many messages were new. The brief does it first, so that mail the person read, moved or
+// deleted since the last look is seen. It does not prepare mail for search by meaning: `sully sync`,
+// `sully embed` and the watcher do that.
+//
+// It is only called once the line between old mail and new exists, so it never draws that line.
+func (a *app) quickSync(ctx context.Context, db *store.DB, cfg config.Config) (int, error) {
+	mail, err := a.bridge()
+	if err != nil {
+		return 0, err
+	}
+	accounts, _, _, away, err := look(ctx, mail, db, cfg, a.now())
+	if err != nil {
+		return 0, err
+	}
+	if inUse(accounts) == 0 {
+		return 0, errNoAccountInUse
+	}
+	res, away, err := readNew(ctx, mail, away, db, syncer.Options{Refresh: refreshRoles, Now: a.now})
+	for _, w := range away {
+		a.errf("%s, so sully works from what it last knew of the mail there.\n", w.why())
+	}
+	if err != nil {
+		return res.New, err
+	}
+	_ = db.SetMeta(ctx, metaLastSync, a.now().UTC().Format(time.RFC3339))
+	if res.New > 0 || res.Left > 0 {
+		a.errf("Read what is new in your mail app first: %s", count(res.New, "new message"))
+		if res.Left > 0 {
+			a.errf(", and %s had left the Inbox or Sent by your own hand", count(res.Left, "message"))
+		}
+		a.errf(".\n")
+	}
+	return res.New, nil
 }

@@ -86,14 +86,12 @@ func TestTheBuiltProgram(t *testing.T) {
 		t.Errorf("sync --json: exit %d, %v\n%s", first.code, v, first.stderr)
 	}
 
-	// Standard input is /dev/null here: nobody can be asked, so a backfill moves nothing.
-	unattended := w.program("file", "--backfill")
-	if unattended.code != exitFailure || !strings.Contains(unattended.stderr, needsYes) || strings.Contains(unattended.stderr, "[y/N]") {
-		t.Errorf("backfill with nobody to ask: exit %d, stderr %q", unattended.code, unattended.stderr)
+	// The filing commands are gone from the built program too.
+	if gone := w.program("file", "--backfill"); gone.code != exitUsage {
+		t.Errorf("file --backfill: exit %d, stderr %q", gone.code, gone.stderr)
 	}
-	w.places("after a backfill with nobody to ask", map[int64]string{old: "INBOX"})
 
-	// The watcher files new mail, and stops cleanly on the signals launchd, systemd and Ctrl-C send.
+	// The watcher records new mail, and stops cleanly on the signals launchd, systemd and Ctrl-C send.
 	for _, sig := range []os.Signal{syscall.SIGTERM, os.Interrupt} {
 		arrived := time.Now()
 		fresh := w.deliver(mail{subject: "fresh", received: arrived})
@@ -119,7 +117,7 @@ func TestTheBuiltProgram(t *testing.T) {
 		if !running {
 			return
 		}
-		w.places("after the watcher's first check", map[int64]string{fresh: arrived.UTC().Format("2006/01"), old: "INBOX"})
+		w.places("after the watcher's first check", map[int64]string{fresh: "INBOX", old: "INBOX"})
 
 		if err := cmd.Process.Signal(sig); err != nil {
 			t.Fatal(err)
@@ -133,11 +131,10 @@ func TestTheBuiltProgram(t *testing.T) {
 			_ = cmd.Process.Kill()
 			t.Fatalf("the watcher did not stop after %v", sig)
 		}
-		if got := stderr.String(); !strings.Contains(got, "sully stopped watching") || !strings.Contains(got, "filed 1 message: INBOX -> ") || stdout.String() != "" {
+		if got := stderr.String(); !strings.Contains(got, "sully stopped watching") || !strings.Contains(got, "recorded 1 new message") || stdout.String() != "" {
 			t.Errorf("the watcher's log after %v:\n%s\nstdout: %q", sig, got, stdout.String())
 		}
 		w.noMailText("watch", stderr.String())
-		w.mailSyncs()
 		mailFolder = w.mailFolder() // the test itself just changed the made-up Mail folder
 	}
 

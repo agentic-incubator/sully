@@ -94,5 +94,5 @@ func TestAccounts(t *testing.T) {
 			t.Errorf("after --all, %v is on=%v", path(t, a, "email"), on)
 		}
 	}
-	w.onlyEnsureAndMove()
+	w.onlyReads()
 }

@@ -8,23 +8,22 @@ import (
 // Protocol is the version sully and the add-on must agree on (PROTOCOL in rules.js).
 const Protocol = 1
 
-// The eight requests. There are no others, and the host and the add-on each refuse anything else.
+// The six requests. There are no others, and the host and the add-on each refuse anything else.
+// Every one of them only reads. Until 0.2.0 there were also "ensure_folder" and "move"; the host
+// now refuses them, so even an add-on from before 0.2.0, which could still obey, never gets one.
 const (
-	OpPing         = "ping"
-	OpAccounts     = "accounts"
-	OpFolders      = "folders"
-	OpList         = "list"
-	OpGet          = "get"
-	OpBody         = "body"
-	OpEnsureFolder = "ensure_folder"
-	OpMove         = "move"
+	OpPing     = "ping"
+	OpAccounts = "accounts"
+	OpFolders  = "folders"
+	OpList     = "list"
+	OpGet      = "get"
+	OpBody     = "body"
 )
 
-// Ops lists every request sully may make, in the order rules.js lists them. Only the last two
-// change anything in Thunderbird.
-var Ops = []string{OpPing, OpAccounts, OpFolders, OpList, OpGet, OpBody, OpEnsureFolder, OpMove}
+// Ops lists every request sully may make, in the order rules.js lists them.
+var Ops = []string{OpPing, OpAccounts, OpFolders, OpList, OpGet, OpBody}
 
-// KnownOp reports whether op is one of the eight requests.
+// KnownOp reports whether op is one of the six requests.
 func KnownOp(op string) bool { return slices.Contains(Ops, op) }
 
 // The two things the add-on tells sully without being asked.
@@ -47,17 +46,8 @@ const (
 	CodeFailed       = "failed"
 )
 
-// What can go wrong for one message of a move.
-const (
-	MoveNotFound       = "not_found"
-	MoveCopiedNotMoved = "copied_not_moved"
-	MoveNotMoved       = "not_moved"
-	MoveUnconfirmed    = "unconfirmed"
-)
-
 // Limits, equal to the ones in rules.js.
 const (
-	MaxMove      = 500
 	MaxLimit     = 1000
 	DefaultLimit = 200
 	MaxPath      = 512
@@ -220,43 +210,6 @@ type BodyResult struct {
 	Plain     string `json:"plain"`
 	HTML      string `json:"html"`
 	Truncated bool   `json:"truncated"`
-}
-
-// EnsureFolderArgs asks for the folder at a path, creating it when it is a month folder.
-type EnsureFolderArgs struct {
-	Account string `json:"account"`
-	Path    string `json:"path"`
-}
-
-// EnsureFolderResult answers "ensure_folder".
-type EnsureFolderResult struct {
-	Folder  Folder `json:"folder"`
-	Created bool   `json:"created"`
-}
-
-// MoveArgs asks to move messages from one folder into another. Restore marks an undo, the only
-// kind of move that may go anywhere but a month folder.
-type MoveArgs struct {
-	Account string   `json:"account"`
-	From    string   `json:"from"`
-	To      string   `json:"to"`
-	IDs     []string `json:"ids"`
-	Restore bool     `json:"restore,omitempty"`
-	WaitMS  int      `json:"wait_ms,omitempty"`
-}
-
-// MoveItem is what happened to one message of a move.
-type MoveItem struct {
-	ID      string `json:"id"`
-	OK      bool   `json:"ok"`
-	Code    string `json:"code,omitempty"`
-	Message string `json:"message,omitempty"`
-	Note    string `json:"note,omitempty"`
-}
-
-// MoveResult answers "move": one item per message asked for, in order.
-type MoveResult struct {
-	Results []MoveItem `json:"results"`
 }
 
 // NewMailData is the data of a "new_mail" event.

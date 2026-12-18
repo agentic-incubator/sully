@@ -121,9 +121,11 @@ test("new mail reopens a connection that was lost", async () => {
   assert.deepEqual(mock.state.sent.at(-1), { event: "new_mail", data: { account: "account2", path: "Inbox", count: 1 } });
 });
 
-test("a move made in Thunderbird is announced with the folder it went to", async () => {
-  const { mock, ok } = setup();
-  await ok("move", { account: "account1", from: "INBOX", to: "2026/11", ids: ["g1.invoice@mail.acme.example"] });
+test("a move the person makes in Thunderbird is announced with the folder it went to", async () => {
+  const { mock } = setup();
+  const live = mock.state.messages.find((m) => m.account === "account1" && m.path === "INBOX" && m.id === "g1.invoice@mail.acme.example").live;
+  const [dest] = await mock.api.folders.query({ accountId: "account1", path: "/2026/11" });
+  await mock.api.messages.move([live], dest.id); // the person, not the add-on, moves it
   const events = mock.state.sent.filter((f) => f.event === "moved");
   assert.deepEqual(events, [{ event: "moved", data: { account: "account1", to: "2026/11", count: 1 } }]);
 });

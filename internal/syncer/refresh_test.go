@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
@@ -19,16 +20,40 @@ func where(t *testing.T, db *store.DB, messageID string) string {
 	return one[string](t, db, `SELECT f.path || '|' || f.role FROM message m JOIN folder f ON f.id = m.folder_id WHERE m.message_id_hdr = ?`, messageID)
 }
 
-// candidates returns the Message-IDs the filer may move in an account, oldest first.
+// candidates returns the Message-IDs the index has in an account's Inbox and Sent, oldest first,
+// leaving out mail an old (0.1.1) filing still holds in a month folder.
 func candidates(t *testing.T, db *store.DB, email string) []string {
 	t.Helper()
-	cs, err := db.Candidates(ctx, account(t, db, email).ID, nil, 0)
+	return inboxAndSentMail(t, db, account(t, db, email).ID, false)
+}
+
+// inboxAndSentMail is candidates for one account, or every account (0), unread mail only or all.
+func inboxAndSentMail(t *testing.T, db *store.DB, accountID int64, unreadOnly bool) []string {
+	t.Helper()
+	unread := 0
+	if unreadOnly {
+		unread = 1
+	}
+	rows, err := db.Reader().Query(`SELECT m.message_id_hdr FROM message m
+		JOIN folder f ON f.id = m.folder_id
+		JOIN account a ON a.id = m.account_id
+		WHERE a.enabled = 1 AND (? = 0 OR a.id = ?) AND f.role IN ('inbox', 'sent') AND (? = 0 OR m.seen = 0)
+		  AND NOT EXISTS (SELECT 1 FROM filing_log l WHERE l.message_id = m.id AND l.confirmed_at > 0 AND l.undone_at = 0)
+		ORDER BY m.received_at, m.id`, accountID, accountID, unread)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := make([]string, 0, len(cs))
-	for _, c := range cs {
-		out = append(out, c.MessageHdr)
+	defer func() { _ = rows.Close() }()
+	out := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, strings.Trim(id, "<>"))
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
 	return out
 }
@@ -46,17 +71,7 @@ func TestRefreshPicksUpReadAndStarredMail(t *testing.T) {
 	cursor := account(t, w.db, gmailAddr).SyncCursor
 	unread := func() []string {
 		t.Helper()
-		cs, err := w.db.Candidates(ctx, 0, nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var out []string
-		for _, c := range cs {
-			if !c.Seen {
-				out = append(out, c.MessageHdr)
-			}
-		}
-		return out
+		return inboxAndSentMail(t, w.db, 0, true)
 	}
 
 	// The person reads one message. Nothing new arrived, so a run by cursor alone learns nothing.
@@ -86,10 +101,7 @@ func TestRefreshPicksUpReadAndStarredMail(t *testing.T) {
 	if n := one[int](t, w.db, `SELECT count(*) FROM message WHERE first_seen_at <> ?`, t0.Unix()); n != 0 {
 		t.Error("a refresh must not change when sully first saw a message")
 	}
-	// Reading only ever reads.
-	if len(w.client.Calls) != 0 {
-		t.Errorf("a refresh asked the mail client to change something: %v", w.client.Calls)
-	}
+	// Reading only ever reads: since 0.2.0 no bridge has a way to change mail (TestTheBridgeOnlyReads).
 }
 
 func TestRefreshNoticesMailThePersonMovedOrDeleted(t *testing.T) {
@@ -154,9 +166,6 @@ func TestRefreshNoticesMailThePersonMovedOrDeleted(t *testing.T) {
 	}
 	if got := candidates(t, w.db, gmailAddr); !slices.Contains(got, "m1@example.org") {
 		t.Errorf("dragged back, the message should be a candidate again: %v", got)
-	}
-	if len(w.client.Calls) != 0 {
-		t.Errorf("a refresh asked the mail client to change something: %v", w.client.Calls)
 	}
 }
 

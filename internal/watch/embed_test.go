@@ -26,9 +26,9 @@ func (r *rig) embedDown(first, last int) {
 	}
 }
 
-// The embedding server is stopped for ten minutes. Mail must be looked for and filed every 15 seconds
-// all the same: no back-off, no check skipped, and filing before embedding in the checks that do both.
-func TestFilingIsOnTimeWhileEmbeddingFails(t *testing.T) {
+// The embedding server is stopped for ten minutes. Mail must be looked for every 15 seconds all the
+// same: no back-off, no check skipped, and recording before embedding in the checks that do both.
+func TestChecksAreOnTimeWhileEmbeddingFails(t *testing.T) {
 	const checks = 41 // 0s, 15s ... 10 minutes
 	r := newRig(t, timers(checks-1)...)
 	r.embedDown(1, checks)
@@ -42,12 +42,12 @@ func TestFilingIsOnTimeWhileEmbeddingFails(t *testing.T) {
 			t.Fatalf("wait %d was %v, want %v: a failing Embed must not slow the watcher down\nwaits = %v", i+1, wait, poll, r.clock.waits)
 		}
 	}
-	if len(r.fileAt) != checks {
-		t.Fatalf("File ran %d times, want %d", len(r.fileAt), checks)
+	if len(r.syncAt) != checks {
+		t.Fatalf("Sync ran %d times, want %d", len(r.syncAt), checks)
 	}
-	for i, at := range r.fileAt {
+	for i, at := range r.syncAt {
 		if want := time.Duration(i) * poll; at != want {
-			t.Fatalf("filing %d ran at %v, want %v", i+1, at, want)
+			t.Fatalf("check %d ran at %v, want %v", i+1, at, want)
 		}
 	}
 	// Embed itself: at the start, and once more when its 5 minutes are up.
@@ -55,9 +55,9 @@ func TestFilingIsOnTimeWhileEmbeddingFails(t *testing.T) {
 		t.Errorf("Embed ran at %v, want %v", r.embedAt, want)
 	}
 	for i, c := range r.perCheck() {
-		want := "sync file"
+		want := "sync"
 		if i == 0 || i == 20 {
-			want = "sync file embed"
+			want = "sync embed"
 		}
 		if c != want {
 			t.Errorf("check %d ran %q, want %q", i+1, c, want)
@@ -94,8 +94,8 @@ func TestEmbedIsRetriedOnItsOwnGrowingPause(t *testing.T) {
 	if !reflect.DeepEqual(r.embedAt, want) {
 		t.Errorf("Embed ran at %v\nwant         %v", r.embedAt, want)
 	}
-	if len(r.fileAt) != checks {
-		t.Errorf("File ran %d times, want %d: it runs in every check", len(r.fileAt), checks)
+	if len(r.syncAt) != checks {
+		t.Errorf("Sync ran %d times, want %d: it runs in every check", len(r.syncAt), checks)
 	}
 	if n := r.logged("could not prepare new mail for search"); n != 1 {
 		t.Errorf("four hours of the same trouble were logged %d times, want once: %q", n, r.logs)
@@ -127,20 +127,20 @@ func TestEmbedRecoveryResetsThePause(t *testing.T) {
 	if n := r.logged("sully can prepare new mail for search again"); n != 2 {
 		t.Errorf("the recovery was logged %d times, want once each time: %q", n, r.logs)
 	}
-	if len(r.fileAt) != checks {
-		t.Errorf("File ran %d times, want %d", len(r.fileAt), checks)
+	if len(r.syncAt) != checks {
+		t.Errorf("Sync ran %d times, want %d", len(r.syncAt), checks)
 	}
 }
 
-// A failing Embed and a failing File at the same time: the watcher backs off for File exactly as it
+// A failing Embed and a failing Sync at the same time: the watcher backs off for Sync exactly as it
 // would have without Embed, and Embed adds nothing to it.
-func TestOnlySyncAndFileBackTheWatcherOff(t *testing.T) {
+func TestOnlySyncBacksTheWatcherOff(t *testing.T) {
 	run := func(withEmbed bool) *rig {
 		r := newRig(t, timers(6)...)
 		r.noEmbed = !withEmbed
 		r.embedDown(1, 7)
-		r.fileErr[2] = fmt.Errorf("the mail app did not answer")
-		r.fileErr[3] = r.fileErr[2]
+		r.syncErr[2] = fmt.Errorf("the mail app did not answer")
+		r.syncErr[3] = r.syncErr[2]
 		r.syncErr[5] = fmt.Errorf("the index is busy")
 		if err := r.run(Options{}); err != nil {
 			t.Fatal(err)
@@ -152,11 +152,11 @@ func TestOnlySyncAndFileBackTheWatcherOff(t *testing.T) {
 	if !reflect.DeepEqual(with.clock.waits, want) {
 		t.Errorf("waits = %v\nwant    %v", with.clock.waits, want)
 	}
-	if !reflect.DeepEqual(with.clock.waits, without.clock.waits) || !reflect.DeepEqual(with.fileAt, without.fileAt) {
-		t.Errorf("with a failing Embed the watcher waited %v and filed at %v;\nwithout an Embed step  %v and %v",
-			with.clock.waits, with.fileAt, without.clock.waits, without.fileAt)
+	if !reflect.DeepEqual(with.clock.waits, without.clock.waits) || !reflect.DeepEqual(with.syncAt, without.syncAt) {
+		t.Errorf("with a failing Embed the watcher waited %v and checked at %v;\nwithout an Embed step  %v and %v",
+			with.clock.waits, with.syncAt, without.clock.waits, without.syncAt)
 	}
-	if with.logged("could not file mail") != 1 || with.logged("could not check for new mail") != 1 || with.logged("could not prepare new mail for search") != 1 {
+	if with.logged("could not check for new mail") != 2 || with.logged("could not prepare new mail for search") != 1 {
 		t.Errorf("logs = %q", with.logs)
 	}
 }
@@ -184,17 +184,16 @@ func TestAPanickingEmbedStepHoldsNothingUp(t *testing.T) {
 	defer cancel()
 	clock := &fakeClock{now: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), script: timers(24), stop: cancel}
 	var logs []string
-	files, embeds := 0, 0
+	syncs, embeds := 0, 0
 	err := Run(ctx, Steps{
-		Sync:  func(context.Context) (int, error) { return 1, nil },
-		File:  func(context.Context) error { files++; return nil },
+		Sync:  func(context.Context) (int, error) { syncs++; return 1, nil },
 		Embed: func(context.Context) error { embeds++; panic("a bug in the step") },
 	}, Options{Clock: clock, Log: func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if files != 25 || embeds != 2 { // 25 checks in 6 minutes; Embed at the start and after 5 minutes
-		t.Errorf("File ran %d times and Embed %d times, want 25 and 2", files, embeds)
+	if syncs != 25 || embeds != 2 { // 25 checks in 6 minutes; Embed at the start and after 5 minutes
+		t.Errorf("Sync ran %d times and Embed %d times, want 25 and 2", syncs, embeds)
 	}
 	for _, wait := range clock.waits {
 		if wait != poll {

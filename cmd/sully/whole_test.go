@@ -179,15 +179,14 @@ func readingCommands(t *testing.T, w *world, m *models) int {
 }
 
 // One long day with sully, start to finish, through every command. At the end the made-up Mail must
-// show that sully only ever asked it for two changes: "make sure this folder exists" and "move these
-// messages". Along the way every --json output must be one object with snake_case keys, and nothing
+// show that sully only ever asked it to read: no folder made, no message moved. Along the way every --json output must be one object with snake_case keys, and nothing
 // sully prints may hold the text of a message, or any word from one outside the commands whose job is
 // to show mail (the harness checks that on every run).
-func TestCLIChangesOnlyEnsureAndMove(t *testing.T) {
+func TestCLIOnlyReads(t *testing.T) {
 	w := newWorld(t)
 	m := newModels(t)
 	t.Setenv("HOME", t.TempDir()) // where `sully skills install` writes
-	w.settings("[file]\ndelay = \"0\"\nbatch = 2\n\n[tools]\nsql = true\n" + m.settings())
+	w.settings("[tools]\nsql = true\n" + m.settings())
 	guard.askedElsewhere()
 	for i := range 3 {
 		w.deliver(mail{subject: fmt.Sprint("old ", i), received: lastNovember.Add(time.Duration(i) * time.Hour)})
@@ -212,7 +211,6 @@ func TestCLIChangesOnlyEnsureAndMove(t *testing.T) {
 	step := func(args ...string) {
 		t.Helper()
 		w.ok(args...)
-		w.mailSyncs()
 	}
 
 	step("accounts")
@@ -228,20 +226,11 @@ func TestCLIChangesOnlyEnsureAndMove(t *testing.T) {
 	object(exitOK, "sync", "--json")
 	object(exitOK, "sync", "--full", "--json")
 	jsonRuns += readingCommands(t, w, m)
-	movesBeforeFiling := w.requests()[scripts.Move] + w.requests()[scripts.EnsureMailbox] + w.requests()[scripts.NewMailbox]
-	if movesBeforeFiling != 0 {
-		t.Errorf("before any filing command ran, sully asked the mail app for %d changes", movesBeforeFiling)
-	}
-	object(exitOK, "file", "--dry-run", "--json")
-	object(exitOK, "file", "--dry-run", "--no-sync", "--json")
-	object(exitOK, "file", "--dry-run", "--backfill", "--json")
-	step("config", "rule", "add", "--from", "*@northwind.example", "--keep")
-	object(exitOK, "config", "rule", "list", "--json")
 	object(exitOK, "config", "show", "--json")
-	object(exitOK, "config", "get", "file.batch", "--json")
+	object(exitOK, "config", "get", "brief.at", "--json")
 	object(exitOK, "schedule", "show", "--json")
 
-	// New mail arrives and the watcher files it.
+	// New mail arrives and the watcher records it.
 	w.now = start.Add(10 * time.Minute)
 	w.deliver(mail{subject: "new", received: start.Add(5 * time.Minute)})
 	w.deliver(mail{account: outlook, subject: "new", received: start.Add(5 * time.Minute)})
@@ -249,37 +238,15 @@ func TestCLIChangesOnlyEnsureAndMove(t *testing.T) {
 	w.deliver(mail{account: outlook, sent: true, subject: "new sent", to: []string{"pat@fabrikam.example"}, received: start.Add(7 * time.Minute)})
 	step("watch", "--once")
 	step("watch", "--once")
-	object(exitFailure, "file", "--backfill", "--json") // nobody to ask
-	object(exitOK, "file", "--backfill", "--yes", "--json")
-	step("file")
-	object(exitFailure, "unfile", "--since", "1h", "--json") // nobody to ask
-	object(exitOK, "unfile", "--since", "1h", "--yes", "--json")
-	w.mailSyncs()
-	step("watch", "--once")
-	object(exitOK, "file", "--refile", "--json")
-	w.mailSyncs()
-	step("unfile", "--folder", "2026/11", "--yes")
-	step("unfile", "--all", "--yes")
-	step("file", "--backfill", "--refile", "--yes")
-	// Here Gmail moves are real moves, so the archive pass finds nothing waiting and asks Mail for nothing.
-	object(exitOK, "archive", "--dry-run", "--json")
-	object(exitOK, "archive", "--json")
 
-	// The same reading commands again, now that mail was filed and moved back; and once more with an
-	// agent allowed to read message text. None of them asks the mail app for a change.
-	changes := func() int {
-		return w.requests()[scripts.Move] + w.requests()[scripts.EnsureMailbox] + w.requests()[scripts.NewMailbox]
-	}
-	changesBefore := changes()
+	// The same reading commands again, with new mail in; and once more with an agent allowed to read
+	// message text.
 	jsonRuns += readingCommands(t, w, m)
 	step("config", "set", "engine.local_only", "false")
 	step("config", "set", "engine.tools", "true")
 	jsonRuns += readingCommands(t, w, m)
 	step("config", "set", "engine.tools", "false")
 	step("config", "set", "engine.local_only", "true")
-	if n := changes() - changesBefore; n != 0 {
-		t.Errorf("the commands that only read asked the mail app for %d changes", n)
-	}
 	if embedded, chats := m.sent(); len(embedded) == 0 || len(chats) == 0 {
 		t.Fatalf("the model was sent %d texts and %d questions, so this test proves nothing about them", len(embedded), len(chats))
 	}
@@ -324,20 +291,19 @@ func TestCLIChangesOnlyEnsureAndMove(t *testing.T) {
 	for _, call := range state.Calls {
 		asked[call.Script]++
 		switch call.Script {
-		case scripts.Ping, scripts.Accounts, scripts.Body, scripts.ArchiveCheck: // these only ask
-		case scripts.EnsureMailbox, scripts.NewMailbox, scripts.Move: // the only two changes sully may ask for: a folder (by script, or through the menu on Exchange) and a move
+		case scripts.Ping, scripts.Accounts, scripts.Body: // these only ask
 		default:
 			t.Errorf("sully ran the script %q with %s", call.Script, call.Arg)
 		}
 	}
-	if asked[scripts.EnsureMailbox] == 0 || asked[scripts.NewMailbox] == 0 || asked[scripts.Move] == 0 {
-		t.Fatalf("the day asked for no folder or no move, so this test proves nothing: %v", asked)
+	if len(state.Calls) == 0 {
+		t.Fatalf("the day never asked the made-up Mail anything, so this test proves little: %v", asked)
 	}
 	// No text of a message is in sully's index, after a day of preparing mail for search by meaning,
 	// answering questions and serving an agent.
 	w.noTextInTheIndex()
-	// Nothing was deleted, added or rewritten: the same messages, each with the same text, and the
-	// same accounts. The only new folders are month folders.
+	// Nothing was deleted, added, moved or rewritten: the same messages, each with the same text, and
+	// the same accounts and folders.
 	if len(state.Messages) != 11 {
 		t.Errorf("the made-up Mail holds %d messages, want the 11 that were delivered", len(state.Messages))
 	}
@@ -349,10 +315,14 @@ func TestCLIChangesOnlyEnsureAndMove(t *testing.T) {
 	if got := fmt.Sprint(state.Accounts); got != accountsBefore {
 		t.Errorf("the accounts changed: %s", got)
 	}
-	month := regexp.MustCompile(`^2026(/(10|11|12))?$`)
 	for _, box := range state.Mailboxes {
-		if !known[box.Account+" "+box.Path] && !month.MatchString(box.Path) {
+		if !known[box.Account+" "+box.Path] {
 			t.Errorf("sully created the folder %q", box.Path)
+		}
+	}
+	for _, m := range state.Messages {
+		if !strings.HasPrefix(m.Mailbox, "INBOX") && !strings.Contains(m.Mailbox, "Sent") && m.Mailbox != "Inbox" {
+			t.Errorf("message %d is in %q: sully moved it", m.ID, m.Mailbox)
 		}
 	}
 }
@@ -367,15 +337,13 @@ func tbOld(i int) thunderbirdtest.Message {
 }
 
 // The same long day through Thunderbird alone. Thunderbird is asked through sully's add-on, which
-// knows eight requests; two of them change something: "make sure this folder exists" and "move these
-// messages". Only the filing commands may make those two (the harness checks that after every run),
-// nothing else is ever asked, and at the end every message is still there and the only new folders are
-// month folders. Apple Mail is not asked for anything all day.
-func TestThunderbirdIsAskedOnlyToEnsureAndMove(t *testing.T) {
+// knows six requests, all of them reads. Nothing else is ever asked, and at the end every message is
+// still where it was and no folder is new. Apple Mail is not asked for anything all day.
+func TestThunderbirdIsOnlyRead(t *testing.T) {
 	w := newWorld(t)
 	m := newModels(t)
 	tb := w.thunderbird() // with a home folder of this test's own, where `sully skills install` writes
-	w.settings("[accounts]\nclient = \"thunderbird\"\n\n[file]\ndelay = \"0\"\nbatch = 2\n\n[tools]\nsql = true\n" + m.settings())
+	w.settings("[accounts]\nclient = \"thunderbird\"\n\n[tools]\nsql = true\n" + m.settings())
 	guard.askedElsewhere()
 	// The program Thunderbird is to start must be a file that is there: here, a stand-in.
 	oldPath := executablePath
@@ -413,60 +381,26 @@ func TestThunderbirdIsAskedOnlyToEnsureAndMove(t *testing.T) {
 	object(exitOK, "sync", "--json")
 	object(exitOK, "sync", "--full", "--json")
 	jsonRuns += readingCommands(t, w, m)
-	if n := changes(tb); n != 0 {
-		t.Errorf("before any filing command ran, sully asked Thunderbird for %d changes", n)
-	}
-	object(exitOK, "file", "--dry-run", "--json")
-	object(exitOK, "file", "--dry-run", "--backfill", "--json")
-	w.ok("config", "rule", "add", "--from", "*@northwind.example", "--keep")
-	object(exitOK, "config", "rule", "list", "--json")
 	object(exitOK, "config", "show", "--json")
 	object(exitOK, "schedule", "show", "--json")
 
-	// New mail arrives and the watcher files it. Then the mail that was there before, on a yes.
+	// New mail arrives and the watcher records it, leaving it where it is.
 	w.now = start.Add(10 * time.Minute)
 	fresh := tbMessage("n1.note@contoso.example", start.Add(5*time.Minute))
 	tb.Deliver(tbOutlook, "Inbox", fresh)
 	account[fresh.ID] = tbOutlook
 	w.ok("watch", "--once")
-	if got := fmt.Sprint(tb.Where(tbOutlook, fresh.ID)); got != "[2026/12]" {
-		t.Errorf("the watcher left the new note in %s", got)
-	}
-	object(exitFailure, "file", "--backfill", "--json") // nobody to ask
-	// Gmail keeps its sent mail in Sent whatever is asked, so one message ends up in both folders: this
-	// one run says so and exits with 1, and sully never asks for that move again.
-	if first := object(exitFailure, "file", "--backfill", "--yes", "--json"); path(t, first, "ran") != true {
-		t.Errorf("the backfill through Thunderbird: %v", first)
-	}
-	object(exitOK, "file", "--backfill", "--yes", "--json")
-	w.ok("file")
-	w.now = start.Add(40 * time.Minute)                      // sully does not believe a listing from the minutes after its own move
-	object(exitFailure, "unfile", "--since", "1h", "--json") // nobody to ask
-	object(exitOK, "unfile", "--since", "1h", "--yes", "--json")
-	w.ok("watch", "--once")
-	object(exitOK, "file", "--refile", "--json")
-	w.now = start.Add(80 * time.Minute)
-	w.ok("unfile", "--folder", "2026/11", "--yes")
-	w.ok("unfile", "--all", "--yes")
-	w.now = start.Add(2 * time.Hour)
-	w.ok("file", "--backfill", "--refile", "--yes")
-	object(exitOK, "archive", "--json") // Thunderbird moves Gmail mail for real: nothing to do
-	if tb.Count(wire.OpEnsureFolder) == 0 || tb.Count(wire.OpMove) == 0 {
-		t.Fatalf("the day asked Thunderbird for %d folders and %d moves, so this test proves nothing", tb.Count(wire.OpEnsureFolder), tb.Count(wire.OpMove))
+	if got := fmt.Sprint(tb.Where(tbOutlook, fresh.ID)); got != "[Inbox]" {
+		t.Errorf("the new note is in %s: sully only reads", got)
 	}
 
-	// The reading commands again, now that mail was filed and moved back; and once more with an agent
-	// allowed to read message text.
-	changesBefore := changes(tb)
+	// The reading commands again, and once more with an agent allowed to read message text.
 	jsonRuns += readingCommands(t, w, m)
 	w.ok("config", "set", "engine.local_only", "false")
 	w.ok("config", "set", "engine.tools", "true")
 	jsonRuns += readingCommands(t, w, m)
 	w.ok("config", "set", "engine.tools", "false")
 	w.ok("config", "set", "engine.local_only", "true")
-	if n := changes(tb) - changesBefore; n != 0 {
-		t.Errorf("the commands that only read asked Thunderbird for %d changes", n)
-	}
 	if embedded, chats := m.sent(); len(embedded) == 0 || len(chats) == 0 || !strings.Contains(m.everything(), bodySentinel) {
 		t.Fatalf("the model was sent %d texts and %d questions, or never the text of a message, so this test proves nothing about them", len(embedded), len(chats))
 	}
@@ -501,13 +435,12 @@ func TestThunderbirdIsAskedOnlyToEnsureAndMove(t *testing.T) {
 		t.Errorf("sully asked model servers that are not this test's: %v", elsewhere)
 	}
 
-	// What Thunderbird was asked for, all day long: the eight requests and no other.
+	// What Thunderbird was asked for, all day long: the six reads and nothing else.
 	asked := map[string]int{}
 	for _, op := range tb.Requests() {
 		asked[op]++
 		switch op {
 		case wire.OpPing, wire.OpAccounts, wire.OpFolders, wire.OpList, wire.OpGet, wire.OpBody: // these only ask
-		case wire.OpEnsureFolder, wire.OpMove: // the only two changes sully may ask for
 		default:
 			t.Errorf("sully asked Thunderbird for %q", op)
 		}
@@ -515,16 +448,15 @@ func TestThunderbirdIsAskedOnlyToEnsureAndMove(t *testing.T) {
 	if asked[wire.OpBody] == 0 || asked[wire.OpList] == 0 {
 		t.Errorf("the day never listed mail or never read a message, so this test proves little: %v", asked)
 	}
-	// Nothing was deleted: every message is still in Thunderbird. The only new folders are month folders.
+	// Nothing was deleted or moved: every message is still where it was. No folder is new.
 	for id, acct := range account {
 		if len(tb.Where(acct, id)) == 0 {
 			t.Errorf("the message %s is gone from Thunderbird", id)
 		}
 	}
-	month := regexp.MustCompile(`^2026(/(10|11|12))?$`)
 	for _, acct := range []string{tbGmail, tbOutlook} {
 		for _, p := range tb.FolderPaths(acct) {
-			if !known[acct+" "+p] && !month.MatchString(p) {
+			if !known[acct+" "+p] {
 				t.Errorf("sully created the folder %q in Thunderbird", p)
 			}
 		}

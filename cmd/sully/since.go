@@ -19,12 +19,13 @@ const metaLastSync = "last_sync_at"
 // what the person moved by hand.
 var refreshRoles = []string{bridge.RoleInbox, bridge.RoleSent}
 
-// errNeverSynced means the line between old mail and new has not been drawn yet. Nothing may be filed
-// without it: with no line, every message in the Inbox would look new.
+// errNeverSynced means the line between old mail and new has not been drawn yet. Without it, every
+// message in the Inbox would look new.
 var errNeverSynced = errors.New("sully has not looked at your mail yet, so it does not know which mail is new. Run `sully sync` first")
 
 // filingSince reads the line between "the existing Inbox" and new mail: the moment sully's first sync
-// began. Mail that arrived before it is the backlog, and only `sully file --backfill` touches that.
+// began. Mail that arrived before it was already there; mail after it is new. (The name is from when
+// sully filed mail; the line itself is still what tells old mail from new.)
 func filingSince(ctx context.Context, db *store.DB) (time.Time, error) {
 	value, err := db.Meta(ctx, store.MetaFilingSince)
 	if err != nil {

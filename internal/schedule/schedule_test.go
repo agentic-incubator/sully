@@ -696,7 +696,6 @@ func TestStatusLaunchd(t *testing.T) {
 		{Job: "watch", Unit: WatchLabel, Path: tg.watchPath(), Installed: true, Loaded: true, Running: true, Exited: true, LastExit: 78},
 		{Job: "brief", Unit: BriefLabel, Path: tg.briefPaths()[0], Loaded: true},
 		{Job: "embed", Unit: EmbedLabel, Path: tg.embedPaths()[0], Loaded: true},
-		{Job: "archive", Unit: ArchiveLabel, Path: tg.archivePath(), Loaded: true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("status:\n%+v\nwant:\n%+v", got, want)
@@ -721,9 +720,8 @@ func TestStatusNothingInstalled(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := map[string]int{"darwin": 4, "linux": 3}[goos] // the archive pass is macOS only
-			if len(got) != want {
-				t.Fatalf("got %d jobs, want %d", len(got), want)
+			if len(got) != 3 {
+				t.Fatalf("got %d jobs, want 3", len(got))
 			}
 			for _, s := range got {
 				if s.Installed || s.Loaded || s.Running || s.Exited {

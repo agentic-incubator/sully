@@ -10,24 +10,10 @@ import (
 	"time"
 )
 
-// designTOML is the settings text from the design: the filing overrides and the recipe. One line
-// differs from the design: brief.deliver names html where the design had email, because email delivery
-// was put off (see TestEmailDeliveryIsRefused).
+// designTOML is the settings text from the design: the recipe. One line differs from the design:
+// brief.deliver names html where the design had email, because email delivery was put off (see
+// TestEmailDeliveryIsRefused). The design's [file] section left in 0.2.0 (see retired_test.go).
 const designTOML = `
-[file]
-delay = "1m"            # 0 = instant
-folders = "{yyyy}/{mm}" # nested; "{yyyy}/{mm} {Mon}" gives 2026/12 Dec
-keep_unread = false     # true = file only after you've read it
-sent = true             # file Sent mail into the same month folders
-
-[[file.rule]]           # leave these in the Inbox
-from = ["boss@example.com", "*@school.example.org"]
-action = "keep"
-
-[[file.rule]]           # file starred mail only after a week
-flagged = true
-delay = "7d"
-
 [brief]
 every = "24h"
 at = "06:00"
@@ -58,9 +44,6 @@ func TestDefaultIsValid(t *testing.T) {
 	}
 	if c.Engine.Tools || c.Tools.SQL {
 		t.Error("engine.tools and tools.sql must be off by default")
-	}
-	if c.File.Delay.Std() != time.Minute || c.File.Folders != "{yyyy}/{mm}" || c.File.Batch != 200 || !c.File.Sent {
-		t.Errorf("filing defaults are wrong: %+v", c.File)
 	}
 	if c.Watch.Poll.Std() != 15*time.Second || c.Watch.IdlePoll.Std() != 5*time.Minute || c.Watch.IdleAfter.Std() != time.Hour {
 		t.Errorf("watch defaults are wrong: %+v", c.Watch)
@@ -104,17 +87,6 @@ func TestParseDesignSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := len(c.File.Rules); got != 2 {
-		t.Fatalf("want 2 filing rules, got %d", got)
-	}
-	keep := c.File.Rules[0]
-	if !keep.Keeps() || !reflect.DeepEqual(keep.From, Patterns{"boss@example.com", "*@school.example.org"}) {
-		t.Errorf("first rule should keep mail from two senders, got %+v", keep)
-	}
-	starred := c.File.Rules[1]
-	if starred.Flagged == nil || !*starred.Flagged || starred.Delay == nil || starred.Delay.Std() != 7*24*time.Hour || starred.Keeps() {
-		t.Errorf("second rule should delay starred mail by a week, got %+v", starred)
-	}
 	if !reflect.DeepEqual(c.Brief.Deliver, []string{"markdown", "html"}) || !c.Brief.Order.IsDefault() || c.Brief.Every.Std() != 24*time.Hour {
 		t.Errorf("brief settings are wrong: %+v", c.Brief)
 	}
@@ -146,8 +118,6 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	first.Review.Merchants = map[string]string{"Northwind Market": "Groceries"}
 	first.Brief.Sections["money"] = Section{"min_amount": 5.5, "totals": true}
 	first.Brief.Sections["threads"] = Section{"max": int64(8)}
-	unread := true
-	first.File.Rules = append(first.File.Rules, Rule{Subject: Patterns{"[list] *"}, Unread: &unread, ListID: Patterns{"*.lists.example.org"}})
 
 	dir := filepath.Join(t.TempDir(), "nested", "sully")
 	path := filepath.Join(dir, "config.toml")
@@ -158,7 +128,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"[brief.needs-you]", "[brief.money]", "[[file.rule]]", `order = ["money", "needs-you"]`, `delay = "7d"`, `"Northwind Market" = "Groceries"`} {
+	for _, want := range []string{"[brief.needs-you]", "[brief.money]", `order = ["money", "needs-you"]`, `"Northwind Market" = "Groceries"`} {
 		if !strings.Contains(string(text), want) {
 			t.Errorf("saved file should contain %q:\n%s", want, text)
 		}
@@ -216,12 +186,12 @@ func TestSaveIsPrivateAndAtomic(t *testing.T) {
 	}
 
 	bad := Default()
-	bad.File.Batch = 0
+	bad.Watch.Poll = 0
 	if err := SaveFile(path, bad); err == nil {
 		t.Error("settings that would not load must not be saved")
 	}
-	if c, err := LoadFile(path); err != nil || c.File.Batch != 200 {
-		t.Errorf("a refused save must leave the old file alone: %v, batch %d", err, c.File.Batch)
+	if c, err := LoadFile(path); err != nil || c.Watch.Poll.Std() != 15*time.Second {
+		t.Errorf("a refused save must leave the old file alone: %v, poll %s", err, c.Watch.Poll)
 	}
 }
 
@@ -229,7 +199,7 @@ func TestSaveThroughEnvPath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "custom.toml")
 	t.Setenv("SULLY_CONFIG", path)
 	c := Default()
-	if err := c.Set("file.delay", "0"); err != nil {
+	if err := c.Set("watch.idle_poll", "10m"); err != nil {
 		t.Fatal(err)
 	}
 	if err := Save(c); err != nil {
@@ -239,8 +209,8 @@ func TestSaveThroughEnvPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.File.Delay != 0 {
-		t.Errorf("file.delay = %v, want 0", got.File.Delay)
+	if got.Watch.IdlePoll.Std() != 10*time.Minute {
+		t.Errorf("watch.idle_poll = %v, want 10m", got.Watch.IdlePoll)
 	}
 }
 
@@ -282,19 +252,9 @@ func TestParseRejects(t *testing.T) {
 		name, toml, wantInError string
 	}{
 		{"unknown delivery format", "[brief]\ndeliver = [\"markdown\", \"fax\"]", "fax"},
-		{"bad duration", "[file]\ndelay = \"soon\"", "length of time"},
-		{"bare number duration", "[file]\ndelay = 5", "length of time"},
-		{"folders without year", "[file]\nfolders = \"{mm}\"", "{yyyy}"},
-		{"folders without month", "[file]\nfolders = \"{yyyy}\"", "month"},
-		{"folders with unknown token", "[file]\nfolders = \"{yyyy}/{mm}/{dd}\"", "{dd}"},
-		{"folders with empty level", "[file]\nfolders = \"{yyyy}//{mm}\"", "empty folder name"},
-		{"rule with no condition", "[[file.rule]]\naction = \"keep\"", "no condition"},
-		{"rule with only a delay", "[[file.rule]]\ndelay = \"7d\"", "no condition"},
-		{"unknown rule action", "[[file.rule]]\nfrom = [\"a@example.com\"]\naction = \"delete\"", "action"},
-		{"rule that keeps and delays", "[[file.rule]]\nfrom = \"a@example.com\"\naction = \"keep\"\ndelay = \"1d\"", "keep"},
-		{"rule with empty pattern", "[[file.rule]]\nfrom = [\"\"]", "empty pattern"},
-		{"mistyped rule condition", "[[file.rule]]\nfrom = \"a@example.com\"\nflaged = true", "file.rule.flaged"},
-		{"mistyped setting", "[file]\ndealy = \"0\"", "file.dealy"},
+		{"bad duration", "[watch]\npoll = \"soon\"", "length of time"},
+		{"bare number duration", "[watch]\npoll = 5", "length of time"},
+		{"mistyped setting", "[watch]\npol = \"15s\"", "watch.pol"},
 		{"local only with cloud engine", "[engine]\npreset = \"openai\"\nbase_url = \"https://api.openai.com/v1\"\nlocal_only = true", "local_only"},
 		{"local only with engine on another computer", "[engine]\nbase_url = \"http://192.168.1.20:11434/v1\"", "local_only"},
 		{"local only with claude code", "[engine]\npreset = \"claude-code\"", "local_only"},
@@ -302,7 +262,6 @@ func TestParseRejects(t *testing.T) {
 		{"plain http over the internet", "[engine]\nlocal_only = false\nbase_url = \"http://api.example.com/v1\"", "unencrypted"},
 		{"password in the address", "[engine]\nbase_url = \"http://dana:hunter2@127.0.0.1:11434/v1\"", "secrets"},
 		{"unknown preset", "[engine]\npreset = \"hal\"", "hal"},
-		{"batch too small", "[file]\nbatch = 0", "file.batch"},
 		{"bad clock", "[brief]\nat = \"6am\"", "brief.at"},
 		{"bad days", "[brief]\ndays = \"weekdays\"", "brief.days"},
 		{"bad quiet hours", "[brief]\nquiet = \"night\"", "brief.quiet"},
@@ -394,28 +353,6 @@ func TestParseAccepts(t *testing.T) {
 		name, toml string
 		check      func(t *testing.T, c Config)
 	}{
-		{"unquoted zero delay", "[file]\ndelay = 0", func(t *testing.T, c Config) {
-			if c.File.Delay != 0 {
-				t.Errorf("delay = %v", c.File.Delay)
-			}
-		}},
-		{"rule pattern as one string", "[[file.rule]]\nfrom = \"boss@example.com\"\naction = \"keep\"", func(t *testing.T, c Config) {
-			if !reflect.DeepEqual(c.File.Rules[0].From, Patterns{"boss@example.com"}) {
-				t.Errorf("from = %v", c.File.Rules[0].From)
-			}
-		}},
-		{"rule with a zero delay", "[[file.rule]]\nlabel = [\"Receipts\"]\ndelay = 0", func(t *testing.T, c Config) {
-			if d := c.File.Rules[0].Delay; d == nil || *d != 0 {
-				t.Errorf("delay = %v", d)
-			}
-		}},
-		{"rule for read mail that is not starred", "[[file.rule]]\nunread = false\nflagged = false\ndelay = \"2w\"", func(t *testing.T, c Config) {
-			r := c.File.Rules[0]
-			if r.Unread == nil || *r.Unread || r.Flagged == nil || *r.Flagged {
-				t.Errorf("rule = %+v", r)
-			}
-		}},
-		{"folder pattern with month name", "[file]\nfolders = \"{yyyy}/{mm} {Mon}\"", nil},
 		{"order as a list", "[brief]\norder = [\"money\", \"needs-you\"]", func(t *testing.T, c Config) {
 			if !reflect.DeepEqual(c.Brief.Order, Order{"money", "needs-you"}) {
 				t.Errorf("order = %v", c.Brief.Order)
@@ -487,12 +424,8 @@ func TestSetGetKeys(t *testing.T) {
 	}
 
 	sets := []struct{ key, value, want string }{
-		{"file.delay", "0", "0"},
-		{"file.delay", "24h", "24h"},
-		{"file.delay", "2w", "14d"},
-		{"file.folders", "{yyyy}/{mm} {Mon}", "{yyyy}/{mm} {Mon}"},
-		{"file.keep_unread", "true", "true"},
-		{"file.batch", "50", "50"},
+		{"watch.idle_poll", "24h", "24h"},
+		{"watch.idle_poll", "2w", "14d"},
 		{"accounts.use", "dana@example.com, dana@example.org", "dana@example.com,dana@example.org"},
 		{"brief.deliver", "markdown,html", "markdown,html"},
 		{"brief.order", "money,needs-you", "money,needs-you"},
@@ -523,7 +456,7 @@ func TestSetGetKeys(t *testing.T) {
 		t.Errorf("vip = %v", got)
 	}
 	keys := strings.Join(c.Keys(), "\n")
-	for _, want := range []string{"file.delay", "brief.pets.photos", "brief.deadlines.horizon", "review.merchants.Northwind Market"} {
+	for _, want := range []string{"watch.idle_poll", "brief.pets.photos", "brief.deadlines.horizon", "review.merchants.Northwind Market"} {
 		if !strings.Contains(keys, want) {
 			t.Errorf("Keys() should list %q", want)
 		}
@@ -558,10 +491,8 @@ func TestSetGetKeys(t *testing.T) {
 
 func TestSetRejectsAndChangesNothing(t *testing.T) {
 	bad := []struct{ key, value string }{
-		{"file.delay", "soon"},
-		{"file.folders", "{mm}"},
-		{"file.batch", "many"},
-		{"file.keep_unread", "maybe"},
+		{"watch.poll", "soon"},
+		{"watch.poll", "0"},
 		{"brief.deliver", "markdown,fax"},
 		{"brief.at", "25:00"},
 		{"brief.threads.max", "lots"},
@@ -655,7 +586,7 @@ func TestWaitingOnAfterTakesUntilAnswered(t *testing.T) {
 		{"brief.waiting-on.after", "until"},
 		{"brief.deadlines.horizon", "until answered"},
 		{"brief.subscriptions.renewals_within", "until answered"},
-		{"file.delay", "until answered"},
+		{"watch.poll", "until answered"},
 	} {
 		c := Default()
 		if err := c.Set(b.key, b.value); err == nil {
@@ -664,30 +595,6 @@ func TestWaitingOnAfterTakesUntilAnswered(t *testing.T) {
 	}
 	if _, err := Parse([]byte("[brief.deadlines]\nhorizon = \"until answered\"\n")); err == nil {
 		t.Error("brief.deadlines.horizon must not take until answered")
-	}
-}
-
-func TestRules(t *testing.T) {
-	c := Default()
-	if err := c.AddRule(Rule{Action: ActionKeep}); err == nil {
-		t.Error("a rule with no condition must be refused")
-	}
-	if err := c.AddRule(Rule{From: Patterns{"boss@example.com"}, Action: ActionKeep}); err != nil {
-		t.Fatal(err)
-	}
-	week := Duration(7 * 24 * time.Hour)
-	starred := true
-	if err := c.AddRule(Rule{Flagged: &starred, Delay: &week}); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.RemoveRule(3); err == nil {
-		t.Error("removing a rule that is not there should fail")
-	}
-	if err := c.RemoveRule(1); err != nil {
-		t.Fatal(err)
-	}
-	if len(c.File.Rules) != 1 || c.File.Rules[0].Flagged == nil {
-		t.Errorf("rules = %+v", c.File.Rules)
 	}
 }
 

@@ -43,8 +43,8 @@ func main() {
 }
 
 func run(args []string) int {
-	if len(args) != 4 || args[0] != "-l" || (args[1] != scripts.JavaScript && args[1] != scripts.AppleScript) || args[2] != "-" {
-		fmt.Fprintln(os.Stderr, "fakeosascript: expected: -l JavaScript - <json> (or -l AppleScript), with the script on standard input")
+	if len(args) != 4 || args[0] != "-l" || args[1] != scripts.JavaScript || args[2] != "-" {
+		fmt.Fprintln(os.Stderr, "fakeosascript: expected: -l JavaScript - <json>, with the script on standard input")
 		return 2
 	}
 	source, err := io.ReadAll(os.Stdin)
@@ -53,10 +53,6 @@ func run(args []string) int {
 		return 2
 	}
 	name := scripts.NameOf(string(source))
-	if lang := scripts.LanguageOf(string(source)); lang != args[1] {
-		fmt.Fprintf(os.Stderr, "fakeosascript: the %q script is %s but was run as %s\n", name, lang, args[1])
-		return 2
-	}
 
 	if d := os.Getenv("FAKE_MAIL_DELAY"); d != "" {
 		if wait, err := time.ParseDuration(d); err == nil {

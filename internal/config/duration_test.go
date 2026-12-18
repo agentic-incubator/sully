@@ -177,19 +177,6 @@ func TestParseQuiet(t *testing.T) {
 	}
 }
 
-func TestValidateFolders(t *testing.T) {
-	for _, good := range []string{"{yyyy}/{mm}", "{yyyy}/{mm} {Mon}", "{yyyy}/{Month}", "Filed/{yyyy}/{mm}", "{yyyy}-{mm}"} {
-		if err := ValidateFolders(good); err != nil {
-			t.Errorf("ValidateFolders(%q): %v", good, err)
-		}
-	}
-	for _, bad := range []string{"", "  ", "{mm}", "{yyyy}", "{yyyy}/{dd}", "{yyyy}/{mm", "/{yyyy}/{mm}", "{yyyy}/{mm}/", "{YYYY}/{MM}", "{yyyy}/ /{mm}"} {
-		if err := ValidateFolders(bad); err == nil {
-			t.Errorf("ValidateFolders(%q) should fail", bad)
-		}
-	}
-}
-
 func TestDurationWords(t *testing.T) {
 	for d, want := range map[time.Duration]string{
 		0:                       "0 seconds",

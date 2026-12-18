@@ -10,9 +10,7 @@ import {
   bytesOf,
   cleanPath,
   compareItems,
-  creationProblem,
   cutToBudget,
-  destinationProblem,
   isMonthPath,
   listable,
   pickHeaders,
@@ -24,32 +22,14 @@ import { loadJSON } from "./mock.js";
 
 const cases = loadJSON("../../../testdata/thunderbird/guard_cases.json");
 
-test("the list of requests is exactly the eight sully needs", () => {
-  assert.deepEqual(OPS, ["ping", "accounts", "folders", "list", "get", "body", "ensure_folder", "move"]);
+test("the list of requests is exactly the six reads sully needs", () => {
+  assert.deepEqual(OPS, ["ping", "accounts", "folders", "list", "get", "body"]);
 });
 
 test("month folder names", async (t) => {
   for (const c of cases.month_paths) {
     await t.test(JSON.stringify(c.path), () => {
       assert.equal(isMonthPath(c.path), c.want);
-    });
-  }
-});
-
-test("where mail may be moved", async (t) => {
-  for (const c of cases.destinations) {
-    await t.test(c.name, () => {
-      const problem = destinationProblem({ path: c.path, special: c.special, above: c.above, root: c.root, virtual: c.virtual }, c.restore);
-      assert.equal(problem === "", c.allowed, problem);
-    });
-  }
-});
-
-test("which folders may be created", async (t) => {
-  for (const c of cases.creations) {
-    await t.test(c.name, () => {
-      const problem = creationProblem(c.path, c.above);
-      assert.equal(problem === "", c.allowed, problem);
     });
   }
 });

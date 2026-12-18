@@ -17,7 +17,7 @@ import (
 // appleMailNeeds is what `sully bridge install` says about Apple Mail: there is nothing to install.
 const appleMailNeeds = "Apple Mail: there is nothing to install. It needs two permissions instead:\n" +
 	"  - Full Disk Access for the app you run sully from, so that sully can read Mail's copy of your mail\n" +
-	"  - permission to control Mail, which macOS asks for the first time sully files something\n" +
+	"  - permission to ask Mail for what it holds, which macOS asks for the first time sully does that\n" +
 	"`sully bridge status` checks both and says where to switch them on.\n"
 
 // bridgeInstall sets a mail app up for sully. Only Thunderbird needs something installed: a small file

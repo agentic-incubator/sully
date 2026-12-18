@@ -15,7 +15,7 @@ func (w *world) newReceipt(order string, received time.Time) int64 {
 		body: "Northwind Market\r\nTotal: USD 18.40\r\n" + canary})
 }
 
-// The watcher reads new receipts last, after filing; never the mail that was there before sully's
+// The watcher reads new receipts last, after recording; never the mail that was there before sully's
 // first look; and never for an engine that may not be shown mail.
 func TestTheWatcherReadsNewReceipts(t *testing.T) {
 	w, m, out := reviewing(t) // last year's receipts are in the mail before the first look
@@ -25,7 +25,7 @@ func TestTheWatcherReadsNewReceipts(t *testing.T) {
 		}
 		return say(`{"purchases": [{"kind": "purchase", "merchant": "Northwind Market", "amount": "18.40", "currency": "USD"}]}`)
 	}
-	settings := func(engine string) { w.settings(briefSettings(out, "\n[file]\ndelay = \"0\"\n") + engine) }
+	settings := func(engine string) { w.settings(briefSettings(out, "") + engine) }
 	settings("\n[engine]\npreset = \"ollama\"\nbase_url = \"" + m.url + "\"\nmodel = \"tiny-model\"\n")
 	w.ok("sync")
 	fresh := w.newReceipt("NW-7", start.Add(time.Minute))
@@ -33,10 +33,10 @@ func TestTheWatcherReadsNewReceipts(t *testing.T) {
 	w.now = start.Add(10 * time.Minute)
 
 	res := w.ok("watch", "--once")
-	w.places("after one check", map[int64]string{fresh: "2026/12"})
-	filed, read := strings.Index(res.stderr, "filed 2 messages"), strings.Index(res.stderr, "read 1 new receipt for the review of the year: 1 purchase kept")
-	if filed < 0 || read < filed {
-		t.Errorf("the watcher should file first and read the receipt after:\n%s", res.stderr)
+	w.places("after one check", map[int64]string{fresh: "INBOX"})
+	recorded, read := strings.Index(res.stderr, "recorded 2 new messages"), strings.Index(res.stderr, "read 1 new receipt for the review of the year: 1 purchase kept")
+	if recorded < 0 || read < recorded {
+		t.Errorf("the watcher should record first and read the receipt after:\n%s", res.stderr)
 	}
 	if _, chats := m.sent(); len(chats) != 1 || !strings.Contains(m.everything(), canary) || strings.Contains(m.everything(), "NW-1") {
 		t.Fatalf("the engine was asked %d times, want once, for the new receipt only", len(chats))
@@ -46,30 +46,28 @@ func TestTheWatcherReadsNewReceipts(t *testing.T) {
 		t.Errorf("after the watcher read a receipt, the review counts %v and %v unread", path(t, v, "receipts"), path(t, v, "receipts_unread"))
 	}
 	// Nothing new: nothing is read twice.
-	w.mailSyncs()
 	if res := w.ok("watch", "--once"); strings.Contains(res.stderr, "receipt") {
 		t.Errorf("a check with nothing new said:\n%s", res.stderr)
 	}
 
-	// The engine stops answering. The watcher says so in one line, files all the same, and ends well.
+	// The engine stops answering. The watcher says so in one line, records all the same, and ends well.
 	settings("\n[engine]\npreset = \"ollama\"\nbase_url = \"" + nowhereServer + "\"\nmodel = \"tiny-model\"\n")
 	later := w.newReceipt("NW-8", start.Add(11*time.Minute))
 	w.newReceipt("NW-9", start.Add(12*time.Minute))
 	w.now = start.Add(20 * time.Minute)
 	res = w.ok("watch", "--once")
-	w.places("with the engine down", map[int64]string{later: "2026/12"})
+	w.places("with the engine down", map[int64]string{later: "INBOX"})
 	if strings.Count(res.stderr, "could not read new receipts:") != 1 || !strings.Contains(res.stderr, "not answering at "+nowhereServer) ||
-		!strings.Contains(res.stderr, "Mail is still checked and filed as usual") || !strings.Contains(res.stderr, "filed 2 messages") {
+		!strings.Contains(res.stderr, "Mail is still checked as usual") || !strings.Contains(res.stderr, "recorded 2 new messages") {
 		t.Errorf("the watcher with the engine down said:\n%s", res.stderr)
 	}
 
 	// An engine that is not on this computer is shown no mail: nothing is read, and nothing is said.
-	w.mailSyncs()
 	cloud := m.elsewhere(t)
 	settings(cloud)
 	w.newReceipt("NW-10", start.Add(21*time.Minute))
 	w.now = start.Add(30 * time.Minute)
-	if res = w.ok("watch", "--once"); strings.Contains(res.stderr, "receipt") || !strings.Contains(res.stderr, "filed 1 message") {
+	if res = w.ok("watch", "--once"); strings.Contains(res.stderr, "receipt") || !strings.Contains(res.stderr, "recorded 1 new message") {
 		t.Errorf("the watcher with an engine elsewhere said:\n%s", res.stderr)
 	}
 	if _, chats := m.sent(); len(chats) != 1 {
@@ -77,7 +75,6 @@ func TestTheWatcherReadsNewReceipts(t *testing.T) {
 	}
 
 	// With engine.tools on it may read them: a bounded round, the rest waits.
-	w.mailSyncs()
 	old := watchReceiptRound
 	watchReceiptRound = 2
 	t.Cleanup(func() { watchReceiptRound = old })

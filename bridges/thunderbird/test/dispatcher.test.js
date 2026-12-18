@@ -112,14 +112,6 @@ test("requests with missing or wrong arguments are refused as bad requests", asy
     ["get", { account: "account1", path: "INBOX" }],
     ["get", { account: "account1", path: "", id: "x" }],
     ["body", { account: "account1", path: "INBOX", id: "" }],
-    ["ensure_folder", { account: "account1" }],
-    ["ensure_folder", { account: "account1", path: "2026/../12" }],
-    ["move", { account: "account1", from: "INBOX", to: "2026/11" }],
-    ["move", { account: "account1", from: "INBOX", to: "2026/11", ids: [] }],
-    ["move", { account: "account1", from: "INBOX", to: "2026/11", ids: [7] }],
-    ["move", { account: "account1", from: "INBOX", to: "2026/11", ids: "g1" }],
-    ["move", { account: "account1", from: "", to: "2026/11", ids: ["a"] }],
-    ["move", { account: "account1", from: "INBOX", to: "2026/11", ids: Array.from({ length: 501 }, (_, i) => `m${i}@example.com`) }],
   ];
   for (const [op, args] of bad) {
     await t.test(`${op} ${JSON.stringify(args).slice(0, 80)}`, async () => {

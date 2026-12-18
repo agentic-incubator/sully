@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	scripts "github.com/agentic-incubator/sully/bridges/applemail"
 	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/bridge/applemail/applemailtest"
 )
@@ -35,12 +36,12 @@ func TestTheUsualMailFolderKeepsScriptsOn(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, ok := b.runner.(osascriptRunner); !ok || b.scriptsOff || b.launch == nil {
-			t.Errorf("%s: runner %T, scripts off %v, can open Mail %v", name, b.runner, b.scriptsOff, b.launch != nil)
+		if _, ok := b.runner.(osascriptRunner); !ok || b.scriptsOff {
+			t.Errorf("%s: runner %T, scripts off %v", name, b.runner, b.scriptsOff)
 		}
 	}
 	t.Setenv(EnvMailDir, usual)
-	if b, _ := New(Options{}); b.scriptsOff || b.launch == nil {
+	if b, _ := New(Options{}); b.scriptsOff {
 		t.Error("the usual folder given in the environment switched scripts off")
 	}
 
@@ -51,8 +52,8 @@ func TestTheUsualMailFolderKeepsScriptsOn(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, ok := b.runner.(refusingRunner); !ok || b.launch != nil {
-			t.Errorf("%s: runner %T, can open Mail %v", dir, b.runner, b.launch != nil)
+		if _, ok := b.runner.(refusingRunner); !ok {
+			t.Errorf("%s: runner %T", dir, b.runner)
 		}
 	}
 }
@@ -72,9 +73,6 @@ func TestAMadeUpMailFolderNeverReachesTheRealMail(t *testing.T) {
 		defer func() { _ = b.Close() }()
 		b.osVersion = func(context.Context) (string, error) { return "27.2", nil }
 		b.lookPath = func(string) (string, error) { return "/usr/bin/osascript", nil }
-		if b.launch != nil {
-			t.Fatal("the bridge could open the real Mail")
-		}
 		if _, ok := b.runner.(refusingRunner); !ok {
 			t.Fatalf("the bridge would run %T against the real Mail", b.runner)
 		}
@@ -83,13 +81,10 @@ func TestAMadeUpMailFolderNeverReachesTheRealMail(t *testing.T) {
 			t.Errorf("Messages: %v", err)
 		}
 		// Every request to Mail is refused, in words that say why and what to do.
-		_, err := b.EnsureFolder(ctx, applemailtest.GmailAccount, "2026/12")
+		var ping pingResult
+		err := b.runScript(ctx, scripts.Ping, struct{}{}, &ping)
 		if !errors.Is(err, bridge.ErrUnsupported) || !strings.Contains(err.Error(), EnvOsascript) {
-			t.Errorf("EnsureFolder: %v", err)
-		}
-		results, err := b.Move(ctx, []bridge.MessageRef{ref}, bridge.Folder{AccountRef: applemailtest.GmailAccount, Path: "2026/11"})
-		if !errors.Is(err, bridge.ErrUnsupported) || results != nil {
-			t.Errorf("Move: %v %v", results, err)
+			t.Errorf("ping: %v", err)
 		}
 		if _, err := b.Body(ctx, ref, 0); !errors.Is(err, bridge.ErrBodyNotLocal) {
 			t.Errorf("Body: %v", err)

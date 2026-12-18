@@ -156,20 +156,20 @@ var allowedCalls = map[string][]string{
 	"accounts.get":                           {"accountsRead"},
 	"folders.query":                          {"accountsRead"},
 	"folders.getSubFolders":                  {"accountsRead"},
-	"folders.getParentFolders":               {"accountsRead"},
-	"folders.create":                         {"accountsRead", "accountsFolders"},
 	"messages.query":                         {"accountsRead", "messagesRead"},
 	"messages.continueList":                  {"messagesRead"},
 	"messages.get":                           {"messagesRead"},
 	"messages.getFull":                       {"messagesRead"},
 	"messages.getHeaders":                    {"messagesRead"},
-	"messages.move":                          {"accountsRead", "messagesMove", "messagesRead"},
 	"messages.onNewMailReceived.addListener": {"accountsRead", "messagesRead"},
 	"messages.onMoved.addListener":           {"accountsRead", "messagesRead"},
 }
 
-// changingCalls are the only two allowed calls that change anything in Thunderbird.
-var changingCalls = set("folders.create", "messages.move")
+// changingCalls are Thunderbird functions that change mail or folders. Since 0.2.0 the add-on uses
+// none of them: TestAddonOnlyReads fails if one comes back into allowedCalls.
+var changingCalls = set("folders.create", "folders.rename", "folders.delete", "folders.move", "folders.copy",
+	"folders.update", "folders.markAsRead", "messages.move", "messages.copy", "messages.archive",
+	"messages.delete", "messages.update", "messages.import", "messages.tags.create", "messages.tags.update")
 
 // backgroundTokens is all background.js may contain, token for token.
 var backgroundTokens = strings.Fields(`import { createBridge , defaultEnv } from ./core.js ; createBridge ( messenger , defaultEnv ( ) ) . start ( ) ;`)

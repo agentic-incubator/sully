@@ -39,7 +39,7 @@ var shipped = []string{"background.js", "core.js", "manifest.json", "rules.js"}
 const HostName = "sully"
 
 // Permissions are the only permissions the add-on may ask for.
-var Permissions = []string{"accountsRead", "accountsFolders", "messagesRead", "messagesMove", "nativeMessaging"}
+var Permissions = []string{"accountsRead", "messagesRead", "nativeMessaging"}
 
 // Manifest is the part of manifest.json that sully reads.
 type Manifest struct {

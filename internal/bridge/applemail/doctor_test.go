@@ -236,8 +236,6 @@ func TestDoctorOnAnUnknownLayout(t *testing.T) {
 func TestDoctorWhenMailIsClosed(t *testing.T) {
 	f := newFixture(t, applemailtest.VariantMacOS26, nil)
 	f.runner.state.Running = false
-	launched := false
-	f.b.launch = func(context.Context) error { launched = true; return nil }
 	checks := checksByName(t, f.b)
 	want := []string{CheckAutomation, CheckRunning}
 	if got := failed(checks); strings.Join(got, "|") != strings.Join(want, "|") {
@@ -248,9 +246,6 @@ func TestDoctorWhenMailIsClosed(t *testing.T) {
 	}
 	if c := checks[CheckAutomation]; !strings.Contains(c.Detail, "Not checked") || !strings.Contains(c.Fix, "choose Allow") {
 		t.Errorf("automation check %+v", c)
-	}
-	if launched {
-		t.Error("the check opened Mail")
 	}
 }
 
@@ -299,9 +294,6 @@ func TestDoctorWhenOsascriptIsMissing(t *testing.T) {
 	}
 	defer func() { _ = b.Close() }()
 	b.osVersion = func(context.Context) (string, error) { return "27.2", nil }
-	if b.launch != nil {
-		t.Fatal("a bridge with its own osascript must not be able to open the real Mail")
-	}
 	checks := checksByName(t, b)
 	want := []string{CheckOsascript, CheckAutomation, CheckRunning}
 	if got := failed(checks); strings.Join(got, "|") != strings.Join(want, "|") {
@@ -313,12 +305,9 @@ func TestDoctorWhenOsascriptIsMissing(t *testing.T) {
 	if c := checks[CheckRunning]; !strings.Contains(c.Detail, "scripts cannot be run here") {
 		t.Errorf("running check %+v", c)
 	}
-	// Reading still works without it; only the two changes need it.
+	// Listing still works without it: the index is read directly.
 	if _, err := b.Messages(ctx, bridge.ListQuery{AccountRef: applemailtest.GmailAccount}); err != nil {
 		t.Errorf("Messages without osascript: %v", err)
-	}
-	if _, err := b.EnsureFolder(ctx, applemailtest.GmailAccount, "2026/12"); !errors.Is(err, bridge.ErrUnsupported) {
-		t.Errorf("EnsureFolder without osascript: %v", err)
 	}
 }
 
@@ -335,15 +324,13 @@ func TestDoctorStopsWithTheCaller(t *testing.T) {
 	}
 }
 
-// TestReadsNeverOpenMail: opening Mail is for the two changes only.
+// TestReadsNeverOpenMail: sully never opens Mail; reading with Mail closed just reads what is on disk.
 func TestReadsNeverOpenMail(t *testing.T) {
 	f := newFixture(t, applemailtest.VariantMacOS26, func(md *applemailtest.MailDir) {
 		md.AddMessage(applemailtest.Message{Labels: []string{"INBOX"}, NoFile: true})
 		md.ExecAccounts(`DELETE FROM ZACCOUNT`)
 	})
 	f.runner.state.Running = false
-	launched := false
-	f.b.launch = func(context.Context) error { launched = true; return nil }
 	if _, err := f.b.Accounts(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -353,9 +340,6 @@ func TestReadsNeverOpenMail(t *testing.T) {
 	_ = f.b.Doctor(ctx)
 	if _, err := f.b.Probe(ctx); err != nil {
 		t.Fatal(err)
-	}
-	if launched {
-		t.Error("a read opened Mail")
 	}
 }
 

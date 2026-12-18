@@ -161,9 +161,6 @@ func TestDiscover(t *testing.T) {
 	if n := one[int](t, db, `SELECT count(*) FROM folder WHERE account_id = ?`, again[2].ID); n != 2 {
 		t.Errorf("an account that was turned on must get its folders listed, got %d", n)
 	}
-	if len(client.Calls) != 0 {
-		t.Errorf("Discover asked the mail client to change something: %v", client.Calls)
-	}
 }
 
 func TestRunRecordsOnlyNewMail(t *testing.T) {
@@ -219,10 +216,7 @@ func TestRunRecordsOnlyNewMail(t *testing.T) {
 		t.Errorf("%d messages carry the second run's time, want 2", n)
 	}
 
-	// Reading only ever reads: no folder was made, no message moved, and no body was kept.
-	if len(w.client.Calls) != 0 {
-		t.Errorf("sync asked the mail client to change something: %v", w.client.Calls)
-	}
+	// No body was kept. (Since 0.2.0 no bridge has a way to change mail: TestTheBridgeOnlyReads.)
 	if n := one[int](t, w.db, `SELECT count(*) FROM message_fts WHERE message_fts MATCH 'reach'`); n != 0 {
 		t.Error("a word from a message body is in the search index")
 	}
@@ -241,26 +235,31 @@ func TestRunRecordsLabelsPerProvider(t *testing.T) {
 
 func TestRunFollowsAMove(t *testing.T) {
 	w := newWorld(t)
-	m := w.deliver("g", "INBOX", "mv1@example.org", "sam@northwind.example", "To be filed", 1)
+	w.deliver("g", "INBOX", "mv1@example.org", "sam@northwind.example", "To be filed", 1)
 	w.deliver("g", "INBOX", "mv2@example.org", "sam@northwind.example", "Stays put", 2)
 	w.run(t, Options{})
 
-	// The mail client moves the message, as it does when sully files it or the person drags it.
-	month, err := w.client.EnsureFolder(ctx, "g", "2026/12")
+	// The person drags the message into a month folder.
+	if !w.client.MoveByHand("mv1@example.org", "2026/12") {
+		t.Fatal("the made-up client does not have the message")
+	}
+	newRef := ""
+	page, err := w.client.Messages(ctx, bridge.ListQuery{AccountRef: "g", FolderRef: "g:2026/12"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	moved, err := w.client.Move(ctx, []bridge.MessageRef{bridge.RefOf(m)}, month)
-	if err != nil || moved[0].Err != nil {
-		t.Fatal(moved, err)
+	for _, msg := range page.Messages {
+		if msg.MessageID == "mv1@example.org" {
+			newRef = msg.Ref
+		}
 	}
 
 	// The fake client does not report a move as new mail, so the index catches up on a full read.
-	if got, want := w.run(t, Options{Full: true}), (Result{Accounts: 2, Folders: 6, Seen: 2, New: 0}); got != want {
+	if got, want := w.run(t, Options{Full: true}), (Result{Accounts: 2, Folders: 5, Seen: 2, New: 0}); got != want {
 		t.Errorf("full run = %+v, want %+v", got, want)
 	}
-	if got := one[string](t, w.db, `SELECT f.path || '|' || f.role || '|' || m.client_ref FROM message m JOIN folder f ON f.id = m.folder_id WHERE m.message_id_hdr = 'mv1@example.org'`); got != "2026/12|year_month|"+moved[0].NewRef {
-		t.Errorf("after the move the index says %q, want the month folder and the new ref %q", got, moved[0].NewRef)
+	if got := one[string](t, w.db, `SELECT f.path || '|' || f.role || '|' || m.client_ref FROM message m JOIN folder f ON f.id = m.folder_id WHERE m.message_id_hdr = 'mv1@example.org'`); newRef == "" || got != "2026/12|year_month|"+newRef {
+		t.Errorf("after the move the index says %q, want the month folder and the new ref %q", got, newRef)
 	}
 	if got := one[string](t, w.db, `SELECT f.path FROM message m JOIN folder f ON f.id = m.folder_id WHERE m.message_id_hdr = 'mv2@example.org'`); got != "INBOX" {
 		t.Errorf("the other message is now in %q", got)

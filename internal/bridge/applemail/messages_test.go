@@ -1,7 +1,6 @@
 package applemail
 
 import (
-	"context"
 	"errors"
 	"reflect"
 	"strings"
@@ -164,14 +163,9 @@ func TestAccounts(t *testing.T) {
 		f := newFixture(t, applemailtest.VariantMacOS26, nil)
 		f.b.accountsDB = f.md.AccountsDB + ".missing"
 		f.runner.state.Running = false
-		launched := false
-		f.b.launch = func(context.Context) error { launched = true; return nil }
 		got, err := f.b.Accounts(ctx)
 		if err != nil {
 			t.Fatal(err)
-		}
-		if launched {
-			t.Error("a read must never open Mail")
 		}
 		// The accounts are still listed, and what the index alone shows is still used.
 		if len(got) != 3 || got[0].Email != "" || got[0].Provider != bridge.ProviderGmail || got[1].Provider != bridge.ProviderOutlook || got[2].Provider != bridge.ProviderOther {

@@ -1,14 +1,12 @@
-// Package fake is an in-memory mail client for tests. It behaves like a bridge: it lists made-up
-// accounts, folders and messages, creates folders and moves messages, and records every change asked
-// of it so a test can assert that nothing else was ever requested.
+// Package fake is an in-memory mail client for tests. It behaves like a bridge, which only reads: it
+// lists made-up accounts, folders and messages and hands out their text. A test plays the person with
+// Deliver, MarkRead, MoveByHand and Remove; sully itself can ask it for nothing that changes mail.
 package fake
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"regexp"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -28,38 +26,7 @@ type Client struct {
 	seq      int                        // arrival counter, used as the cursor
 	nextRef  int
 	notify   chan struct{}
-
-	// Calls lists every change asked of the client, in order: "ensure <account> <path>" and, for each
-	// message of a move request, "move <account> <message-id> -> <path>".
-	Calls []string
-	// MoveCalls counts the move requests the client took, one per Move call however many messages it
-	// carried. A request refused because the client is Down is not counted, as it is not in Calls.
-	MoveCalls int
-	// Down makes every Organizer call fail with bridge.ErrClientNotRunning.
-	Down bool
-	// FailMove makes Move report an error for these Message-IDs.
-	FailMove map[string]error
-	// Habits makes an account treat a move differently, by account ref. The one habit is
-	// HabitKeepsSource. Every other move does what Exchange does on a real Mac: the message gets a
-	// new ref, its old ref no longer finds it, and Move reports the new one.
-	Habits map[string]string
-
-	// The archive pass (bridge.Archiver). Archive takes a Gmail message out of the Inbox into the
-	// folder of its label, and adds "archive <account> <message-id>" to Calls.
-	//
-	// ArchiveFail makes Archive return an error for these Message-IDs without changing anything;
-	// ArchiveAccessErr is what ArchiveAccess returns; ArchiveCalls counts Archive calls that reached
-	// the client.
-	ArchiveFail      map[string]error
-	ArchiveAccessErr error
-	ArchiveCalls     int
 }
-
-// HabitKeepsSource is Gmail through Apple Mail's scripting on macOS 27: a move only adds the
-// destination label, and the message stays in the folder it came from. Move reports that as an
-// error that is a bridge.ErrCopiedNotMoved ("labelled ... but still in ..."), as the Apple Mail
-// bridge does.
-const HabitKeepsSource = "keeps-source"
 
 type entry struct {
 	seq int
@@ -72,11 +39,10 @@ func New(client string) *Client {
 		client = bridge.ClientAppleMail
 	}
 	return &Client{
-		name:     client,
-		folders:  map[string][]bridge.Folder{},
-		bodies:   map[string]bridge.Body{},
-		notify:   make(chan struct{}, 1),
-		FailMove: map[string]error{},
+		name:    client,
+		folders: map[string][]bridge.Folder{},
+		bodies:  map[string]bridge.Body{},
+		notify:  make(chan struct{}, 1),
 	}
 }
 
@@ -204,13 +170,20 @@ func (c *Client) FolderPaths(accountRef string) []string {
 	return out
 }
 
+// yearMonth is how the Apple Mail bridge tells a month folder by its path (see applemail/folders.go).
+var yearMonth = regexp.MustCompile(`^\d{4}/(0[1-9]|1[0-2])\b`)
+
 func (c *Client) folderLocked(accountRef, path string) bridge.Folder {
 	for _, f := range c.folders[accountRef] {
 		if f.Path == path {
 			return f
 		}
 	}
-	f := bridge.Folder{AccountRef: accountRef, Ref: accountRef + ":" + path, Path: path, Role: bridge.RoleOther}
+	role := bridge.RoleOther
+	if yearMonth.MatchString(path) {
+		role = bridge.RoleYearMonth // as the real bridges tell a month folder by its path
+	}
+	f := bridge.Folder{AccountRef: accountRef, Ref: accountRef + ":" + path, Path: path, Role: role}
 	c.folders[accountRef] = append(c.folders[accountRef], f)
 	return f
 }
@@ -291,119 +264,6 @@ func (c *Client) ClientLink(messageID string) string { return "message://%3C" + 
 // NewMail implements bridge.Notifier.
 func (c *Client) NewMail(context.Context) <-chan struct{} { return c.notify }
 
-// monthFolder is what a folder sully files into looks like: a year, then a level below it ("2026/12",
-// "2026/12 Dec", "2026/December").
-var monthFolder = regexp.MustCompile(`^\d{4}/.`)
-
-// EnsureFolder implements bridge.Organizer. It creates each missing level, as a real client does. A
-// folder it creates is a year_month folder when its path looks like one; a folder that was already
-// there keeps its role, so asking for the Inbox (as an unfile does) never re-labels it.
-func (c *Client) EnsureFolder(_ context.Context, accountRef, path string) (bridge.Folder, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.Down {
-		return bridge.Folder{}, bridge.ErrClientNotRunning
-	}
-	if _, ok := c.folders[accountRef]; !ok {
-		return bridge.Folder{}, bridge.ErrNotFound
-	}
-	c.Calls = append(c.Calls, "ensure "+accountRef+" "+path)
-	existed := false
-	for _, f := range c.folders[accountRef] {
-		if f.Path == path {
-			existed = true
-		}
-	}
-	var f bridge.Folder
-	parts := strings.Split(path, "/")
-	for i := range parts {
-		f = c.folderLocked(accountRef, strings.Join(parts[:i+1], "/"))
-	}
-	if existed || !monthFolder.MatchString(path) {
-		return f, nil
-	}
-	for i := range c.folders[accountRef] {
-		if c.folders[accountRef][i].Path == path {
-			c.folders[accountRef][i].Role = bridge.RoleYearMonth
-			f = c.folders[accountRef][i]
-		}
-	}
-	return f, nil
-}
-
-// Move implements bridge.Organizer.
-func (c *Client) Move(_ context.Context, refs []bridge.MessageRef, to bridge.Folder) ([]bridge.MoveResult, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.Down {
-		return nil, bridge.ErrClientNotRunning
-	}
-	c.MoveCalls++
-	out := make([]bridge.MoveResult, 0, len(refs))
-	for _, ref := range refs {
-		res := bridge.MoveResult{Ref: ref}
-		c.Calls = append(c.Calls, "move "+ref.AccountRef+" "+ref.MessageID+" -> "+to.Path)
-		if err := c.FailMove[ref.MessageID]; err != nil {
-			res.Err = err
-			out = append(out, res)
-			continue
-		}
-		e := c.findLocked(ref)
-		switch {
-		case e == nil:
-			res.Err = bridge.ErrNotFound
-		case c.Habits[ref.AccountRef] == HabitKeepsSource:
-			if !slices.Contains(e.msg.Labels, to.Path) {
-				e.msg.Labels = append(e.msg.Labels, to.Path)
-				sort.Strings(e.msg.Labels)
-			}
-			res.Err = fmt.Errorf("%w: labelled %q but still in %s", bridge.ErrCopiedNotMoved, to.Path, c.pathLocked(e.msg.AccountRef, e.msg.FolderRef))
-		default:
-			c.nextRef++
-			e.msg.FolderRef = to.Ref
-			e.msg.Ref = strconv.Itoa(c.nextRef)
-			res.NewRef = e.msg.Ref
-		}
-		out = append(out, res)
-	}
-	return out, nil
-}
-
-// findLocked finds the message a ref points at: by its Message-ID when the ref has one (as the Apple
-// Mail bridge does; a ref gone stale after a renumbering move still finds it), else by its ref in its
-// folder.
-func (c *Client) findLocked(ref bridge.MessageRef) *entry {
-	if ref.MessageID == "" {
-		for _, e := range c.messages {
-			if ref.Ref != "" && e.msg.Ref == ref.Ref && e.msg.AccountRef == ref.AccountRef && e.msg.FolderRef == ref.FolderRef {
-				return e
-			}
-		}
-	}
-	if ref.MessageID == "" {
-		return nil
-	}
-	for _, e := range c.messages {
-		if e.msg.MessageID == ref.MessageID && e.msg.AccountRef == ref.AccountRef {
-			return e
-		}
-	}
-	return nil
-}
-
-// pathLocked names a folder of an account for an error: "the Inbox", or its path in quotes.
-func (c *Client) pathLocked(accountRef, folderRef string) string {
-	for _, f := range c.folders[accountRef] {
-		if f.Ref == folderRef {
-			if f.Role == bridge.RoleInbox {
-				return "the Inbox"
-			}
-			return strconv.Quote(f.Path)
-		}
-	}
-	return strconv.Quote(folderRef)
-}
-
 func links(body string) []string {
 	var out []string
 	for _, w := range strings.Fields(body) {
@@ -414,66 +274,7 @@ func links(body string) []string {
 	return out
 }
 
-// gmailEntryLocked finds a message of a Gmail account for the archive pass.
-func (c *Client) gmailEntryLocked(ref bridge.MessageRef) (*entry, error) {
-	for _, a := range c.accounts {
-		if a.Ref == ref.AccountRef && a.Provider != bridge.ProviderGmail {
-			return nil, fmt.Errorf("%w: only Gmail accounts need the archive pass", bridge.ErrRefused)
-		}
-	}
-	e := c.findLocked(ref)
-	if e == nil {
-		return nil, fmt.Errorf("%w: the message is not there", bridge.ErrNotFound)
-	}
-	return e, nil
-}
-
-// InboxWithLabel implements bridge.Archiver.
-func (c *Client) InboxWithLabel(_ context.Context, ref bridge.MessageRef, label string) (bool, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.Down {
-		return false, bridge.ErrClientNotRunning
-	}
-	e, err := c.gmailEntryLocked(ref)
-	if errors.Is(err, bridge.ErrNotFound) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return c.pathLocked(e.msg.AccountRef, e.msg.FolderRef) == "the Inbox" && slices.Contains(e.msg.Labels, label), nil
-}
-
-// Archive implements bridge.Archiver: the message leaves the Inbox for the folder of its label.
-func (c *Client) Archive(_ context.Context, ref bridge.MessageRef, label string) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.Down {
-		return bridge.ErrClientNotRunning
-	}
-	e, err := c.gmailEntryLocked(ref)
-	if err != nil {
-		return err
-	}
-	if c.pathLocked(e.msg.AccountRef, e.msg.FolderRef) != "the Inbox" || !slices.Contains(e.msg.Labels, label) {
-		return fmt.Errorf("%w: not in the Inbox with that label", bridge.ErrNotFound)
-	}
-	c.ArchiveCalls++
-	c.Calls = append(c.Calls, "archive "+ref.AccountRef+" "+e.msg.MessageID)
-	if err := c.ArchiveFail[e.msg.MessageID]; err != nil {
-		return err
-	}
-	e.msg.FolderRef = c.folderLocked(e.msg.AccountRef, label).Ref
-	e.msg.Labels = slices.DeleteFunc(e.msg.Labels, func(l string) bool { return l == label })
-	return nil
-}
-
-// ArchiveAccess implements bridge.Archiver.
-func (c *Client) ArchiveAccess(context.Context) error { return c.ArchiveAccessErr }
-
 var (
 	_ bridge.Bridge   = (*Client)(nil)
 	_ bridge.Notifier = (*Client)(nil)
-	_ bridge.Archiver = (*Client)(nil)
 )

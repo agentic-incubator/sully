@@ -46,13 +46,12 @@ func TestForget(t *testing.T) {
 	// Asked, and the answer is no.
 	answer(t, true)
 	no := w.sullyWith(context.Background(), "n\n", "forget", "--all")
-	if no.code != exitOK || !strings.Contains(no.stderr, "Forget everything sully knows about your mail? Your mail itself is not touched. But sully also forgets what it filed") || !strings.Contains(no.stderr, "can no longer move that mail back. And mail you moved back to the Inbox may be filed again. [y/N]") || !strings.Contains(no.stderr, "Nothing was forgotten") || w.messagesInIndex() != 3 {
+	if no.code != exitOK || !strings.Contains(no.stderr, "Forget everything sully knows about your mail? Your mail itself is not touched. [y/N]") || !strings.Contains(no.stderr, "Nothing was forgotten") || w.messagesInIndex() != 3 {
 		t.Errorf("forget answered with no: exit %d, stderr %q, %d messages left", no.code, no.stderr, w.messagesInIndex())
 	}
-	// Forgetting some mail keeps what was moved back held back, so that question does not warn of it.
 	for _, some := range [][]string{{"forget", "--sender", "*@northwind.example"}, {"forget", "--folder", "2026/12"}} {
 		no := w.sullyWith(context.Background(), "n\n", some...)
-		if no.code != exitOK || !strings.Contains(no.stderr, "can no longer move that mail back. [y/N]") || strings.Contains(no.stderr, "filed again") ||
+		if no.code != exitOK || !strings.Contains(no.stderr, "Your mail itself is not touched. [y/N]") ||
 			!strings.Contains(no.stderr, "Nothing was forgotten") || w.messagesInIndex() != 3 {
 			t.Errorf("sully %v answered with no: exit %d, stderr %q, %d messages left", some, no.code, no.stderr, w.messagesInIndex())
 		}
@@ -84,9 +83,6 @@ func TestForget(t *testing.T) {
 	w.now = start.Add(time.Hour)
 	if v := w.object(exitOK, "sync", "--json"); path(t, v, "new") != float64(3) || path(t, v, "first_sync") != false {
 		t.Errorf("the sync after forget --all = %v", v)
-	}
-	if plan := w.object(exitOK, "file", "--dry-run", "--json"); path(t, plan, "plan", "backlog") != float64(3) || path(t, plan, "plan", "due") != float64(0) {
-		t.Errorf("after forgetting and syncing again, the old mail is not the backlog: %v", plan)
 	}
 }
 

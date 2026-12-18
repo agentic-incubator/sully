@@ -113,7 +113,6 @@ type FakeAddon struct {
 	snapshots []*snapshot
 	counter   int
 	requests  []string
-	outcome   func(id string) string
 
 	run *running
 }
@@ -350,14 +349,21 @@ func (a *FakeAddon) SetVersion(version string) {
 	a.app.Addon = version
 }
 
-// SetMoveOutcome decides what happens to each message of a move. The function gets the
-// Message-ID and returns "" for an ordinary move, or one of wire.MoveCopiedNotMoved (the message
-// ends up in both folders), wire.MoveNotMoved (it stays where it was) and wire.MoveUnconfirmed
-// (it leaves and never shows up).
-func (a *FakeAddon) SetMoveOutcome(outcome func(id string) string) {
+// MoveByHand moves a message from one folder into another and announces it, as Thunderbird does
+// when the person drags mail. The add-on itself has no way to move mail since 0.2.0. It reports
+// whether the message was in the first folder.
+func (a *FakeAddon) MoveByHand(account, from, to, id string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.outcome = outcome
+	for i, m := range a.messages {
+		if m.Account == account && m.path == from && m.ID == id {
+			a.messages = append(a.messages[:i], a.messages[i+1:]...)
+			a.add(m.Message, to)
+			a.emit(wire.EventMoved, wire.MovedData{Account: account, To: to, Count: 1})
+			return true
+		}
+	}
+	return false
 }
 
 // Requests returns the names of the requests answered so far, in order.
@@ -508,10 +514,6 @@ func (a *FakeAddon) dispatch(op string, args map[string]any) (any, error) {
 		return a.opGet(args)
 	case wire.OpBody:
 		return a.opBody(args)
-	case wire.OpEnsureFolder:
-		return a.opEnsureFolder(args)
-	case wire.OpMove:
-		return a.opMove(args)
 	}
 	return nil, fail(wire.CodeUnknownOp, "The stand-in add-on does not know this request.")
 }

@@ -70,18 +70,11 @@ func durationKey(key string, field func(c *Config) *Duration) setting {
 	}
 }
 
-// settings lists every plain setting, in the order of the settings file. Filing rules ([[file.rule]])
-// are changed with AddRule and RemoveRule or by editing the file; section options and pinned merchants
-// are reached by the patterns brief.<section>.<option> and review.merchants.<merchant>.
+// settings lists every plain setting, in the order of the settings file. Section options and pinned
+// merchants are reached by the patterns brief.<section>.<option> and review.merchants.<merchant>.
 var settings = []setting{
 	listKey("accounts.use", func(c *Config) *[]string { return &c.Accounts.Use }),
 	textKey("accounts.client", func(c *Config) *string { return &c.Accounts.Client }),
-
-	durationKey("file.delay", func(c *Config) *Duration { return &c.File.Delay }),
-	textKey("file.folders", func(c *Config) *string { return &c.File.Folders }),
-	boolKey("file.keep_unread", func(c *Config) *bool { return &c.File.KeepUnread }),
-	boolKey("file.sent", func(c *Config) *bool { return &c.File.Sent }),
-	intKey("file.batch", func(c *Config) *int { return &c.File.Batch }),
 
 	durationKey("watch.poll", func(c *Config) *Duration { return &c.Watch.Poll }),
 	durationKey("watch.idle_poll", func(c *Config) *Duration { return &c.Watch.IdlePoll }),
@@ -162,25 +155,6 @@ var settings = []setting{
 	textKey("embed.at", func(c *Config) *string { return &c.Embed.At }),
 	textKey("embed.until", func(c *Config) *string { return &c.Embed.Until }),
 
-	{"archive.every",
-		func(c *Config) string { return c.Archive.Every },
-		func(c *Config, v string) error {
-			c.Archive.Every = strings.ToLower(strings.TrimSpace(v))
-			// A day that only made sense for the old cadence ("tue" for weekly, then monthly) goes back
-			// to the new cadence's default instead of making the change fail.
-			if !c.Archive.dayFits() {
-				c.Archive.Day = ""
-			}
-			return nil
-		},
-	},
-	textKey("archive.at", func(c *Config) *string { return &c.Archive.At }),
-	{"archive.day",
-		func(c *Config) string { return c.Archive.Day },
-		func(c *Config, v string) error { c.Archive.Day = strings.ToLower(strings.TrimSpace(v)); return nil },
-	},
-	intKey("archive.batch", func(c *Config) *int { return &c.Archive.Batch }),
-
 	listKey("review.skip", func(c *Config) *[]string { return &c.Review.Skip }),
 	textKey("review.currency", func(c *Config) *string { return &c.Review.Currency }),
 
@@ -249,6 +223,9 @@ func (c *Config) apply(key, value string) error {
 	if isEmailKey(key) {
 		return ErrNoEmailDelivery
 	}
+	if isRetiredKey(key) {
+		return errRetired
+	}
 	if s, ok := findSetting(key); ok {
 		return s.set(c, value)
 	}
@@ -292,6 +269,9 @@ func (c *Config) apply(key, value string) error {
 func (c Config) Get(key string) (string, error) {
 	if isEmailKey(key) {
 		return "", ErrNoEmailDelivery
+	}
+	if isRetiredKey(key) {
+		return "", errRetired
 	}
 	if s, ok := findSetting(key); ok {
 		return s.get(&c), nil
@@ -341,30 +321,10 @@ func sortedKeys(set map[string]bool) []string {
 	return out
 }
 
-// AddRule appends a filing rule, after checking it. Rules are checked in order, so a new rule only
-// applies to mail no earlier rule matched.
-func (c *Config) AddRule(r Rule) error {
-	if err := r.Validate(); err != nil {
-		return fmt.Errorf("filing rule: %w", err)
-	}
-	c.File.Rules = append(c.File.Rules, r)
-	return nil
-}
-
-// RemoveRule removes the filing rule at position n, counting from 1 as `sully config get` shows them.
-func (c *Config) RemoveRule(n int) error {
-	if n < 1 || n > len(c.File.Rules) {
-		return fmt.Errorf("there is no filing rule %d: there are %d", n, len(c.File.Rules))
-	}
-	c.File.Rules = append(c.File.Rules[:n-1:n-1], c.File.Rules[n:]...)
-	return nil
-}
-
 // clone copies the settings deeply enough that changing the copy never changes the original.
 func (c Config) clone() Config {
 	out := c
 	out.Accounts.Use = cloneList(c.Accounts.Use)
-	out.File.Rules = append([]Rule(nil), c.File.Rules...)
 	out.Brief.Skip = cloneList(c.Brief.Skip)
 	out.Brief.Deliver = cloneList(c.Brief.Deliver)
 	out.Brief.Order = Order(cloneList(c.Brief.Order))

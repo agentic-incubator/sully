@@ -1,13 +1,13 @@
 // sully companion: everything the add-on can do.
 //
 // It keeps one connection open to the sully program on this computer and answers its requests.
-// A request names one of eight operations (see OPS in rules.js); anything else is refused.
+// A request names one of six operations (see OPS in rules.js), all of them reads; anything else is
+// refused.
 //
 //   reading   ping, accounts, folders, list, get, body
-//   changing  ensure_folder (create a month folder), move (move mail into a folder)
 //
-// There is no code here to send, write, delete, archive, tag, flag or mark mail, to rename, move or
-// delete folders, or to reach the network. The Go test in this folder reads this file and fails if
+// There is no code here to send, write, move, delete, archive, tag, flag or mark mail, to create,
+// rename, move or delete folders, or to reach the network. The Go test in this folder reads this file and fails if
 // any of that appears, or if it uses a Thunderbird function that is not on a short list.
 //
 // To keep that check simple and complete this file holds to plain JavaScript: Thunderbird is only
@@ -19,13 +19,10 @@
 import {
   BODY_BUDGET,
   DEFAULT_LIMIT,
-  DEFAULT_WAIT,
   FRAME_LIMIT,
   HOST,
   MAX_ID,
   MAX_LIMIT,
-  MAX_MOVE,
-  MAX_WAIT,
   OPS,
   PROTOCOL,
   REPLY_BUDGET,
@@ -33,12 +30,9 @@ import {
   cleanPath,
   clip,
   compareItems,
-  creationProblem,
   cutToBudget,
-  destinationProblem,
   fail,
   isAfter,
-  isMonthPath,
   levelsOf,
   listable,
   pickHeaders,
@@ -50,7 +44,6 @@ import {
 
 const RETRY_DELAYS = [1000, 2000, 5000, 15000, 30000];
 const STABLE_AFTER = 5000;
-const CONFIRM_STEP = 400;
 const MAX_SNAPSHOTS = 3;
 const MAX_REMEMBERED = 20000;
 const MAX_MOVED = 5000;
@@ -183,12 +176,6 @@ export function createBridge(api, env) {
     if (op === "body") {
       return body(args);
     }
-    if (op === "ensure_folder") {
-      return ensureFolder(args);
-    }
-    if (op === "move") {
-      return move(args);
-    }
     throw fail("unknown_op", "The sully add-on does not know this request, so it refused it.");
   }
 
@@ -210,16 +197,6 @@ export function createBridge(api, env) {
 
   function wholeNumber(value, fallback) {
     return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : fallback;
-  }
-
-  function needIds(value) {
-    if (!Array.isArray(value) || value.length === 0 || value.length > MAX_MOVE) {
-      throw fail("bad_request", "A move needs between 1 and " + String(MAX_MOVE) + " messages.");
-    }
-    for (const id of value) {
-      needText(id, "a message id", MAX_ID);
-    }
-    return [...new Set(value)];
   }
 
   function keyOf(account, path, id) {
@@ -267,11 +244,6 @@ export function createBridge(api, env) {
   async function findFolder(accountId, path) {
     const hits = await api.folders.query({ accountId, path: "/" + path });
     return hits.find((f) => isReal(f, accountId) && cleanPath(f.path) === path) || null;
-  }
-
-  async function childOf(accountId, parentId, name, path) {
-    const children = await api.folders.getSubFolders(parentId, false);
-    return children.find((f) => isReal(f, accountId) && (f.name === name || cleanPath(f.path) === path)) || null;
   }
 
   // scan shows every message of a folder (from a date on, when one is given) to visit.
@@ -335,22 +307,6 @@ export function createBridge(api, env) {
       page = await api.messages.continueList(page.id);
     }
     throw fail("not_found", "That message is not in this folder in Thunderbird any more.");
-  }
-
-  // locate finds, in one pass over a folder, Thunderbird's ids for the wanted Message-IDs.
-  async function locate(folder, ids) {
-    const wanted = new Set(ids);
-    const found = new Map();
-    await scan(folder.id, 0, (header) => {
-      if (wanted.has(header.headerMessageId)) {
-        found.set(header.headerMessageId, (found.get(header.headerMessageId) || []).concat([header.id]));
-      }
-    });
-    return found;
-  }
-
-  async function present(folder, ids) {
-    return new Set((await locate(folder, ids)).keys());
   }
 
   // ---- reading ----
@@ -548,142 +504,6 @@ export function createBridge(api, env) {
     const text = cutToBudget(plain.join(NEWLINE), BODY_BUDGET);
     const marked = cutToBudget(html.join(NEWLINE), BODY_BUDGET);
     return { plain: text.text, html: marked.text, truncated: text.cut || marked.cut };
-  }
-
-  // ---- the two changes ----
-
-  // ensureFolder answers the folder at a path. A folder that is already there is simply returned.
-  // A missing one is created, one level at a time, only when it is a month folder.
-  async function ensureFolder(args) {
-    const account = needText(args.account, "account", 200);
-    const path = needPath(args.path, "path");
-    const owner = await requireAccount(account);
-    const existing = await findFolder(account, path);
-    if (existing) {
-      return { folder: wireFolder(existing), created: false };
-    }
-    if (!isMonthPath(path)) {
-      throw fail("not_found", "This folder is not in Thunderbird, and sully only creates month folders such as 2026/12.");
-    }
-    let parent = owner.rootFolder;
-    let above = [];
-    let walked = "";
-    let created = false;
-    for (const name of levelsOf(path)) {
-      walked = walked === "" ? name : walked + "/" + name;
-      let child = await childOf(account, parent.id, name, walked);
-      if (!child) {
-        const problem = creationProblem(path, above);
-        if (problem !== "") {
-          throw fail("refused", problem);
-        }
-        try {
-          child = await api.folders.create(parent.id, name);
-          created = true;
-        } catch (e) {
-          // Thunderbird says "already exists" when something else made it a moment ago.
-          child = await childOf(account, parent.id, name, walked);
-          if (!child) {
-            throw fail("failed", "Thunderbird could not create the folder " + walked + ": " + toError(e).message);
-          }
-        }
-      }
-      above = above.concat(child.specialUse || []);
-      parent = child;
-    }
-    return { folder: wireFolder(parent), created };
-  }
-
-  // confirm waits until Thunderbird shows where the messages are after a move. A move answers
-  // nothing, and Thunderbird copies instead of moving when it cannot remove the original, so sully
-  // looks in both folders itself.
-  async function confirm(account, source, dest, to, ids, since, wait) {
-    const deadline = env.now() + wait;
-    let inSource = new Set();
-    let inDest = new Set();
-    for (;;) {
-      const open = ids.filter((id) => !(moved.get(keyOf(account, to, id)) >= since));
-      if (open.length === 0) {
-        break;
-      }
-      inSource = await present(source, open);
-      inDest = await present(dest, open);
-      if (open.every((id) => !inSource.has(id) && inDest.has(id))) {
-        break;
-      }
-      if (env.now() >= deadline) {
-        break;
-      }
-      await env.sleep(CONFIRM_STEP);
-    }
-    return { inSource, inDest };
-  }
-
-  // move moves messages from one folder into another and reports on each one.
-  async function move(args) {
-    const account = needText(args.account, "account", 200);
-    const from = needPath(args.from, "from");
-    const to = needPath(args.to, "to");
-    const ids = needIds(args.ids);
-    const restore = args.restore === true;
-    const wait = Math.min(wholeNumber(args.wait_ms, DEFAULT_WAIT), MAX_WAIT);
-    await requireAccount(account);
-    const dest = await findFolder(account, to);
-    if (!dest) {
-      throw fail("not_found", "The folder to move into is not in Thunderbird.");
-    }
-    const parents = await api.folders.getParentFolders(dest.id, false);
-    const above = parents.filter((f) => f.isRoot !== true).flatMap((f) => f.specialUse || []);
-    const problem = destinationProblem({ path: to, special: dest.specialUse || [], above }, restore);
-    if (problem !== "") {
-      throw fail("refused", problem);
-    }
-    if (from === to) {
-      const there = await present(dest, ids);
-      return { results: ids.map((id) => (there.has(id) ? { id, ok: true, note: "already_there" } : missing(id))) };
-    }
-    const source = await findFolder(account, from);
-    if (!source) {
-      throw fail("not_found", "The folder the mail is in is not in Thunderbird any more.");
-    }
-    const found = await locate(source, ids);
-    const asked = ids.filter((id) => found.has(id));
-    const since = env.now();
-    let trouble = "";
-    if (asked.length > 0) {
-      try {
-        await api.messages.move([...found.values()].flat(), dest.id);
-      } catch (e) {
-        trouble = toError(e).message;
-      }
-    }
-    const state = await confirm(account, source, dest, to, asked, since, wait);
-    const others = ids.filter((id) => !found.has(id));
-    const already = others.length > 0 ? await present(dest, others) : new Set();
-    return {
-      results: ids.map((id) => {
-        if (!found.has(id)) {
-          return already.has(id) ? { id, ok: true, note: "already_there" } : missing(id);
-        }
-        const told = moved.get(keyOf(account, to, id)) >= since;
-        const stayed = state.inSource.has(id);
-        const arrived = state.inDest.has(id);
-        if (told || (!stayed && arrived)) {
-          return { id, ok: true };
-        }
-        if (stayed && arrived) {
-          return { id, ok: false, code: "copied_not_moved", message: "Thunderbird copied this message instead of moving it: it is in both folders." };
-        }
-        if (stayed) {
-          return { id, ok: false, code: "not_moved", message: trouble === "" ? "Thunderbird did not move this message." : "Thunderbird did not move this message: " + trouble };
-        }
-        return { id, ok: false, code: "unconfirmed", message: "This message left its folder but has not shown up in the new one yet." };
-      }),
-    };
-  }
-
-  function missing(id) {
-    return { id, ok: false, code: "not_found", message: "This message is not in that folder in Thunderbird any more." };
   }
 
   // ---- what Thunderbird tells the add-on ----

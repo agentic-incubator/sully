@@ -405,25 +405,19 @@ func (mb *mailbox) filing() {
 		id := mb.id(messageID)
 		account := strings.SplitN(mb.refOf(id), ":", 2)[0]
 		from := mb.folderOf(id)
-		logID, err := mb.db.LogFiling(ctx, id, from, to, ago(requested))
-		if err != nil {
-			mb.t.Fatal(err)
-		}
+		old := storetest.OldFiling{MessageID: id, From: from, To: to, Requested: ago(requested)}
 		if !confirm {
-			if err := mb.db.FailFiling(ctx, logID, "the mail client was closed"); err != nil {
-				mb.t.Fatal(err)
-			}
+			old.Error = "the mail client was closed"
+			storetest.Filed(mb.t, mb.db, old)
 			return
 		}
-		if err := mb.db.ConfirmFiling(ctx, logID, ago(requested-time.Minute)); err != nil {
-			mb.t.Fatal(err)
-		}
+		old.Confirmed = ago(requested - time.Minute)
 		if undone > 0 {
-			if err := mb.db.MarkUndone(ctx, logID, ago(undone)); err != nil {
-				mb.t.Fatal(err)
-			}
+			old.Undone = ago(undone)
+			storetest.Filed(mb.t, mb.db, old)
 			return
 		}
+		storetest.Filed(mb.t, mb.db, old)
 		if err := mb.db.MessageMoved(ctx, id, mb.folders[account+":"+to].ID, "moved-"+messageID); err != nil {
 			mb.t.Fatal(err)
 		}

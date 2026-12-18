@@ -1,5 +1,5 @@
-// Command sully reads, briefs and organizes your Gmail and Outlook mail through the copy that Apple Mail
-// or Thunderbird keeps on your computer. It files mail into Year/Month folders and never sends anything.
+// Command sully reads and briefs your Gmail and Outlook mail through the copy that Apple Mail
+// or Thunderbird keeps on your computer. It only reads: it never sends, moves or changes mail.
 //
 // The layout of this package: main.go starts a command, commands.go lists them, app.go opens what a
 // command needs (settings, sully's index, the mail app), and every command lives in a file of its own.
@@ -144,7 +144,7 @@ const usageColumn = 31
 
 // usageText is the help for the whole program, built from the commands.
 func usageText() string {
-	text := "sully: reads, briefs and organizes your mail through Apple Mail or Thunderbird. Never sends.\n\nUsage:\n"
+	text := "sully: reads and briefs your mail through Apple Mail or Thunderbird. It never changes your mail.\n\nUsage:\n"
 	for _, c := range registry() {
 		for _, l := range c.usage {
 			if len(l.form) > usageColumn { // too long for the column: what it does goes on the next line

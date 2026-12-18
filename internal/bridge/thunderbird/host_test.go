@@ -304,9 +304,11 @@ func TestHostRefusesRequestsThatAreNotOnTheList(t *testing.T) {
 		{wire.Request{ID: 4, Op: "update"}, wire.CodeUnknownOp},
 		{wire.Request{ID: 5, Op: ""}, wire.CodeUnknownOp},
 		{wire.Request{ID: 6, Op: "MOVE"}, wire.CodeUnknownOp},
-		{wire.Request{ID: 7, Op: wire.OpMove, Args: json.RawMessage(`{"account":"account1","from":"INBOX","to":"Trash","ids":["a@example.com"]}`)}, wire.CodeRefused},
-		{wire.Request{ID: 8, Op: wire.OpMove, Args: json.RawMessage(`{"account":"account1","from":"INBOX","to":"2026/12","ids":[]}`)}, wire.CodeBadRequest},
-		{wire.Request{ID: 9, Op: wire.OpEnsureFolder, Args: json.RawMessage(`{"account":"account1","path":"../x"}`)}, wire.CodeBadRequest},
+		// The two requests that changed mail until 0.2.0, refused even when well formed, so an add-on
+		// from 0.1.1, which could still obey them, never gets one.
+		{wire.Request{ID: 7, Op: "move", Args: json.RawMessage(`{"account":"account1","from":"INBOX","to":"2026/12","ids":["a@example.com"]}`)}, wire.CodeUnknownOp},
+		{wire.Request{ID: 8, Op: "move", Args: json.RawMessage(`{"account":"account1","from":"2026/12","to":"INBOX","ids":["a@example.com"],"restore":true}`)}, wire.CodeUnknownOp},
+		{wire.Request{ID: 9, Op: "ensure_folder", Args: json.RawMessage(`{"account":"account1","path":"2026/12"}`)}, wire.CodeUnknownOp},
 		{wire.Request{ID: 10, Op: wire.OpList, Args: json.RawMessage(`[1]`)}, wire.CodeBadRequest},
 	}
 	for _, r := range refused {

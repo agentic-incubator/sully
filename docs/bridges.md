@@ -8,9 +8,8 @@ that does this is called a **bridge**.
 - On Linux, and on a Mac that uses it, the bridge is for **Thunderbird**. The second part of this
   page is about that one.
 
-Both bridges can ask the mail program for the same two changes and no others: "create this folder"
-and "move this message". The Apple Mail bridge has one more, used only for Gmail and only when you
-turn it on: "archive a message sully filed" (the [archive pass](filing.md#gmail-in-apple-mail-the-archive-pass)).
+Both bridges only read. Neither can ask the mail program to change anything: no new folders, no
+moves, no archiving. (sully 0.1.x filed mail into month folders; 0.2.0 stopped.)
 
 > **Today (December 2026).** Both bridges are built, and every command works through either one.
 > The Apple Mail bridge has now been run with the real Apple Mail on macOS 27: reading works, filing
@@ -47,10 +46,10 @@ On this page:
     |                                       - the index (who, when, subject, folder)
     |                                       - one file per downloaded message
     |
-    |   asks, in two ways only
-    +------------------------------>  Mail  ------>  Gmail / Outlook
-          1. "create this folder"            Mail syncs the change,
-          2. "move this message"             as if you had done it by hand
+    |   asks, to read only
+    +------------------------------>  Mail
+          "which accounts are there?"
+          "what does this message say?" (when Mail has not saved it to disk)
 ```
 
 **Reading.** Mail keeps a list of every message in a file called the Envelope Index. sully opens
@@ -58,37 +57,19 @@ that file in read-only mode, so it cannot change it even by mistake. This is how
 sender, date, subject and folder of each message. When sully needs the words of one message, it reads
 the file Mail saved for it. The words are held in memory only and are never written to disk.
 
-**Changing.** sully can ask Mail for two things: create a folder, and move a message into a folder.
-If you turn on the archive pass, it can also archive a Gmail message it filed. It asks through eight
-small scripts that live in `bridges/applemail/`. macOS
-runs them with its built-in `osascript` program. Mail then syncs the change to Gmail or Outlook.
+**Asking Mail.** For the few things the files do not hold, sully asks Mail through three small
+scripts that live in `bridges/applemail/` (accounts, body and ping). macOS runs them with its built-in
+`osascript` program. Each one only reads.
 
-One of them is different. On Outlook (Exchange) accounts, a folder made by Mail's scripting stays
-on your Mac and never reaches Outlook. So there sully creates a missing month folder the way you
-would: it picks the parent folder in Mail's sidebar, chooses **Mailbox > New Mailbox**, checks that
-the window says the folder will go in the right place, types the one name, and clicks OK. Then it
-checks in Mail's index that exactly that folder appeared and nothing else. If anything does not
-match, it cancels the window, creates nothing, and stops filing. This needs one more permission
-(below), and only when a new month folder is needed.
-
-**Archiving, for Gmail only.** Mail's scripting can only add a label to a Gmail message, so a Gmail
-message sully files stays in the Inbox too. The archive pass (`sully archive`, off unless you turn it
-on) takes such a message out of the Inbox the way you would: it opens the message in its own window
-and chooses **Message > Archive** from Mail's menu, through System Events. It does that for one
-message at a time, only for mail sully filed, and checks in Mail's index afterwards that only that
-message left the Inbox and that it kept its month label. Two more small scripts do this; a test
-(`TestArchiveScripts`) checks they can click that one menu item and nothing else. It needs the same
-permissions as the New Mailbox script (below).
-
-**What it can never do.** No script can send, reply, forward, delete, flag, or mark a message as
-read. A test called `TestNeverSends` reads every script on every build and fails if one of those
-words appears, or if a script does anything outside a short allowed list. The New Mailbox script has
-its own test, `TestMenuScripts`: it may reach only the New Mailbox menu item and the window's OK and
-Cancel buttons, and click OK only once.
+**What it can never do.** sully never changes your mail: no script can send, reply, forward, delete,
+flag, mark, label, move or archive a message, or make a folder. A test called `TestNeverSends` reads
+every script on every build and fails if a script is added, if one names a word that changes mail,
+or if it does anything outside a short allowed list. Until 0.2.0 sully also filed mail into month
+folders; that is gone.
 
 ## The permissions
 
-macOS protects your mail. sully needs you to say yes twice, and once more if you file Outlook mail or turn on the archive pass. Both usually go to **the app that runs
+macOS protects your mail. sully needs you to say yes twice. Both usually go to **the app that runs
 sully**, not to sully by name: Terminal when you type sully commands there, or the agent app (for
 example a desktop AI app) when an agent runs sully for you. Each app that runs sully needs its own
 yes. For the background jobs, Full Disk Access can go to the `sully` program alone: see
@@ -110,7 +91,7 @@ Shortcut, typed in Terminal:
 open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles"
 ```
 
-### 2. Automation: lets sully ask Mail to create folders and move mail
+### 2. Automation: lets sully ask Mail what it holds
 
 The first time sully asks Mail for something, macOS shows a box: *"Terminal" wants access to control
 "Mail"*. Choose **Allow**.
@@ -127,61 +108,11 @@ Shortcut:
 open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Automation"
 ```
 
-### 3. Accessibility: only for Outlook folders
-
-sully needs this only to create a new month folder on an Outlook (Exchange) account, through Mail's
-New Mailbox command. It lets the app that runs sully use the menus of other apps. Moving mail, and
-everything on Gmail, works without it.
-
-1. Open **System Settings**.
-2. Go to **Privacy & Security**, then **Accessibility**. (On macOS 27 it may be listed under
-   **Device Control and Data Access**.)
-3. Switch on the app that runs sully. Use the **+** button if it is not in the list.
-4. Quit that app and open it again.
-
-The first time, macOS may also ask whether that app may control **System Events**. Choose **Allow**.
-
-Shortcut:
-
-```
-open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
-```
-
-While sully creates the folder, Mail comes to the front for a moment, the parent folder is selected
-in its sidebar, and its New Mailbox window opens and closes. Leave Mail open with its main window
-showing. sully puts the sidebar selection back afterwards when Mail can say what it was; sometimes it
-can't, and then a different folder stays selected. If creating a folder fails, the watcher waits an
-hour before trying the New Mailbox window again for that account, so Mail is not pulled to the front
-every few minutes.
-
-Not tried yet: the background watcher (launchd) creating an Outlook folder. There the Accessibility
-switch is probably needed for the `sully` program itself, as with Full Disk Access below.
-
-### 4. The archive pass: System Events and Accessibility
-
-`sully archive` needs these too, for Gmail in Apple Mail. Choosing a menu item in Mail goes through
-System Events, so macOS asks twice. If you already allowed them for Outlook folders, nothing more is
-needed:
-
-- **Automation for System Events.** The first time, macOS asks whether the app that runs sully may
-  control System Events. Choose **OK**. If you said no: **System Settings**, **Privacy & Security**,
-  **Automation**, find that app, and switch on **System Events** under it.
-- **Accessibility.** In **System Settings**, **Privacy & Security**, **Accessibility**, switch on the
-  app that runs sully (use **+** to add it if it is not listed). Shortcut:
-
-  ```
-  open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
-  ```
-
-For the scheduled archive pass, launchd starts `sully` itself, so these most likely go to the `sully`
-program, as Full Disk Access does below. That has not been tried on a real Mac yet. `sully doctor`
-checks both and says which is missing.
-
 ### When sully runs in the background
 
 `sully schedule install` sets up two background jobs for your Mac's own job runner, launchd: the
 watcher (`sully watch`) and the brief (`sully brief --scheduled`). They run as you, only while you
-are signed in. (The watcher files mail.) launchd starts the `sully` program itself, not Terminal or any other app. So for these
+are signed in. launchd starts the `sully` program itself, not Terminal or any other app. So for these
 jobs, macOS asks about **the `sully` program alone**, and you can give Full Disk Access to it instead
 of to a whole app:
 

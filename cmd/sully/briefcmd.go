@@ -304,8 +304,6 @@ func briefNow(ctx context.Context, a *app, f briefFlags) error {
 		LastScheduled: func(ctx context.Context) (time.Time, error) { return lastBriefEnd(ctx, db, true) },
 		Purchases:     db.PurchasesBetween,
 		Logf:          func(format string, args ...any) { a.errf(format+"\n", args...) },
-		// Kept (what each filing rule kept in the Inbox in the window) is left out: the filer counts what
-		// its rules keep in the whole Inbox, not in a span of time, so there is no honest number to give.
 	}
 	// Message text is read only for an engine that may be given it: one on this computer, or any other
 	// once the person turned engine.tools on. That is the rule `sully ask` goes by.

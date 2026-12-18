@@ -13,7 +13,7 @@ import (
 )
 
 // The checker below reads every script sully can hand to osascript and fails unless it can prove the
-// script only reads, creates a mailbox, or moves a message. It works in two directions at once:
+// script only reads. It works in two directions at once:
 //
 //   - a deny-list of words that must never appear (send, delete, reply, forward, ...), and
 //   - an allow-list: every property, method, object key and global a script uses must be on a short
@@ -118,8 +118,8 @@ func isIdentStart(c byte) bool {
 // Words that must not appear anywhere in a script, as an identifier or inside a string, whatever the
 // letter case. Each is something sully must never do or a way to run something else.
 var deniedWords = []string{
-	// changing or sending mail
-	"send", "delete", "reply", "replyall", "forward", "redirect", "bounce", "duplicate", "outgoing",
+	// changing or sending mail (since 0.2.0 a script may not even move a message or make a mailbox)
+	"move", "push", "make", "archive", "send", "delete", "reply", "replyall", "forward", "redirect", "bounce", "duplicate", "outgoing",
 	"outgoingmessage", "outgoingmessages", "recipient", "torecipients", "ccrecipients", "bccrecipients",
 	"readstatus", "flaggedstatus", "junkmailstatus", "deletedstatus", "flagindex", "backgroundcolor",
 	"checkfornewmail", "synchronize", "importmailmbox", "performmailactionwithmessages", "rule", "rules",
@@ -152,14 +152,14 @@ var allowedGlobals = set("Application", "JSON", "Date", "Number", "String", "Boo
 // Everything that may follow a dot.
 var allowedMembers = set(
 	// Mail: the application
-	"running", "applicationVersion", "accounts", "move", "Mailbox",
-	// Mail: accounts, mailboxes, messages (reads, lookups by id or name, and the one assignable property)
+	"running", "applicationVersion", "accounts",
+	// Mail: accounts, mailboxes, messages (reads and lookups by id or name; nothing may be set)
 	"byId", "byName", "exists", "id", "name", "emailAddresses", "accountType", "serverName", "enabled",
-	"mailboxes", "messages", "content", "mailbox", "push",
+	"mailboxes", "messages", "content",
 	// plain JavaScript
 	"length", "parse", "stringify", "now", "isInteger", "split", "slice", "join", "concat", "message", "errorNumber",
-	// fields of the JSON request and of the scripts' own result objects
-	"accountId", "path", "source", "destination", "ids", "timeout", "maxChars", "code",
+	// fields of the JSON request (reading m.mailbox is a read; setting it is refused below)
+	"accountId", "mailbox", "maxChars",
 )
 
 // Keys the scripts may use in object literals: their own result shapes, plus the two that are
@@ -170,7 +170,7 @@ var allowedKeys = set(
 )
 
 // What may follow "Mail.".
-var allowedMailVerbs = set("running", "applicationVersion", "accounts", "move", "Mailbox")
+var allowedMailVerbs = set("running", "applicationVersion", "accounts")
 
 var assignmentOps = set("=", "+=", "-=", "*=", "/=", "%=", "**=", "<<=", ">>=", "&=", "|=", "^=", "&&=", "||=", "??=", "++", "--")
 
@@ -313,33 +313,18 @@ func checkScript(name, src string) []string {
 				if !allowedMembers[t.text] {
 					bad(t, ".%s is not on the list of things a script may use", t.text)
 				}
-				if next.kind == "punct" && assignmentOps[next.text] && (t.text != "mailbox" || next.text != "=") {
-					bad(t, "assigning to .%s is not allowed; the only property a script may set is a message's mailbox", t.text)
+				if next.kind == "punct" && assignmentOps[next.text] {
+					bad(t, "assigning to .%s is not allowed; a script may not set anything", t.text)
 				}
 				switch t.text {
-				case "push":
-					// Only: <account>.mailboxes.push(Mail.Mailbox({...}))
-					ok := is(i-2, "ident", "mailboxes") && is(i-3, "punct", ".") &&
-						is(i+1, "punct", "(") && is(i+2, "ident", "Mail") && is(i+3, "punct", ".") && is(i+4, "ident", "Mailbox") && is(i+5, "punct", "(")
-					if !ok {
-						bad(t, ".push is only allowed as <account>.mailboxes.push(Mail.Mailbox({...}))")
-					}
-				case "Mailbox":
-					if !is(i-2, "ident", "Mail") || !is(i-4, "ident", "push") {
-						bad(t, "Mail.Mailbox is only allowed inside <account>.mailboxes.push(...)")
-					}
-				case "move":
-					if !is(i-2, "ident", "Mail") || !is(i+1, "punct", "(") {
-						bad(t, ".move is only allowed as Mail.move(message, {to: mailbox})")
-					}
 				case "messages":
 					// Never list or filter a mailbox: only look one message up by its number.
 					if !is(i+1, "punct", ".") || !is(i+2, "ident", "byId") {
 						bad(t, ".messages must be followed by .byId(...)")
 					}
 				case "mailboxes":
-					if !is(i+1, "punct", ".") || (!is(i+2, "ident", "byName") && !is(i+2, "ident", "push")) {
-						bad(t, ".mailboxes must be followed by .byName(...) or .push(...)")
+					if !is(i+1, "punct", ".") || !is(i+2, "ident", "byName") {
+						bad(t, ".mailboxes must be followed by .byName(...)")
 					}
 				}
 			case next.kind == "punct" && next.text == ":" && (is(i-1, "punct", "{") || is(i-1, "punct", ",")):
@@ -377,11 +362,12 @@ func checkScript(name, src string) []string {
 	return problems
 }
 
-// TestNeverSends is the guard AGENTS.md names: every script sully can run against Mail may only read,
-// create a mailbox, or move a message.
+// TestNeverSends is the guard AGENTS.md names: every script sully can run against Mail only reads.
+// The scripts are exactly these three: one that says whether Mail answers, one that lists the
+// accounts, and one that reads a message's text. A new script must be added here on purpose.
 func TestNeverSends(t *testing.T) {
 	names := scripts.Names()
-	want := []string{scripts.Accounts, scripts.Body, scripts.EnsureMailbox, scripts.Move, scripts.Ping}
+	want := []string{scripts.Accounts, scripts.Body, scripts.Ping}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Fatalf("embedded scripts are %v, want exactly %v: a new script must be added here on purpose", names, want)
 	}
@@ -392,16 +378,11 @@ func TestNeverSends(t *testing.T) {
 			}
 		})
 	}
-
-	// Which scripts may change anything: only these two, and each only in its one way.
-	changes := map[string]string{scripts.EnsureMailbox: ".mailboxes.push(", scripts.Move: "Mail.move("}
 	for _, name := range names {
-		src := stripComments(scripts.MustSource(name))
-		compact := strings.Join(strings.Fields(src), "")
-		for _, marker := range []string{".push(", "Mail.move(", ".mailbox="} {
-			allowed := changes[name] != "" && (strings.Contains(changes[name], marker) || name == scripts.Move && marker == ".mailbox=")
-			if strings.Contains(compact, marker) && !allowed {
-				t.Errorf("%s.js is a read-only script but contains %q", name, marker)
+		compact := strings.Join(strings.Fields(stripComments(scripts.MustSource(name))), "")
+		for _, marker := range []string{".push(", "Mail.move(", "Mail.make(", ".mailbox=", "archive"} {
+			if strings.Contains(compact, marker) {
+				t.Errorf("%s.js may only read but contains %q", name, marker)
 			}
 		}
 	}
@@ -437,8 +418,10 @@ func TestNeverSendsCatchesBadScripts(t *testing.T) {
 		{"send", "  m.send();", `"send" is never allowed`},
 		{"send on a new message", "  var o = Mail.OutgoingMessage({ subject: 'x' });", `"OutgoingMessage" is never allowed`},
 		{"push onto outgoing messages", "  Mail.outgoingMessages.push(m);", `"outgoingMessages" is never allowed`},
-		{"push onto something else", "  acct.messages.push(m);", ".push is only allowed as"},
-		{"push a non-mailbox", "  acct.mailboxes.push(m);", ".push is only allowed as"},
+		{"push onto something else", "  acct.messages.push(m);", `"push" is never allowed`},
+		{"make a mailbox", "  acct.mailboxes.push(Mail.Mailbox({ name: '2026' }));", `"push" is never allowed`},
+		{"move a message", "  Mail.move(m, { to: box });", `"move" is never allowed`},
+		{"set a message's mailbox", "  m.mailbox = box;", "assigning to .mailbox is not allowed"},
 		{"delete verb", "  Mail.delete(m);", `"delete" is never allowed`},
 		{"delete keyword", "  delete m.name;", `"delete" is never allowed`},
 		{"reply", "  m.reply({ openingWindow: false });", `"reply" is never allowed`},
@@ -483,14 +466,14 @@ func TestNeverSendsCatchesBadScripts(t *testing.T) {
 		{"regular expression", "  var y = 'a'.split(/a/);", "regular expressions are not allowed"},
 		{"string escape", "  var y = 'se\\x6ed';", "escapes in strings are not allowed"},
 		{"forbidden word in a string", "  var y = Mail.make({ new: 'outgoing message' });", `the word "outgoing" may not appear in a string`},
-		{"make", "  Mail.make({ ok: 1 });", "Mail.make is not on the list"},
+		{"make", "  Mail.make({ ok: 1 });", `"make" is never allowed`},
 		{"unknown object key", "  var o = { withProperties: 1 };", `the object key "withProperties"`},
 		{"unknown global", "  var p = Path('/tmp/x');", `"Path" is not a name`},
 		{"alias for Mail", "  var other = Mail; other.accounts();", "Mail may only be used as"},
 		{"redefine a global", "  var JSON = m;", `"JSON" may not be redefined`},
 		{"open a url", "  Mail.open('x');", `"open" is never allowed`},
 		{"quit", "  Mail.quit();", `"quit" is never allowed`},
-		{"move not through Mail", "  m.move({ to: box });", ".move is only allowed as Mail.move"},
+		{"move not through Mail", "  m.move({ to: box });", `"move" is never allowed`},
 		{"non-ASCII lookalike", "  m.sеnd();", "only plain ASCII"},
 	}
 	for _, c := range cases {
@@ -506,7 +489,7 @@ func TestNeverSendsCatchesBadScripts(t *testing.T) {
 	}
 
 	t.Run("wrong first line", func(t *testing.T) {
-		if problems := checkScript("move", good); len(problems) == 0 {
+		if problems := checkScript("body", good); len(problems) == 0 {
 			t.Error("a script whose first line names another script was accepted")
 		}
 	})

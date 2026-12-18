@@ -10,12 +10,12 @@ import (
 )
 
 // The watcher reads new receipts for the annual review, so that the review of a year is ready when
-// the year is over. It does so last in a check, after filing and after preparing mail for search, a
+// the year is over. It does so last in a check, after recording and after preparing mail for search, a
 // few mails at a time, and only when the engine may be shown the text of mail. Mail that was already
 // there at sully's first look is `sully extract`'s job.
 
 // watchReceiptRound is how many receipts one check reads at most. Each one is a question to the
-// engine, which can take a while, and the next check (and its filing) waits for this one to end.
+// engine, which can take a while, and the next check waits for this one to end.
 var watchReceiptRound = 5
 
 // How long reading receipts is left alone after it failed: the first pause, and the longest one. A
@@ -77,10 +77,10 @@ func (p *receiptPace) waiting(id int64, now time.Time) bool {
 // With no engine chosen, or one that may not be shown mail, it does nothing and says nothing.
 func (w *watcher) readReceipts(ctx context.Context) {
 	cfg, now := w.cfg, w.a.now()
-	if w.filer == nil || w.filer.Since.IsZero() {
+	if w.since.IsZero() {
 		return // the line between old mail and new is not drawn yet
 	}
-	since := w.filer.Since
+	since := w.since
 	if !cfg.Engine.MayReadBodies() || !engineChosen(cfg.Engine) || !w.receipts.due(now) {
 		return
 	}
@@ -143,7 +143,7 @@ func (w *watcher) readReceipts(ctx context.Context) {
 	switch {
 	case problem != "":
 		if w.receipts.failed(now) {
-			w.logf("could not read new receipts: %s. Mail is still checked and filed as usual; sully will try this part again later", problem)
+			w.logf("could not read new receipts: %s. Mail is still checked as usual; sully will try this part again later", problem)
 		}
 	case w.receipts.worked():
 		w.logf("sully can read new receipts again")

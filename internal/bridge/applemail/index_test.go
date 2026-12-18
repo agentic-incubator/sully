@@ -44,9 +44,6 @@ func TestNewOnAComputerThatIsNotAMac(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = b.Close() }()
-		if b.launch != nil {
-			t.Error("a bridge on Linux must have no way to open Mail")
-		}
 		if _, err := b.Accounts(ctx); err != nil {
 			t.Errorf("Accounts: %v", err)
 		}
@@ -81,29 +78,8 @@ func TestNewDefaults(t *testing.T) {
 	if !strings.HasSuffix(b.mailDir, filepath.Join("Library", "Mail")) || !strings.HasSuffix(b.accountsDB, filepath.Join("Library", "Accounts", "Accounts4.sqlite")) {
 		t.Errorf("defaults: %q %q", b.mailDir, b.accountsDB)
 	}
-	if b.osascript != "osascript" || b.moveChunk != 25 || b.scriptTimeout != 2*time.Minute {
-		t.Errorf("defaults: osascript %q, chunk %d, timeout %s", b.osascript, b.moveChunk, b.scriptTimeout)
-	}
-	if b.launch == nil {
-		t.Error("on a Mac with nothing overridden, the bridge should be able to open Mail")
-	}
-
-	// Any override of how scripts run removes the default "open Mail": a test can never start the real Mail.
-	for name, o := range map[string]Options{
-		"runner":    {Runner: &stateRunner{}},
-		"osascript": {Osascript: "/nowhere/fakeosascript"},
-	} {
-		b, err := New(o)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if b.launch != nil {
-			t.Errorf("%s overridden: the bridge must not be able to open the real Mail", name)
-		}
-	}
-	t.Setenv(EnvOsascript, "/nowhere/fakeosascript")
-	if b, _ := New(Options{}); b.launch != nil {
-		t.Error("SULLY_OSASCRIPT set: the bridge must not be able to open the real Mail")
+	if b.osascript != "osascript" || b.scriptTimeout != 2*time.Minute {
+		t.Errorf("defaults: osascript %q, timeout %s", b.osascript, b.scriptTimeout)
 	}
 }
 

@@ -40,71 +40,6 @@ func (f Folder) Bridge(accountRef string) bridge.Folder {
 	return bridge.Folder{AccountRef: accountRef, Ref: f.ClientRef, Path: f.Path, Role: f.Role}
 }
 
-// Candidate is a message the filer may move: it sits in an Inbox or Sent folder and has no confirmed,
-// not-undone filing. It carries what filing rules look at, and nothing else.
-type Candidate struct {
-	MessageID  int64 // message.id
-	AccountID  int64
-	AccountRef string
-	Provider   string
-	FolderID   int64
-	FolderPath string
-	FolderRef  string
-	FolderRole string // inbox or sent
-	ClientRef  string
-	MessageHdr string // Message-ID header
-	InReplyTo  string
-	ThreadID   int64
-	From       string // sender's email, lowercase
-	// To is every address the message went to in its To and Cc lines, lowercase, each once, in
-	// alphabetical order. Bcc, Reply-To and Sender are not part of it.
-	To          []string
-	Subject     string
-	Labels      []string
-	ListID      string
-	Seen        bool
-	Flagged     bool
-	Received    time.Time
-	FirstSeenAt time.Time
-	// UndoneAt is when sully last moved this message back (`sully unfile`); zero if it never did. A
-	// message that was unfiled is a candidate again, so the filer decides whether to leave it be.
-	//
-	// It is also set for mail the person took back out of a month folder (with `sully unfile` or by
-	// hand), that `sully forget` then deleted from the index and that a sync read anew: sully remembers
-	// that such mail was taken back, but not when, so UndoneAt is then when it read the mail anew.
-	UndoneAt time.Time
-}
-
-// Ref returns the bridge reference for the candidate.
-func (c Candidate) Ref() bridge.MessageRef {
-	return bridge.MessageRef{AccountRef: c.AccountRef, FolderRef: c.FolderRef, Ref: c.ClientRef, MessageID: c.MessageHdr}
-}
-
-// FilingEntry is one row of filing_log, joined with what an undo needs.
-type FilingEntry struct {
-	ID          int64
-	MessageID   int64
-	AccountID   int64
-	AccountRef  string
-	ClientRef   string // the message's current client ref
-	MessageHdr  string
-	FromFolder  string
-	ToFolder    string
-	RequestedAt time.Time
-	ConfirmedAt time.Time // zero until the client accepted the move
-	UndoneAt    time.Time // zero unless moved back
-	Error       string
-}
-
-// FilingFilter narrows FilingLog. Zero values mean "any".
-type FilingFilter struct {
-	AccountID  int64
-	Since      time.Time // requested at or after
-	ToFolder   string    // exact folder path
-	OnlyActive bool      // confirmed and not undone
-	Limit      int
-}
-
 // ForgetFilter says what Forget deletes. Exactly one field must be set.
 type ForgetFilter struct {
 	Sender string // an address, or "*@domain"
@@ -193,17 +128,6 @@ type Writer interface {
 	// MarkLeftFolder puts aside the messages the index has in a folder that the mail client no longer
 	// lists there. stillThere is the complete listing, as message keys (see MessageKey).
 	MarkLeftFolder(ctx context.Context, accountID, folderID int64, stillThere []string) (int64, error)
-
-	// Filing.
-	Candidates(ctx context.Context, accountID int64, roles []string, limit int) ([]Candidate, error)
-	// ThreadFolder returns the year_month folder path already used by another message of the thread
-	// (so Sent mail lands beside the mail it answers), or "" when there is none.
-	ThreadFolder(ctx context.Context, threadID int64) (string, error)
-	LogFiling(ctx context.Context, messageID int64, fromFolder, toFolder string, at time.Time) (int64, error)
-	ConfirmFiling(ctx context.Context, logID int64, at time.Time) error
-	FailFiling(ctx context.Context, logID int64, reason string) error
-	MarkUndone(ctx context.Context, logID int64, at time.Time) error
-	FilingLog(ctx context.Context, f FilingFilter) ([]FilingEntry, error)
 
 	// Embeddings.
 	EmbedQueue(ctx context.Context, model string, limit int) ([]EmbedJob, error)

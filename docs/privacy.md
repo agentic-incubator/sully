@@ -9,12 +9,12 @@ The short version:
   password for Gmail or Outlook and never signs in to them.
 - It writes down **facts about** each message (who, when, subject, folder), never the message itself.
 - With a model on your own computer, which is the default, **nothing leaves your computer**.
-- It can ask your mail program for two things only: create a folder, and move a message into it. It
-  cannot send, reply, forward, delete, flag or mark anything.
+- It only ever asks your mail program to read. It cannot send, reply, forward, delete, flag, mark,
+  label, move or archive anything.
 - `sully forget` removes what sully wrote down.
 
 > **Where sully stands today (December 2026).** sully is a public preview. Every part this page
-> describes is built and has a command: the index, filing, search, questions, subscriptions, the
+> describes is built and has a command: the index, search, views, questions, subscriptions, the
 > brief, the receipts and the yearly review, the connection for other agents, and both mail programs
 > (Apple Mail on a Mac, Thunderbird on a Mac or on Linux). sully has been run once with the real Apple
 > Mail on macOS 27 ([tried on a real Mac](bridges.md#tried-on-a-real-mac)). Everything else, Thunderbird
@@ -53,13 +53,12 @@ sully keeps one file of its own, called the index.
 
 | Kept | For example | Why |
 | --- | --- | --- |
-| Facts about each message | "From Dana Reyes, 3 December, subject Venue deposit, in 2026/12, one PDF named quote.pdf" | To search, to file, to know who is waiting on whom |
+| Facts about each message | "From Dana Reyes, 3 December, subject Venue deposit, in 2026/12, one PDF named quote.pdf" | To search, to show views, to know who is waiting on whom |
 | A search fingerprint per message | A row of a few hundred small numbers | To find mail by meaning. It is not readable text, but it is made from the text, so sully treats it as private |
 | Purchase rows | "3 April, Contoso Air, 1,420.00 USD, Travel, order AB123, two return flights" | For the yearly review |
-| The filing log | "Moved from Inbox to 2026/12 at 09:14" | So every move can be undone |
+| The filing log, only in an index from sully 0.1.x | "Moved from Inbox to 2026/12 at 09:14" | Kept so an older index still opens. sully 0.2.0 no longer moves mail and writes nothing to it |
 | A record of each brief | When it was written, the time it covers, which model wrote it, where the file is | So the next brief starts where the last one stopped |
 | How often each sender writes | "Weekly, last seen 1 December, you never answered" | To spot subscriptions and renewals |
-| A mark for each message you had moved back out of a month folder, left by `sully forget --sender` or `--folder` (never by `--all`) | 32 scrambled bytes, with no address, subject or date in them | So sully does not file that message a second time (see [the one mark that stays](#the-one-mark-that-stays-and-when-it-goes)) |
 
 **Never kept**, in the index or anywhere else:
 
@@ -200,37 +199,19 @@ What has not been checked yet is how the real Mail behaves here; see
 | The whole index emptied | `sully forget --all` |
 
 `sully forget` asks before it removes anything. It removes the facts, the search fingerprints, the
-purchase rows and the filing log for those messages, and overwrites the space they used. If the
+purchase rows and any old filing log rows for those messages, and overwrites the space they used. If the
 background watcher is running at that moment, sully tells you to stop it and run the same command once
 more, so that nothing lingers in SQLite's working file.
 
-Because the filing log goes too, `sully unfile` can no longer move that mail back for you.
+### What forgetting leaves behind
 
-### The one mark that stays, and when it goes
+Nothing that came from the forgotten mail. An index from sully 0.1.x may still hold a filing log and
+some held-back marks from when sully moved mail; `sully forget` removes the log rows for the
+forgotten messages, and `sully forget --all` removes every mark and its key. sully 0.2.0 writes
+neither.
 
-Say sully filed a message and you moved it back to the Inbox, with `sully unfile` or by hand. sully
-then leaves it where you put it. The filing log is what tells sully so. When you forget that message,
-the log goes with it. Without something in its place, sully would read the message again later, take
-it for new mail, and file it a second time.
-
-So the two kinds of forgetting differ:
-
-- **`sully forget --sender` and `sully forget --folder`** leave one mark for each forgotten message
-  you had moved back out of a month folder. The mark is a keyed hash: 32 scrambled bytes made from the
-  account and the message's Message-ID (the id every mail carries), with a secret key that lives only
-  in your index. It holds no address, no subject and no date, and it cannot be turned back into
-  anything. All it can do is answer "is this the message I was told to leave alone?" when sully meets
-  that message again. Mail that stayed filed leaves no mark at all. Mail without a Message-ID, which is
-  rare, gets no mark either, because sully could not tell it apart again.
-- **`sully forget --all`** removes those marks and their key too. The index is then empty of anything
-  that came from mail. The cost: mail you had moved back counts as new mail from then on, and may be
-  filed again after the next sync, because nothing is left to say otherwise. `sully forget --all` says
-  so in its question, before it removes anything.
-
-Tests: `TestMailSullyMovedBackIsStillHeldBackAfterForget`,
-`TestMailMovedBackByHandIsStillHeldBackAfterForget`, `TestForgetLeavesNoMarkForMailThatStayedFiled` and
-`TestForgetEverythingLeavesNoMarks` in `internal/store/heldback_test.go`, and `TestForgetBySender`,
-`TestForgetByDomain`, `TestForgetByFolder` and `TestForgetAll` in `internal/store/forget_test.go`.
+Tests: `TestForgetBySender`, `TestForgetByDomain`, `TestForgetByFolder` and `TestForgetAll` in
+`internal/store/forget_test.go`.
 
 ### Leaving sully completely
 
@@ -256,10 +237,10 @@ a test fails the build when the limit is broken.
 
 | sully can never | Because | Checked by |
 | --- | --- | --- |
-| Send, reply, forward, delete, flag, or mark mail read or unread | The six scripts that talk to Apple Mail for filing may only read, create a folder and move a message. The one that creates Outlook folders through Mail's New Mailbox menu may reach only that menu item and the window's OK and Cancel buttons. The two archive-pass scripts may only choose Mail's Message > Archive for one message sully filed | `TestNeverSends`, `TestNeverSendsCatchesBadScripts`, `TestMenuScripts`, `TestMenuScriptsCatchBadScripts`, `TestArchiveScripts`, `TestArchiveScriptsCatchBadScripts` |
-| The same, through Thunderbird | The add-on asks Thunderbird for five permissions only, none of which can send, delete or mark mail, and every script in it is read for anything outside a short allowed list | `TestAddonPermissions`, `TestAddonNeverSends` |
-| Ask the mail program for anything but "create this folder" and "move this message", or, with the archive pass turned on, "archive this Gmail message sully filed" | The filing code is handed a connection that has only those two requests. Only `sully archive` (by hand or on its schedule) may archive, and only mail its filing log says it filed. Two tests run every command through a whole made-up day, once with a stand-in Apple Mail and once with a stand-in Thunderbird, and check that nothing else was asked, and every test run checks that no other command archives | `TestFilerOnlyEnsuresAndMoves`, `TestFilerClientIsOnlyAnOrganizer`, `TestCLIChangesOnlyEnsureAndMove`, `TestThunderbirdIsAskedOnlyToEnsureAndMove` |
-| Let a model file, move or change anything | Filing runs from fixed rules. Every tool a model gets works through a read-only connection to the index | `TestToolsAreReadOnly`, `TestAskNeverGetsWriteTools`, `TestOnlyReadOnlyToolsAreListedOrRun`, `TestOpenReadOnlyRefusesEveryWrite`, `TestReaderHandleCannotWrite` |
+| Send, reply, forward, delete, flag, mark, label, move or archive mail | sully ships three scripts for Apple Mail (accounts, body and ping), and each may only read. A test fails the build if a script is added, or if one names any verb that changes mail | `TestNeverSends`, `TestNeverSendsCatchesBadScripts` |
+| The same, through Thunderbird | The add-on asks Thunderbird for three permissions only (reading accounts, reading messages, and talking to sully), none of which can change mail, and every script in it is read for anything outside a short allowed list. The host refuses any request but the six reads before it reaches Thunderbird | `TestAddonPermissions`, `TestAddonNeverSends`, `TestAddonOnlyReads`, `TestCheck` |
+| Ask the mail program for anything but a read | The bridge every command goes through has read calls only, and a test fails the build if a method that could change mail is added. Two tests run every command through a whole made-up day, once with a stand-in Apple Mail and once with a stand-in Thunderbird, and check that only reads were asked and no message or folder changed | `TestTheBridgeOnlyReads`, `TestNoBridgeMethodChangesMail`, `TestCLIOnlyReads`, `TestThunderbirdIsOnlyRead` |
+| Let a model move or change anything | Every tool a model gets works through a read-only connection to the index | `TestToolsAreReadOnly`, `TestAskNeverGetsWriteTools`, `TestOnlyReadOnlyToolsAreListedOrRun`, `TestOpenReadOnlyRefusesEveryWrite`, `TestReaderHandleCannotWrite` |
 | Give the model that writes a brief or a review, or reads a receipt, any tool at all | The request sully sends for writing carries instructions and text, and nothing else, even with every setting that gives `sully ask` more tools switched on | `TestAPIRequestHasNoTools`, `TestBriefWriterGetsNoTools`, `TestModelRequestCarriesNoTools`, `TestClaudeRunsWithoutTools` |
 | Sign in to Gmail or Outlook, or keep a password | There is no sign-in code. Every Go file and every script is read for mail servers, sign-in services and password stores | `TestNoSignIn`, `TestNoSignInCatchesSignIns`, `TestNoSecretsOnDisk` |
 | Send an email, even a brief to yourself | There is no email delivery. Briefs go to a file, an Obsidian note or a Notion page | `TestNoMailIsSent` |
@@ -270,7 +251,7 @@ a test fails the build when the limit is broken.
 | Let a cloud model read whole messages without your second yes | `read_message` is offered to an engine that is not on this computer only when `engine.tools` is on | `TestACloudEngineReadsNoMessageTextUnlessToolsIsOn` |
 | Repeat your mail in an error message | Errors hold a status number and sully's own words | The five tests under [error messages](#error-messages-never-repeat-your-mail) |
 | Let other accounts on your computer read the index or the settings | Both files are saved for your user only | `TestOpenCreatesSchemaAndIsPrivate`, `TestSaveIsPrivateAndAtomic` |
-| Leave readable traces after `sully forget` | Forgetting removes every row that hangs off a message and empties the working file | The eight tests under [forgetting](#the-one-mark-that-stays-and-when-it-goes) |
+| Leave readable traces after `sully forget` | Forgetting removes every row that hangs off a message and empties the working file | The four tests under [forgetting](#what-forgetting-leaves-behind) |
 | Put mail into a layout report | `sully bridge probe` lists table and column names only | `TestProbeHasNoMailContent` |
 | Look inside a mailbox during setup's first check | The check script finds Mail by where the app sits | `TestDetectNeverLooksAtMail` |
 | Tell your agent to send, delete, reply or forward | Every skill is checked for it, and for commands sully does not have | `TestSkillsFollowTheStandard`, `TestCheckCatchesBadSkills` |

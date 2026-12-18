@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -90,10 +91,34 @@ func Install(o Options) ([]Result, error) {
 					return inOrder(chosen, done), fmt.Errorf("could not install %s into %s: %w", name, p.dir, err)
 				}
 			}
+			if err := removeRetired(p.real); err != nil {
+				return inOrder(chosen, done), fmt.Errorf("could not take an old skill out of %s: %w", p.dir, err)
+			}
 		}
 		p.results(done, names, skipped)
 	}
 	return inOrder(chosen, done), nil
+}
+
+// Retired are skills an older sully installed that this one no longer ships: sully-file left in 0.2.0,
+// when sully stopped moving mail. Install takes such a folder away, but only one sully wrote itself
+// (it holds the marker file), so a skill of the person's own with the same name stays.
+var Retired = []string{"sully-file"}
+
+// removeRetired takes away the retired skills that sully installed into dir.
+func removeRetired(dir string) error {
+	ours, err := installed(dir)
+	if err != nil {
+		return err
+	}
+	for _, name := range ours {
+		if slices.Contains(Retired, name) {
+			if err := os.RemoveAll(filepath.Join(dir, name)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // Uninstall removes the skills Install wrote: folders whose names start with "sully-" and that hold

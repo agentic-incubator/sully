@@ -1,5 +1,12 @@
 package store
 
+// The filing calls of sully 0.1.1, kept for tests only.
+//
+// Since 0.2.0 sully never files mail, so the program has no code that writes filing_log. The table
+// stays, so an index from 0.1.1 opens unchanged, and a few readers still look at old rows (the
+// own-move check in messages.go, the brief's Filed section, the yearly review). Their tests seed
+// such rows with these calls, which exist only in test builds.
+
 import (
 	"context"
 	"database/sql"
@@ -10,6 +17,71 @@ import (
 	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/store/schema"
 )
+
+// Candidate is a message the filer may move: it sits in an Inbox or Sent folder and has no confirmed,
+// not-undone filing. It carries what filing rules look at, and nothing else.
+type Candidate struct {
+	MessageID  int64 // message.id
+	AccountID  int64
+	AccountRef string
+	Provider   string
+	FolderID   int64
+	FolderPath string
+	FolderRef  string
+	FolderRole string // inbox or sent
+	ClientRef  string
+	MessageHdr string // Message-ID header
+	InReplyTo  string
+	ThreadID   int64
+	From       string // sender's email, lowercase
+	// To is every address the message went to in its To and Cc lines, lowercase, each once, in
+	// alphabetical order. Bcc, Reply-To and Sender are not part of it.
+	To          []string
+	Subject     string
+	Labels      []string
+	ListID      string
+	Seen        bool
+	Flagged     bool
+	Received    time.Time
+	FirstSeenAt time.Time
+	// UndoneAt is when sully last moved this message back (`sully unfile`); zero if it never did. A
+	// message that was unfiled is a candidate again, so the filer decides whether to leave it be.
+	//
+	// It is also set for mail the person took back out of a month folder (with `sully unfile` or by
+	// hand), that `sully forget` then deleted from the index and that a sync read anew: sully remembers
+	// that such mail was taken back, but not when, so UndoneAt is then when it read the mail anew.
+	UndoneAt time.Time
+}
+
+// Ref returns the bridge reference for the candidate.
+func (c Candidate) Ref() bridge.MessageRef {
+	return bridge.MessageRef{AccountRef: c.AccountRef, FolderRef: c.FolderRef, Ref: c.ClientRef, MessageID: c.MessageHdr}
+}
+
+// FilingEntry is one row of filing_log, joined with what an undo needs.
+type FilingEntry struct {
+	ID          int64
+	MessageID   int64
+	AccountID   int64
+	AccountRef  string
+	ClientRef   string // the message's current client ref
+	MessageHdr  string
+	FromFolder  string
+	ToFolder    string
+	RequestedAt time.Time
+	ConfirmedAt time.Time // zero until the client accepted the move
+	UndoneAt    time.Time // zero unless moved back
+	Error       string
+}
+
+// FilingFilter narrows FilingLog. Zero values mean "any".
+type FilingFilter struct {
+	AccountID  int64
+	Since      time.Time // requested at or after
+	ToFolder   string    // exact folder path
+	OnlyActive bool      // confirmed and not undone
+	Limit      int
+}
 
 // moveInFlight is how long a requested move that has neither been confirmed nor failed keeps its
 // message out of Candidates, so a slow client is not asked twice.
@@ -84,9 +156,6 @@ func (d *DB) CandidatesWithOptions(ctx context.Context, accountID int64, roles [
 		return nil, err
 	}
 	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := d.markHeldBack(ctx, out); err != nil {
 		return nil, err
 	}
 	if opts.NeedLabels {
@@ -195,191 +264,6 @@ func (d *DB) LogFiling(ctx context.Context, messageID int64, fromFolder, toFolde
 		return 0, ErrNotFound
 	}
 	return res.LastInsertId()
-}
-
-// FilingRequest is one row to insert in LogFilingBatch.
-type FilingRequest struct {
-	MessageID  int64
-	FromFolder string
-	ToFolder   string
-	At         time.Time
-}
-
-// LogFilingBatch inserts a batch of filing_log rows in one SQLite transaction instead of one
-// transaction per message.
-func (d *DB) LogFilingBatch(ctx context.Context, reqs []FilingRequest) ([]int64, error) {
-	if len(reqs) == 0 {
-		return nil, nil
-	}
-	ids := make([]int64, len(reqs))
-	err := d.inTx(ctx, func(tx *sql.Tx) error {
-		stmt, err := tx.PrepareContext(ctx, `
-			INSERT INTO filing_log (message_id, from_folder, to_folder, requested_at)
-			SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM message WHERE id = ?)`)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = stmt.Close() }()
-		for i, r := range reqs {
-			res, err := stmt.ExecContext(ctx, r.MessageID, r.FromFolder, r.ToFolder, unix(r.At), r.MessageID)
-			if err != nil {
-				return err
-			}
-			if n, _ := res.RowsAffected(); n == 0 {
-				return ErrNotFound
-			}
-			id, err := res.LastInsertId()
-			if err != nil {
-				return err
-			}
-			ids[i] = id
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return ids, nil
-}
-
-// FilingOutcome is the result of one message move to record in FinishFilingBatch.
-type FilingOutcome struct {
-	LogID        int64
-	MessageID    int64
-	FolderID     int64
-	NewClientRef string
-	ConfirmedAt  time.Time
-	FailReason   string // non-empty means FailFiling; empty means ConfirmFiling + MessageMoved
-}
-
-// FinishFilingBatch records confirmations, failures and message moves for a batch in one SQLite
-// transaction instead of two or three transactions per message.
-func (d *DB) FinishFilingBatch(ctx context.Context, outcomes []FilingOutcome) error {
-	if len(outcomes) == 0 {
-		return nil
-	}
-	return d.inTx(ctx, func(tx *sql.Tx) error {
-		confirmStmt, err := tx.PrepareContext(ctx, `UPDATE filing_log SET confirmed_at = ?, error = '' WHERE id = ?`)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = confirmStmt.Close() }()
-		failStmt, err := tx.PrepareContext(ctx, `UPDATE filing_log SET error = ? WHERE id = ?`)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = failStmt.Close() }()
-		moveStmt, err := tx.PrepareContext(ctx, `
-			UPDATE message SET folder_id = ?, client_ref = CASE WHEN ? <> '' THEN ? ELSE client_ref END
-			WHERE id = ? AND EXISTS (SELECT 1 FROM folder f WHERE f.id = ? AND f.account_id = message.account_id)`)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = moveStmt.Close() }()
-		for _, o := range outcomes {
-			if o.FailReason != "" {
-				reason := o.FailReason
-				if strings.TrimSpace(reason) == "" {
-					reason = "the move failed"
-				}
-				res, err := failStmt.ExecContext(ctx, reason, o.LogID)
-				if err != nil {
-					return err
-				}
-				if n, _ := res.RowsAffected(); n == 0 {
-					return ErrNotFound
-				}
-				continue
-			}
-			res, err := confirmStmt.ExecContext(ctx, unix(o.ConfirmedAt), o.LogID)
-			if err != nil {
-				return err
-			}
-			if n, _ := res.RowsAffected(); n == 0 {
-				return ErrNotFound
-			}
-			res, err = moveStmt.ExecContext(ctx, o.FolderID, o.NewClientRef, o.NewClientRef, o.MessageID, o.FolderID)
-			if err != nil {
-				return err
-			}
-			if n, _ := res.RowsAffected(); n == 0 {
-				return ErrNotFound
-			}
-		}
-		return nil
-	})
-}
-
-// ArchiveConfirm is one archived Gmail message to confirm and move in ConfirmArchiveBatch.
-type ArchiveConfirm struct {
-	LogID       int64
-	MessageID   int64
-	AccountID   int64
-	ToFolder    string
-	ConfirmedAt time.Time
-	NeedConfirm bool
-}
-
-// ConfirmArchiveBatch records confirmations and folder moves for a batch of archived messages in
-// one SQLite transaction instead of two transactions per message.
-func (d *DB) ConfirmArchiveBatch(ctx context.Context, items []ArchiveConfirm) error {
-	if len(items) == 0 {
-		return nil
-	}
-	return d.inTx(ctx, func(tx *sql.Tx) error {
-		confirmStmt, err := tx.PrepareContext(ctx, `UPDATE filing_log SET confirmed_at = ?, error = '' WHERE id = ?`)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = confirmStmt.Close() }()
-		folderStmt, err := tx.PrepareContext(ctx, `SELECT id FROM folder WHERE account_id = ? AND path = ?`)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = folderStmt.Close() }()
-		moveStmt, err := tx.PrepareContext(ctx, `
-			UPDATE message SET folder_id = ?
-			WHERE id = ? AND EXISTS (SELECT 1 FROM folder f WHERE f.id = ? AND f.account_id = message.account_id)`)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = moveStmt.Close() }()
-		type folderKey struct {
-			accountID int64
-			path      string
-		}
-		folderCache := map[folderKey]int64{}
-		for _, it := range items {
-			if it.NeedConfirm {
-				res, err := confirmStmt.ExecContext(ctx, unix(it.ConfirmedAt), it.LogID)
-				if err != nil {
-					return err
-				}
-				if n, _ := res.RowsAffected(); n == 0 {
-					return ErrNotFound
-				}
-			}
-			key := folderKey{it.AccountID, it.ToFolder}
-			folderID, ok := folderCache[key]
-			if !ok {
-				if err := folderStmt.QueryRowContext(ctx, it.AccountID, it.ToFolder).Scan(&folderID); err != nil {
-					if errors.Is(err, sql.ErrNoRows) {
-						return ErrNotFound
-					}
-					return err
-				}
-				folderCache[key] = folderID
-			}
-			res, err := moveStmt.ExecContext(ctx, folderID, it.MessageID, folderID)
-			if err != nil {
-				return err
-			}
-			if n, _ := res.RowsAffected(); n == 0 {
-				return ErrNotFound
-			}
-		}
-		return nil
-	})
 }
 
 // ConfirmFiling records that the client accepted the move.

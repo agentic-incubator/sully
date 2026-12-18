@@ -380,14 +380,9 @@ func (m *MailDir) withDB(path string, fn func(db *sql.DB)) {
 // FakeMail returns the made-up Mail that matches this folder: its three accounts, every folder in
 // the index, and every message added so far (each in the folder scripting would show it in: the
 // first label for a Gmail message, otherwise the folder it is stored in). Mail starts open.
-//
-// It is tied to this folder's index: a folder it creates and a move it makes are written into the
-// index at once, as Mail's own sync would. A move keeps the message's number and swaps a Gmail
-// label; RealHabits makes the accounts behave as they did on a real Mac instead.
 func (m *MailDir) FakeMail() *fakemail.State {
 	m.tb.Helper()
 	s := &fakemail.State{
-		Index:   m.IndexPath,
 		Running: true,
 		Version: "16.0",
 		Accounts: []fakemail.Account{
@@ -417,18 +412,6 @@ func (m *MailDir) FakeMail() *fakemail.State {
 	for _, msg := range m.messages {
 		s.Messages = append(s.Messages, fakemail.Message{ID: msg.rowid, Account: msg.account, Mailbox: msg.shown, Content: msg.body})
 	}
-	return s
-}
-
-// RealHabits makes the made-up Mail's accounts treat a move the way they did on a real Mac (macOS 27):
-// the Outlook account over Exchange gives a moved message a new number, and the Gmail account only
-// adds the destination label, so the message stays in the folder it came from as well.
-func RealHabits(s *fakemail.State) *fakemail.State {
-	if s.Habits == nil {
-		s.Habits = map[string]string{}
-	}
-	s.Habits[OutlookAccount] = fakemail.HabitRenumber
-	s.Habits[GmailAccount] = fakemail.HabitKeepsSource
 	return s
 }
 

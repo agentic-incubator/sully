@@ -2,9 +2,9 @@ package applemail
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -56,48 +56,26 @@ func execFixture(t *testing.T, timeout time.Duration, fill func(md *applemailtes
 	}
 	b.osVersion = func(context.Context) (string, error) { return "27.2", nil }
 	t.Cleanup(func() { _ = b.Close() })
-	if b.launch != nil {
-		t.Fatal("a bridge with its own osascript must not be able to open the real Mail")
-	}
 	return b, md, statePath
 }
 
+// askAccounts runs the accounts script, the read most often asked of Mail.
+func askAccounts(b *Bridge, ctx context.Context) error {
+	var out json.RawMessage
+	return b.runScript(ctx, scripts.Accounts, struct{}{}, &out)
+}
+
 func TestThroughTheOsascriptStandIn(t *testing.T) {
-	var refs []bridge.MessageRef
-	b, md, statePath := execFixture(t, 30*time.Second, func(md *applemailtest.MailDir) { refs = inboxRefs(md, 4) })
+	b, _, statePath := execFixture(t, 30*time.Second, nil)
 
-	folder, err := b.EnsureFolder(ctx, gmail, "2026/12")
-	if err != nil {
+	var accounts struct {
+		Accounts []json.RawMessage `json:"accounts"`
+	}
+	if err := b.runScript(ctx, scripts.Accounts, struct{}{}, &accounts); err != nil {
 		t.Fatal(err)
 	}
-	if folder.Path != "2026/12" || folder.Ref != md.MailboxURL(gmail, "2026/12") {
-		t.Errorf("folder %+v", folder)
-	}
-	results, err := b.Move(ctx, refs, folder)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(results) != 4 {
-		t.Fatalf("%d results", len(results))
-	}
-	for i, r := range results {
-		if r.Err != nil {
-			t.Errorf("message %d: %v", i, r.Err)
-		}
-	}
-
-	state := applemailtest.ReadState(t, statePath)
-	if !state.HasMailbox(gmail, "2026") || !state.HasMailbox(gmail, "2026/12") {
-		t.Errorf("folders after the run: %+v", state.Mailboxes)
-	}
-	for _, r := range refs {
-		id, _ := strconv.ParseInt(r.Ref, 10, 64)
-		if where := state.Where(id); where != "2026/12" {
-			t.Errorf("message %d is in %q", id, where)
-		}
-	}
-	if len(state.CallsOf(scripts.EnsureMailbox)) != 1 || len(state.CallsOf(scripts.Move)) != 1 {
-		t.Errorf("runs recorded: %+v", state.Calls)
+	if len(accounts.Accounts) == 0 {
+		t.Fatal("no accounts through the stand-in")
 	}
 
 	// The health check goes through the same program.
@@ -107,6 +85,17 @@ func TestThroughTheOsascriptStandIn(t *testing.T) {
 	}
 	if got := checks[CheckOsascript].Detail; got != "Found." {
 		t.Errorf("osascript check %q", got)
+	}
+
+	// Only the read scripts ran: since 0.2.0 there are no others.
+	state := applemailtest.ReadState(t, statePath)
+	for _, c := range state.Calls {
+		if c.Script != scripts.Ping && c.Script != scripts.Accounts && c.Script != scripts.Body {
+			t.Errorf("the %q script ran", c.Script)
+		}
+	}
+	if len(state.Calls) == 0 {
+		t.Error("no script ran through the stand-in")
 	}
 }
 
@@ -132,42 +121,28 @@ func TestAppleErrorsThroughTheOsascriptStandIn(t *testing.T) {
 		{"-1743", bridge.ErrPermission},
 		{"-1744", bridge.ErrPermission},
 		{"-600", bridge.ErrClientNotRunning},
-		{"-1728", bridge.ErrNotFound},
 		{"-1712", ErrTooSlow},
 	}
 	for _, c := range cases {
 		t.Run(c.code, func(t *testing.T) {
-			var refs []bridge.MessageRef
-			b, _, statePath := execFixture(t, 30*time.Second, func(md *applemailtest.MailDir) { refs = inboxRefs(md, 2) })
+			b, _, statePath := execFixture(t, 30*time.Second, nil)
 			t.Setenv("FAKE_MAIL_ERROR", c.code)
-
-			if _, err := b.EnsureFolder(ctx, gmail, "2026/12"); !errors.Is(err, c.want) {
-				t.Errorf("EnsureFolder: %v, want %v", err, c.want)
+			t.Setenv("FAKE_MAIL_ERROR_SCRIPTS", scripts.Accounts)
+			if err := askAccounts(b, ctx); !errors.Is(err, c.want) {
+				t.Errorf("accounts script: %v, want %v", err, c.want)
 			}
-			results, err := b.Move(ctx, refs, bridge.Folder{AccountRef: gmail, Path: "2026/11"})
-			switch c.want {
-			case bridge.ErrPermission, bridge.ErrClientNotRunning:
-				if !errors.Is(err, c.want) || results != nil {
-					t.Errorf("Move: %d results, err %v; want no results and %v", len(results), err, c.want)
-				}
-			default:
-				if err != nil || len(results) != 2 || !errors.Is(results[0].Err, c.want) || !errors.Is(results[1].Err, c.want) {
-					t.Errorf("Move: %+v %v", results, err)
-				}
-			}
-			state := applemailtest.ReadState(t, statePath)
-			if len(state.Calls) != 0 || state.HasMailbox(gmail, "2026/12") {
-				t.Errorf("the made-up Mail changed although every run failed: %+v", state.Calls)
+			if state := applemailtest.ReadState(t, statePath); len(state.Calls) != 0 {
+				t.Errorf("a failed run was recorded: %+v", state.Calls)
 			}
 		})
 	}
 
-	t.Run("only the change is refused", func(t *testing.T) {
+	t.Run("only the accounts script is refused", func(t *testing.T) {
 		b, _, _ := execFixture(t, 30*time.Second, nil)
 		t.Setenv("FAKE_MAIL_ERROR", "-1743")
-		t.Setenv("FAKE_MAIL_ERROR_SCRIPTS", scripts.EnsureMailbox+","+scripts.Move)
-		if _, err := b.EnsureFolder(ctx, gmail, "2026/12"); !errors.Is(err, bridge.ErrPermission) {
-			t.Errorf("EnsureFolder: %v", err)
+		t.Setenv("FAKE_MAIL_ERROR_SCRIPTS", scripts.Accounts)
+		if err := askAccounts(b, ctx); !errors.Is(err, bridge.ErrPermission) {
+			t.Errorf("accounts script: %v", err)
 		}
 		if bad := failed(checksByName(t, b)); len(bad) != 0 {
 			t.Errorf("the ping was not refused, so the checks should pass: %v", bad)
@@ -176,42 +151,28 @@ func TestAppleErrorsThroughTheOsascriptStandIn(t *testing.T) {
 }
 
 func TestASlowMailIsCutOff(t *testing.T) {
-	var refs []bridge.MessageRef
-	b, _, statePath := execFixture(t, 400*time.Millisecond, func(md *applemailtest.MailDir) { refs = inboxRefs(md, 30) })
+	b, _, statePath := execFixture(t, 400*time.Millisecond, nil)
 	t.Setenv("FAKE_MAIL_DELAY", "20s")
 
 	start := time.Now()
-	_, err := b.EnsureFolder(ctx, gmail, "2026/12")
+	err := askAccounts(b, ctx)
 	if !errors.Is(err, ErrTooSlow) {
-		t.Fatalf("EnsureFolder: %v, want ErrTooSlow", err)
+		t.Fatalf("accounts script: %v, want ErrTooSlow", err)
 	}
 	if !strings.Contains(err.Error(), "400ms") {
 		t.Errorf("the message should say how long was waited: %v", err)
-	}
-
-	results, err := b.Move(ctx, refs, bridge.Folder{AccountRef: gmail, Path: "2026/11"})
-	if err != nil || len(results) != 30 {
-		t.Fatalf("Move: %d results, %v", len(results), err)
-	}
-	for i, r := range results {
-		if !errors.Is(r.Err, ErrTooSlow) {
-			t.Fatalf("message %d: %v", i, r.Err)
-		}
-	}
-	if !strings.Contains(results[29].Err.Error(), "not tried") {
-		t.Errorf("the second batch should not have been tried: %v", results[29].Err)
 	}
 	if elapsed := time.Since(start); elapsed > 10*time.Second {
 		t.Errorf("took %s: the slow program was not stopped", elapsed)
 	}
 	if state := applemailtest.ReadState(t, statePath); len(state.Calls) != 0 {
-		t.Errorf("the stopped runs still changed the made-up Mail: %+v", state.Calls)
+		t.Errorf("the stopped run was recorded: %+v", state.Calls)
 	}
 
 	// The caller stopping is reported as a stop, not as a slow Mail.
 	stopCtx, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer cancel()
-	if _, err := b.EnsureFolder(stopCtx, gmail, "2026/12"); !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrTooSlow) {
+	if err := askAccounts(b, stopCtx); !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrTooSlow) {
 		t.Errorf("caller's deadline: %v", err)
 	}
 }

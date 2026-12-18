@@ -44,19 +44,18 @@ func (c *fakeClock) Wait(_ context.Context, d time.Duration, _ <-chan struct{}) 
 type rig struct {
 	t     *testing.T
 	clock *fakeClock
-	calls []string // "sync", "file", "embed", in the order they ran
+	calls []string // "sync", "embed", in the order they ran
 	logs  []string
 	check int // the number of the check under way, from 1
 
 	start   time.Time
-	fileAt  []time.Duration // when File ran, counted from the start
+	syncAt  []time.Duration // when Sync ran, counted from the start
 	embedAt []time.Duration // when Embed ran
 
 	// What each step does on a given check; a missing entry means "nothing new, no error".
 	found     map[int]int           // new messages Sync reports
 	syncErr   map[int]error         // errors by check
 	embedErr  map[int]error         //
-	fileErr   map[int]error         //
 	syncTakes map[int]time.Duration // how long Sync takes
 	battery   map[int]bool          // on battery after this check
 	noEmbed   bool                  // run without an Embed step
@@ -66,7 +65,7 @@ func newRig(t *testing.T, waits ...Wake) *rig {
 	start := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
 	return &rig{
 		t: t, clock: &fakeClock{now: start, script: waits}, start: start,
-		found: map[int]int{}, syncErr: map[int]error{}, embedErr: map[int]error{}, fileErr: map[int]error{},
+		found: map[int]int{}, syncErr: map[int]error{}, embedErr: map[int]error{},
 		syncTakes: map[int]time.Duration{}, battery: map[int]bool{},
 	}
 }
@@ -83,6 +82,7 @@ func (r *rig) run(o Options) error {
 		Sync: func(context.Context) (int, error) {
 			r.check++
 			r.calls = append(r.calls, "sync")
+			r.syncAt = append(r.syncAt, r.clock.now.Sub(r.start))
 			r.clock.now = r.clock.now.Add(r.syncTakes[r.check])
 			return r.found[r.check], r.syncErr[r.check]
 		},
@@ -90,11 +90,6 @@ func (r *rig) run(o Options) error {
 			r.calls = append(r.calls, "embed")
 			r.embedAt = append(r.embedAt, r.clock.now.Sub(r.start))
 			return r.embedErr[r.check]
-		},
-		File: func(context.Context) error {
-			r.calls = append(r.calls, "file")
-			r.fileAt = append(r.fileAt, r.clock.now.Sub(r.start))
-			return r.fileErr[r.check]
 		},
 	}
 	if r.noEmbed {
@@ -106,7 +101,7 @@ func (r *rig) run(o Options) error {
 	return Run(ctx, steps, o)
 }
 
-// perCheck splits the recorded calls into one string per check: "sync file embed".
+// perCheck splits the recorded calls into one string per check: "sync embed".
 func (r *rig) perCheck() []string {
 	var out []string
 	for _, c := range r.calls {
@@ -134,7 +129,7 @@ func TestCatchUpRunsEveryStepOnceBeforeWaiting(t *testing.T) {
 	if err := r.run(Options{}); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"sync", "file", "embed"}; !reflect.DeepEqual(r.calls, want) {
+	if want := []string{"sync", "embed"}; !reflect.DeepEqual(r.calls, want) {
 		t.Errorf("at start the steps ran as %v, want %v", r.calls, want)
 	}
 	if want := []time.Duration{poll}; !reflect.DeepEqual(r.clock.waits, want) {
@@ -195,7 +190,7 @@ func TestNotifyTriggersACheckAtOnce(t *testing.T) {
 	if !reflect.DeepEqual(r.clock.waits, want) {
 		t.Errorf("waits = %v\nwant    %v", r.clock.waits, want)
 	}
-	if got := r.perCheck(); len(got) != 5 || got[3] != "sync file embed" {
+	if got := r.perCheck(); len(got) != 5 || got[3] != "sync embed" {
 		t.Errorf("checks = %q", got)
 	}
 	if elapsed := r.clock.now.Sub(time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)); elapsed != 2*poll+time.Second+poll {
@@ -203,7 +198,7 @@ func TestNotifyTriggersACheckAtOnce(t *testing.T) {
 	}
 }
 
-func TestFileEveryCheckEmbedOnlyWhenNeeded(t *testing.T) {
+func TestCheckEveryTimeEmbedOnlyWhenNeeded(t *testing.T) {
 	r := newRig(t, timers(6)...)
 	r.found[3] = 2
 	r.found[5] = 1
@@ -211,13 +206,13 @@ func TestFileEveryCheckEmbedOnlyWhenNeeded(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"sync file embed", // catch-up
-		"sync file",       // nothing new: no embedding, but filing still runs
-		"sync file embed", // new mail: filed first, then embedded
-		"sync file",
-		"sync file embed", // new mail
-		"sync file",
-		"sync file",
+		"sync embed", // catch-up
+		"sync",       // nothing new: no embedding
+		"sync embed", // new mail: recorded first, then embedded
+		"sync",
+		"sync embed", // new mail
+		"sync",
+		"sync",
 	}
 	if got := r.perCheck(); !reflect.DeepEqual(got, want) {
 		t.Errorf("checks = %q\nwant     %q", got, want)
@@ -230,7 +225,7 @@ func TestFileEveryCheckEmbedOnlyWhenNeeded(t *testing.T) {
 		if err := r.run(Options{}); err != nil {
 			t.Fatal(err)
 		}
-		if got, want := r.perCheck(), []string{"sync file", "sync file", "sync file"}; !reflect.DeepEqual(got, want) {
+		if got, want := r.perCheck(), []string{"sync", "sync", "sync"}; !reflect.DeepEqual(got, want) {
 			t.Errorf("checks = %q, want %q", got, want)
 		}
 	})
@@ -240,7 +235,7 @@ func TestFailingStepsAreRetriedWithBackOff(t *testing.T) {
 	boom := errors.New("the mail app did not answer")
 	r := newRig(t, timers(9)...)
 	for check := 2; check <= 7; check++ {
-		r.fileErr[check] = boom
+		r.syncErr[check] = boom
 	}
 	r.syncErr[9] = errors.New("the index is busy")
 	if err := r.run(Options{}); err != nil {
@@ -255,24 +250,18 @@ func TestFailingStepsAreRetriedWithBackOff(t *testing.T) {
 		idle,             // 6: capped
 		idle,             // 7
 		poll,             // 8 works again
-		30 * time.Second, // 9: another step fails
+		30 * time.Second, // 9: another failure
 		poll,             // 10 fine
 	}
 	if !reflect.DeepEqual(r.clock.waits, want) {
 		t.Errorf("waits = %v\nwant    %v", r.clock.waits, want)
 	}
-	// Every step still runs in a check where another one fails.
-	for i, c := range r.perCheck() {
-		if !strings.HasPrefix(c, "sync file") {
-			t.Errorf("check %d ran %q: sync and file must both run", i+1, c)
-		}
+	// The same failure is said once, not six times; so is each recovery.
+	if n := r.logged("could not check for new mail: the mail app did not answer"); n != 1 {
+		t.Errorf("the failure was logged %d times, want once: %q", n, r.logs)
 	}
-	// The same failure is said once, not six times; so is the recovery.
-	if n := r.logged("could not file mail: the mail app did not answer"); n != 1 {
-		t.Errorf("the filing failure was logged %d times, want once: %q", n, r.logs)
-	}
-	if n := r.logged("sully can file mail again"); n != 1 {
-		t.Errorf("the recovery was logged %d times, want once: %q", n, r.logs)
+	if n := r.logged("sully can check for new mail again"); n != 2 {
+		t.Errorf("the recovery was logged %d times, want twice (after check 7 and check 9): %q", n, r.logs)
 	}
 	if n := r.logged("could not check for new mail: the index is busy"); n != 1 {
 		t.Errorf("the sync failure was logged %d times: %q", n, r.logs)
@@ -284,18 +273,18 @@ func TestAPanickingStepDoesNotCrashTheWatcher(t *testing.T) {
 	defer cancel()
 	clock := &fakeClock{now: time.Now(), script: timers(2), stop: cancel}
 	var logs []string
-	files := 0
+	syncs := 0
 	err := Run(ctx, Steps{
 		Sync: func(context.Context) (int, error) {
+			syncs++
 			panic("a bug in a step")
 		},
-		File: func(context.Context) error { files++; return nil },
 	}, Options{Clock: clock, Log: func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if files != 3 {
-		t.Errorf("File ran %d times, want 3: the loop must carry on after a panic", files)
+	if syncs != 3 {
+		t.Errorf("Sync ran %d times, want 3: the loop must carry on after a panic", syncs)
 	}
 	if want := []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute}; !reflect.DeepEqual(clock.waits, want) {
 		t.Errorf("waits = %v, want the back-off %v", clock.waits, want)
@@ -306,7 +295,7 @@ func TestAPanickingStepDoesNotCrashTheWatcher(t *testing.T) {
 }
 
 func TestStopDuringAStepIsNotAFailure(t *testing.T) {
-	for _, during := range []string{"sync", "file", "embed"} {
+	for _, during := range []string{"sync", "embed"} {
 		t.Run(during, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -323,7 +312,6 @@ func TestStopDuringAStepIsNotAFailure(t *testing.T) {
 			err := Run(ctx, Steps{
 				Sync:  func(context.Context) (int, error) { return 0, step("sync") },
 				Embed: func(context.Context) error { return step("embed") },
-				File:  func(context.Context) error { return step("file") },
 			}, Options{Clock: clock, Log: func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }})
 			if err != nil {
 				t.Errorf("Run = %v, want nil when stopped", err)
@@ -339,13 +327,8 @@ func TestStopDuringAStepIsNotAFailure(t *testing.T) {
 }
 
 func TestRunNeedsItsSteps(t *testing.T) {
-	ok := func(context.Context) error { return nil }
-	sync := func(context.Context) (int, error) { return 0, nil }
-	if err := Run(context.Background(), Steps{File: ok}, Options{}); err == nil {
+	if err := Run(context.Background(), Steps{Embed: func(context.Context) error { return nil }}, Options{}); err == nil {
 		t.Error("Run without Sync should fail")
-	}
-	if err := Run(context.Background(), Steps{Sync: sync}, Options{}); err == nil {
-		t.Error("Run without File should fail")
 	}
 }
 
@@ -358,13 +341,12 @@ func TestStopReturnsPromptly(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		done <- Run(ctx, Steps{
-			Sync: func(context.Context) (int, error) { return 0, nil },
-			File: func(context.Context) error {
+			Sync: func(context.Context) (int, error) {
 				select {
 				case checked <- struct{}{}:
 				default:
 				}
-				return nil
+				return 0, nil
 			},
 		}, Options{Poll: time.Hour, IdlePoll: time.Hour})
 	}()
@@ -394,7 +376,6 @@ func TestRealNotifyWakesTheWatcher(t *testing.T) {
 	go func() {
 		done <- Run(ctx, Steps{
 			Sync: func(context.Context) (int, error) { n++; checks <- n; return 0, nil },
-			File: func(context.Context) error { return nil },
 		}, Options{Poll: time.Hour, IdlePoll: time.Hour, Notify: notify, Now: time.Now})
 	}()
 	next := func(want int) {

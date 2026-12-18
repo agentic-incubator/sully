@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
-	"github.com/agentic-incubator/sully/internal/bridge/applemail"
 	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/recipe"
 	"github.com/agentic-incubator/sully/internal/store"
@@ -69,6 +68,11 @@ func (a *app) config() (config.Config, error) {
 		return config.Config{}, fmt.Errorf("%w. Fix it with `sully config edit`, which checks the file before it saves", err)
 	}
 	a.cfg = &cfg
+	// A settings file from 0.1.1 may still hold [file] and [archive]. They do nothing now; one line on
+	// standard error says so, once a run, and never in --json output, which goes to standard output.
+	if notice := cfg.RetiredNotice(); notice != "" {
+		a.errf("%s\n", notice)
+	}
 	return cfg, nil
 }
 
@@ -175,39 +179,23 @@ func (a *app) readIndex() (*store.DB, error) {
 // app get their own plain explanation, each saying what to do next.
 func explain(err error) string {
 	switch {
-	// These two also count as "can't do it" (bridge.ErrUnsupported), so they are asked about first.
+	// This one also counts as "can't do it" (bridge.ErrUnsupported), so it is asked about first.
 	case errors.Is(err, bridge.ErrRefused):
-		return "your mail app's rules don't allow this move, so the mail stays where it is.\n" +
+		return "your mail app's companion refused this request, so nothing was asked of your mail.\n" +
 			"  What happened: " + err.Error() + "\n" +
-			"  What to do: nothing has to be done. sully will not try this move again, and\n" +
-			"  `sully file --dry-run` shows the mail that is held back and why."
-	case errors.Is(err, bridge.ErrCopiedNotMoved):
-		return "your mail app put this message in the new folder but also left it where it was; sully will not try again.\n" +
-			"  What happened: " + err.Error() + "\n" +
-			"  What to do: nothing has to be done. On Gmail in Apple Mail this is expected: Mail's scripting can add\n" +
-			"  the folder's label but can't take the Inbox label off. To clear it from the Inbox, archive it in your\n" +
-			"  mail app. Your mail is easy to find either way: search All Mailboxes, or use `sully find`.\n" +
-			"  `sully file --dry-run` shows the mail that is held back and why."
-	case errors.Is(err, applemail.ErrNeedsAccessibility), errors.Is(err, applemail.ErrNeedsAutomation):
-		// For creating folders on Outlook through Mail's New Mailbox menu. sully doctor does not check
-		// these two, so the steps are in the error itself.
-		return "sully needs a permission it does not have yet, to create a month folder on an Outlook account.\n" +
-			"  What happened: " + err.Error() + "\n" +
-			"  What to do: switch it on as the line above says, quit and reopen the app you run sully from, then run\n" +
-			"  sully again. Mail you file into folders that are already there does not need it."
+			"  What to do: run `sully doctor`. An add-on older than this sully is the usual reason."
 	case errors.Is(err, bridge.ErrPermission):
 		return "sully needs a permission it does not have yet.\n" +
 			"  What happened: " + err.Error() + "\n" +
 			"  What to do: run `sully doctor`. It says which permission is missing and how to give it."
 	case errors.Is(err, bridge.ErrClientNotRunning):
-		return "your mail app is not open, and sully needs it open to create folders and move mail.\n" +
+		return "your mail app is not open, and sully needs it open to read this.\n" +
 			"  What happened: " + err.Error() + "\n" +
 			"  What to do: open your mail app and run the same command again. `sully doctor` checks that it answers."
 	case errors.Is(err, bridge.ErrUnsupported):
-		return "your mail app can't do what sully asked for, so nothing was changed there.\n" +
+		return "your mail app can't give sully what it asked for.\n" +
 			"  What happened: " + err.Error() + "\n" +
-			"  What to do: run `sully doctor` to see what sully can work with on this computer. When this was a\n" +
-			"  move, the mail stays where it is, and `sully file --dry-run` shows what is held back and why."
+			"  What to do: run `sully doctor` to see what sully can work with on this computer."
 	}
 	return err.Error()
 }

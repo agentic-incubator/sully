@@ -55,15 +55,9 @@ var (
 	// ErrUnsupported means this bridge cannot do this on this computer (for example Apple Mail on Linux).
 	// It does not say whether asking again later could work: a missing piece may be put right.
 	ErrUnsupported = errors.New("not supported by this mail client here")
-	// ErrRefused means the bridge's own fixed rules refuse this request (for example a move into
-	// Trash). The same request is refused every time, so a caller asks once and not again.
+	// ErrRefused means the bridge's own fixed rules refuse this request (for example one that is not
+	// a read). The same request is refused every time, so a caller asks once and not again.
 	ErrRefused = errors.New("refused by the rules for this mail client")
-	// ErrCopiedNotMoved means the client copied a message instead of moving it, so it is now in both
-	// folders. Asking again could leave another copy, so a caller asks once and not again.
-	ErrCopiedNotMoved = errors.New("the message was copied instead of moved")
-	// ErrUnexpected means the mail client did not do what it was asked, or did more, in a way that
-	// could touch other mail. A caller stops at once and asks for nothing more in that run.
-	ErrUnexpected = errors.New("the mail app did something unexpected")
 	// ErrBatchFallback means a batch archive could not verify a clean selection in the mail client
 	// (no viewer window open, threaded conversation with non-batch siblings, or selection mismatch),
 	// so nothing was clicked and the caller should fall back to archiving one message at a time.
@@ -226,74 +220,6 @@ type Notifier interface {
 	NewMail(ctx context.Context) <-chan struct{}
 }
 
-// MoveResult reports what happened to one message of a Move.
-type MoveResult struct {
-	Ref    MessageRef
-	NewRef string // the client's id for the message in its new folder, when known
-	Err    error  // nil when the client accepted the move
-}
-
-// Organizer asks the client to make filing's only two changes (Archiver is the one other change). The client then syncs them to the server.
-type Organizer interface {
-	// EnsureFolder returns the folder at path in the account, creating each missing level.
-	EnsureFolder(ctx context.Context, accountRef, path string) (Folder, error)
-	// Move moves messages of one account into a folder. It returns one result per message, in order.
-	// A non-nil error means nothing could be attempted (client closed, permission refused).
-	Move(ctx context.Context, refs []MessageRef, to Folder) ([]MoveResult, error)
-}
-
-// Archiver is implemented by a bridge that can take a Gmail message sully filed out of the Inbox.
-//
-// On Gmail, a filed message is only labelled: the client's scripting can add a label but not take the
-// Inbox one off, so the message shows in the Inbox and in its month folder. Archive asks the client's
-// own Archive command to take it out of the Inbox, keeping the month label. It is the one change sully
-// makes beyond the two in Organizer, so it is kept out of Organizer: the filer never has it, no tool
-// the model gets can reach it, and only the archive pass (`sully archive`) calls it, one message at a
-// time, when the person turned it on.
-type Archiver interface {
-	// InboxWithLabel reports, changing nothing, whether a message is still in its Gmail account's
-	// Inbox and also carries the label of the folder sully filed it into. An account that is not
-	// Gmail gives ErrRefused.
-	InboxWithLabel(ctx context.Context, ref MessageRef, label string) (bool, error)
-	// Archive takes that one message out of the Inbox, keeping the label, then checks that it happened
-	// and that no other mail changed. ErrNotFound means the message is no longer there to archive
-	// (nothing was asked); ErrRefused means it was left alone on purpose (nothing was asked). Any other
-	// error, ErrUnexpected above all, means the caller must stop.
-	Archive(ctx context.Context, ref MessageRef, label string) error
-	// ArchiveAccess checks, changing nothing, that the computer lets sully use the client's Archive
-	// command. nil means it does.
-	ArchiveAccess(ctx context.Context) error
-}
-
-// InboxCheck is one message to look for in a Gmail Inbox with its month label.
-type InboxCheck struct {
-	Ref   MessageRef
-	Label string
-}
-
-// BulkInboxChecker is an optional fast path on an Archiver: it checks many messages in one look at
-// the mail client's index instead of one by one. Items from non-Gmail accounts or without a usable
-// Message-ID or folder are reported as false rather than failing the whole batch.
-type BulkInboxChecker interface {
-	InboxWithLabels(ctx context.Context, items []InboxCheck) ([]bool, error)
-}
-
-// BatchArchiveResult reports what happened to one batch of Gmail messages in ArchiveBatch.
-type BatchArchiveResult struct {
-	// ItemErrs is aligned with items: nil means archived, ErrNotFound/ErrRefused means left alone,
-	// ErrBatchFallback means excluded from the batch so the caller should archive it one at a time.
-	ItemErrs []error
-	// Lag is how long the mail client's index took to reflect the archive (for adaptive pacing).
-	Lag time.Duration
-}
-
-// BatchArchiver is an optional fast path on an Archiver: it archives many filed Gmail messages of
-// one account in one verified Message > Archive click, falling back cleanly when a clean selection
-// cannot be verified.
-type BatchArchiver interface {
-	ArchiveBatch(ctx context.Context, items []InboxCheck) (BatchArchiveResult, error)
-}
-
 // Check is one line of `sully doctor` for a bridge.
 type Check struct {
 	Name   string
@@ -307,8 +233,8 @@ type Doctor interface {
 	Doctor(ctx context.Context) []Check
 }
 
-// Bridge is everything a mail client offers sully.
+// Bridge is everything a mail client offers sully: reading, and nothing else. Since 0.2.0 no bridge
+// can create a folder, move, archive or otherwise change mail (TestTheBridgeOnlyReads).
 type Bridge interface {
 	Source
-	Organizer
 }

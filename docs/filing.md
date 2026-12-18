@@ -19,7 +19,7 @@ holds both sides of a conversation. Nothing is deleted, and one command moves it
 > - **Outlook: creating a month folder needs one more permission.** On Outlook (Exchange) accounts a
 >   folder made by Mail's scripting stays on your Mac and never reaches Outlook. So sully creates each
 >   new month folder with Mail's own **Mailbox > New Mailbox** command, which needs Accessibility (see
->   [the permissions](bridges.md#3-accessibility-only-for-outlook-folders)). Moving mail into a folder
+>   [the permissions](bridges.md)). Moving mail into a folder
 >   that is already there does not need it. Mail's New Mailbox window is read in English: on a Mac set
 >   to another language, sully stops and creates nothing.
 > - **Outlook folders that 0.1.0 made exist on your Mac only.** If you ran `sully file` with 0.1.0 on

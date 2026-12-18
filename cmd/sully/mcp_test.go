@@ -152,7 +152,7 @@ func TestMCP(t *testing.T) {
 		body: "The deposit is 500 dollars."})
 	w.ok("sync")
 	id := w.numberOf("venue deposit")
-	movesBefore, bodiesBefore := w.requests()[scripts.Move], w.requests()[scripts.Body]
+	bodiesBefore := w.requests()[scripts.Body]
 
 	// As sully starts out (local-only on): the read-only tools, and no way to read a message's text.
 	c := w.startMCP()
@@ -230,9 +230,6 @@ func TestMCP(t *testing.T) {
 	}
 	if said := c.stop(); !strings.Contains(said, "read_message is on") {
 		t.Errorf("sully mcp said to the person: %q", said)
-	}
-	if n := w.requests()[scripts.Move] - movesBefore; n != 0 {
-		t.Errorf("an agent moved mail through sully mcp: %d moves", n)
 	}
 	guard.askedElsewhere()
 }

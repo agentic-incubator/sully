@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
-	"github.com/agentic-incubator/sully/internal/bridge/applemail"
 	"github.com/agentic-incubator/sully/internal/config"
 )
 
@@ -20,12 +19,10 @@ func TestFriendlyErrors(t *testing.T) {
 		err  error
 		want []string
 	}{
-		{fmt.Errorf("move: %w", bridge.ErrPermission), []string{"needs a permission", "What to do: run `sully doctor`"}},
-		{fmt.Errorf("folder: %w", applemail.ErrNeedsAccessibility), []string{"to create a month folder on an Outlook account", "switch it on as the line above says"}},
-		{fmt.Errorf("move: %w", bridge.ErrClientNotRunning), []string{"your mail app is not open", "open your mail app and run the same command again", "`sully doctor`"}},
-		{fmt.Errorf("%w: no Apple Mail here", bridge.ErrUnsupported), []string{"your mail app can't do what sully asked for", "run `sully doctor`", "`sully file --dry-run` shows what is held back"}},
-		{fmt.Errorf("move: %w", errors.Join(bridge.ErrRefused, bridge.ErrUnsupported)), []string{"your mail app's rules don't allow this move", "sully will not try this move again"}},
-		{fmt.Errorf("move: %w", errors.Join(bridge.ErrCopiedNotMoved, bridge.ErrUnsupported)), []string{"put this message in the new folder but also left it where it was; sully will not try again"}},
+		{fmt.Errorf("read: %w", bridge.ErrPermission), []string{"needs a permission", "What to do: run `sully doctor`"}},
+		{fmt.Errorf("read: %w", bridge.ErrClientNotRunning), []string{"your mail app is not open", "open your mail app and run the same command again", "`sully doctor`"}},
+		{fmt.Errorf("%w: no Apple Mail here", bridge.ErrUnsupported), []string{"your mail app can't give sully what it asked for", "run `sully doctor`"}},
+		{fmt.Errorf("move: %w", errors.Join(bridge.ErrRefused, bridge.ErrUnsupported)), []string{"companion refused this request", "An add-on older than this sully"}},
 	} {
 		got := explain(tc.err)
 		for _, want := range tc.want {
@@ -60,16 +57,16 @@ func TestSettingsAreReadOnceAndSavedInPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := cfg.Get("file.delay"); got != "0" {
-		t.Errorf("file.delay = %q, want the 0 this world's settings file holds", got)
+	if got, _ := cfg.Get("engine.base_url"); got != nowhereServer {
+		t.Errorf("engine.base_url = %q, want the %s this world's settings file holds", got, nowhereServer)
 	}
 	// Read once: a change on disk during the run is not picked up half way through a command.
-	w.settings("[file]\ndelay = \"9h\"\n")
+	w.settings("[brief]\nat = \"09:00\"\n")
 	if again, _ := a.config(); fmt.Sprint(again) != fmt.Sprint(cfg) {
 		t.Errorf("the settings changed during one run")
 	}
 
-	if err := cfg.Set("file.delay", "4h"); err != nil {
+	if err := cfg.Set("brief.at", "04:00"); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.saveConfig(cfg); err != nil {
@@ -79,8 +76,8 @@ func TestSettingsAreReadOnceAndSavedInPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if delay, _ := saved.Get("file.delay"); delay != "4h" {
-		t.Errorf("after saving, file.delay = %q", delay)
+	if at, _ := saved.Get("brief.at"); at != "04:00" {
+		t.Errorf("after saving, brief.at = %q", at)
 	}
 	if kept, _ := a.config(); fmt.Sprint(kept) != fmt.Sprint(cfg) {
 		t.Errorf("the run that saved the settings does not use them")
@@ -99,7 +96,7 @@ func TestSettingsAreReadOnceAndSavedInPlace(t *testing.T) {
 	}
 
 	// A mistake in the file says how to fix it.
-	w.settings("[file]\ndelay = \"soon\"\n")
+	w.settings("[brief]\nat = \"soon\"\n")
 	if _, err := w.newApp().config(); err == nil || !strings.Contains(err.Error(), "sully config edit") {
 		t.Errorf("with a mistake in the settings file: %v", err)
 	}

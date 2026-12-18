@@ -17,7 +17,7 @@ import (
 var bridgeCommand = command{
 	name: "bridge",
 	usage: []usageLine{
-		{"bridge status [--client C] [--json]", "check that sully can read and move mail in your mail app"},
+		{"bridge status [--client C] [--json]", "check that sully can read mail in your mail app"},
 		{"bridge probe [--out FILE]", "write a layout report of Apple Mail's index (no mail)"},
 		{"bridge install [--client C] [--dry-run]", "set a mail app up for sully (Thunderbird needs an add-on)"},
 		{"bridge uninstall [--client C] [--dry-run]", "take away what `bridge install` wrote for Thunderbird"},

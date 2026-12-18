@@ -76,7 +76,7 @@ func TestBridgeStatusAndProbe(t *testing.T) {
 	if res := w.sully("bridge"); res.code != exitUsage {
 		t.Errorf("bridge with nothing: exit %d", res.code)
 	}
-	w.onlyEnsureAndMove()
+	w.onlyReads()
 }
 
 // `sully bridge install` in a made-up home folder: Apple Mail needs nothing, Thunderbird gets its
@@ -107,7 +107,7 @@ func TestBridgeInstallAndUninstall(t *testing.T) {
 	// With nothing chosen and Apple Mail here, there is nothing to install, and sully says what Apple
 	// Mail needs instead and how Thunderbird would be set up.
 	plain := w.ok("bridge", "install")
-	for _, want := range []string{"Apple Mail: there is nothing to install", "Full Disk Access", "permission to control Mail", "sully bridge install --client thunderbird"} {
+	for _, want := range []string{"Apple Mail: there is nothing to install", "Full Disk Access", "permission to ask Mail", "sully bridge install --client thunderbird"} {
 		if !strings.Contains(plain.stdout, want) {
 			t.Errorf("bridge install for Apple Mail does not say %q:\n%s", want, plain.stdout)
 		}

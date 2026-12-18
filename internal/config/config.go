@@ -46,9 +46,6 @@ const (
 // AllClients lists the values of accounts.client.
 var AllClients = []string{ClientAuto, ClientAppleMail, ClientThunderbird}
 
-// ActionKeep is the filing-rule action that leaves mail in the Inbox.
-const ActionKeep = "keep"
-
 // SectionHeadsUp is the one brief section that can't be skipped.
 const SectionHeadsUp = "heads-up"
 
@@ -62,14 +59,12 @@ var ReviewCategories = []string{
 // Config is the whole settings file.
 type Config struct {
 	Accounts Accounts `toml:"accounts"`
-	File     File     `toml:"file"`
 	Watch    Watch    `toml:"watch"`
 	Calendar Calendar `toml:"calendar"`
 	Brief    Brief    `toml:"brief"`
 	Rhythms  Rhythms  `toml:"rhythms"`
 	Engine   Engine   `toml:"engine"`
 	Embed    Embed    `toml:"embed"`
-	Archive  Archive  `toml:"archive"`
 	Review   Review   `toml:"review"`
 	Tools    Tools    `toml:"tools"`
 	Obsidian Obsidian `toml:"obsidian"`
@@ -84,6 +79,9 @@ type Config struct {
 	View []map[string]any `toml:"-"`
 	// ViewProblems are problems with how the views are written that are found while reading the file.
 	ViewProblems []string `toml:"-"`
+	// Retired lists the sections of a settings file from before 0.2.0 that do nothing any more
+	// ("archive", "file"), sorted. They are read without an error and never written back.
+	Retired []string `toml:"-"`
 }
 
 // Accounts says which mail accounts sully works with.
@@ -103,38 +101,6 @@ func (a Accounts) Uses(email string) bool {
 		}
 	}
 	return false
-}
-
-// File is how mail is filed into month folders.
-type File struct {
-	Delay      Duration `toml:"delay"`       // how long new mail stays in the Inbox; 0 = filed at once
-	Folders    string   `toml:"folders"`     // folder name pattern: {yyyy} {mm} {Mon} {Month}
-	KeepUnread bool     `toml:"keep_unread"` // file only after the mail was read
-	Sent       bool     `toml:"sent"`        // file Sent mail into the same month folders
-	Batch      int      `toml:"batch"`       // how many messages to move in one request to the mail client
-	Rules      []Rule   `toml:"rule"`        // checked in order; the first rule that matches wins
-}
-
-// Rule is one filing override. Every condition that is set must hold for the rule to match; within a
-// list, one matching pattern is enough. Patterns may use * for "anything", and ignore upper and lower case.
-type Rule struct {
-	From    Patterns  `toml:"from,omitempty"`    // the sender's address: "boss@example.com", "*@school.example.org"
-	To      Patterns  `toml:"to,omitempty"`      // a recipient's address
-	Label   Patterns  `toml:"label,omitempty"`   // a Gmail label or Outlook category
-	ListID  Patterns  `toml:"list_id,omitempty"` // a mailing list's List-ID
-	Subject Patterns  `toml:"subject,omitempty"` // the subject line: "*invoice*"
-	Flagged *bool     `toml:"flagged,omitempty"` // starred (true) or not starred (false)
-	Unread  *bool     `toml:"unread,omitempty"`  // not yet read (true) or read (false)
-	Action  string    `toml:"action,omitempty"`  // "keep" leaves the mail in the Inbox; "" files it
-	Delay   *Duration `toml:"delay,omitempty"`   // a delay for this mail, instead of file.delay
-}
-
-// Keeps reports whether the rule leaves matching mail where it is.
-func (r Rule) Keeps() bool { return r.Action == ActionKeep }
-
-// HasCondition reports whether the rule says anything about which mail it is for.
-func (r Rule) HasCondition() bool {
-	return len(r.From)+len(r.To)+len(r.Label)+len(r.ListID)+len(r.Subject) > 0 || r.Flagged != nil || r.Unread != nil
 }
 
 // Watch is how often the background service checks for new mail.
@@ -230,12 +196,6 @@ func Default() Config {
 	ollama, _ := FindPreset(PresetOllama)
 	return Config{
 		Accounts: Accounts{Use: []string{}, Client: ClientAuto},
-		File: File{
-			Delay:   Duration(time.Minute),
-			Folders: "{yyyy}/{mm}",
-			Sent:    true,
-			Batch:   200,
-		},
 		Calendar: Calendar{WorkDays: "mon-fri"},
 		Watch:    Watch{Poll: Duration(15 * time.Second), IdlePoll: Duration(5 * time.Minute), IdleAfter: Duration(time.Hour)},
 		Brief: Brief{
@@ -261,7 +221,6 @@ func Default() Config {
 			Until:    "06:00",
 		},
 		Rhythms:  Rhythms{Weekly: Weekly{Day: "mon"}},
-		Archive:  Archive{Every: ArchiveOnDemand, At: "02:30", Batch: 50},
 		Review:   Review{Skip: []string{}},
 		Tools:    Tools{MaxCalls: 12, ReadMaxChars: 8000, ResultLimit: 20},
 		Obsidian: Obsidian{Folder: "Mail Briefs"},

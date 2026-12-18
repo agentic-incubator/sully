@@ -246,8 +246,8 @@ func TestNoSignIn(t *testing.T) {
 		seen[src.rel] = true
 	}
 	for _, must := range []string{
-		"cmd/sully/main.go", "internal/bridge/applemail/applemail.go", "internal/bridge/applemail/organizer.go",
-		"internal/filer/run.go", "internal/syncer/syncer.go", "internal/store/store.go", "internal/config/engine.go",
+		"cmd/sully/main.go", "internal/bridge/applemail/applemail.go", "internal/bridge/applemail/runner.go",
+		"internal/watch/watch.go", "internal/syncer/syncer.go", "internal/store/store.go", "internal/config/engine.go",
 		"bridges/applemail/scripts.go",
 	} {
 		if !seen[must] {

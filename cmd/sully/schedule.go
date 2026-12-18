@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -23,25 +22,26 @@ var scheduleCommand = command{
 		{"schedule remove", "stop the background jobs and remove them"},
 		{"schedule show [--json]", "how the background jobs are doing, and when a brief is due"},
 	},
-	notes: "sully has three background jobs. The watcher (`sully watch`) notices new mail and files it. The\n" +
+	notes: "sully has three background jobs. The watcher (`sully watch`) notices new mail and records it. The\n" +
 		"brief job starts `sully brief --scheduled` at the times your settings name, and that writes a brief\n" +
 		"when one is due: every brief.every (24h, 7d, 4h ...), at brief.at for a day or longer, on\n" +
 		"brief.days, and never in brief.quiet for briefs that come more than once a day. The nightly job\n" +
 		"starts `sully embed --scheduled` each day at embed.at (02:00), which prepares the mail still waiting\n" +
 		"for search by meaning until embed.until (06:00); it is set up when search by meaning is on.\n\n" +
-		"A fourth job, on a Mac only, is the archive pass (`sully archive --scheduled`). It is set up only when\n" +
-		"you turned it on with archive.every (nightly, weekly or monthly), at archive.at and archive.day.\n" +
-		"With archive.every on-demand (the default) it is left out, and taken away if it was there.\n\n" +
+		"An archive job left on a Mac by sully 0.1.1 is taken away by install and by remove.\n\n" +
 		"All run as you, and only while you are signed in: launchd agents on a Mac, systemd user units on\n" +
 		"Linux. Nothing here needs admin rights, and `sully schedule remove` undoes it.\n\n" +
 		"  --no-brief   leave out the brief job\n" +
 		"  --no-watch   leave out the watcher\n" +
 		"  --no-embed   leave out the nightly job\n\n" +
 		"The times are written into the jobs when they are set up. After you change brief.every, brief.at,\n" +
-		"embed.at or archive.every, archive.at or archive.day, run `sully schedule install` again.\n" +
+		"or embed.at, run `sully schedule install` again.\n" +
 		"`sully schedule show` changes nothing.\n",
 	run: runSchedule,
 }
+
+// oldArchiveGone is said when install or remove took away the archive job of sully 0.1.1.
+const oldArchiveGone = "Also took away the archive job an older sully left behind: sully no longer archives mail.\n"
 
 // The three things that reach launchd or systemd, and the way sully finds its own program. They are
 // variables so that tests never start, stop or ask about a real background job.
@@ -115,10 +115,14 @@ func runSchedule(ctx context.Context, a *app, args []string) error {
 		if err := optionsFor(fs, "schedule remove"); err != nil {
 			return err
 		}
+		_, oldArchive := leftoverArchiveJob()
 		if err := scheduleRemove(); err != nil {
 			return fmt.Errorf("could not remove the background jobs: %w. `sully schedule show` says what is still there", err)
 		}
 		a.out("Removed sully's background jobs. Your mail, your settings, your briefs and sully's index are untouched.\n")
+		if oldArchive {
+			a.out(oldArchiveGone)
+		}
 		return nil
 	case "show":
 		if err := optionsFor(fs, "schedule show", "json"); err != nil {
@@ -139,7 +143,7 @@ func schedulePlan(a *app, cfg config.Config, watch, withBrief, withEmbed bool) (
 	}
 	plan := schedule.Plan{
 		Sully: sully, Watch: watch, Brief: withBrief, Every: cfg.Brief.Every.Std(), At: cfg.Brief.At,
-		Embed: withEmbed && cfg.Embed.Enabled, EmbedAt: cfg.Embed.At, Archive: cfg.Archive, Rhythms: cfg.Rhythms, BriefAt: cfg.Brief.At,
+		Embed: withEmbed && cfg.Embed.Enabled, EmbedAt: cfg.Embed.At, Rhythms: cfg.Rhythms, BriefAt: cfg.Brief.At,
 		Env: map[string]string{},
 	}
 	// A background job starts with an almost empty environment. When this run was pointed at a settings
@@ -207,7 +211,7 @@ func scheduleInstallNow(a *app, watch, withBrief, withEmbed bool) error {
 	if err != nil {
 		return err
 	}
-	if !watch && !withBrief && !cfg.Embed.Enabled && !archiveHere(cfg) {
+	if !watch && !withBrief && !cfg.Embed.Enabled {
 		return usagef("with search by meaning off there is no nightly job, so --no-brief and --no-watch leave nothing to set up")
 	}
 	if withBrief {
@@ -220,13 +224,17 @@ func scheduleInstallNow(a *app, watch, withBrief, withEmbed bool) error {
 	if err != nil {
 		return err
 	}
+	_, oldArchive := leftoverArchiveJob()
 	if err := scheduleInstall(plan); err != nil {
 		return fmt.Errorf("could not set up the background jobs: %w. `sully schedule show` says what is there now", err)
+	}
+	if oldArchive {
+		a.out(oldArchiveGone)
 	}
 	if watch {
 		a.out("sully now watches your mail in the background whenever you are signed in.\n")
 	} else {
-		a.out("The watcher is not set up (--no-watch), so new mail is not filed by itself.\n")
+		a.out("The watcher is not set up (--no-watch), so sully only notices new mail when you run it.\n")
 	}
 	if withBrief {
 		a.out("A brief is written %s (brief.every, brief.at, brief.days, brief.quiet).\n", briefTimes(cfg.Brief))
@@ -246,13 +254,6 @@ func scheduleInstallNow(a *app, watch, withBrief, withEmbed bool) error {
 	default:
 		a.out("No nightly job is set up (--no-embed). `sully watch` prepares new mail; `sully embed` does the rest.\n")
 	}
-	switch {
-	case archiveHere(cfg):
-		a.out("Gmail mail sully filed is taken out of the Inbox %s (archive.every, archive.at, archive.day).\n", cfg.Archive.Describe())
-		a.out("  After you change those, run `sully schedule install` again. `sully doctor` checks the permissions it needs.\n")
-	case cfg.Archive.Scheduled():
-		a.out("archive.every is %s, but the archive pass is for Apple Mail on a Mac, so it is not set up here.\n", cfg.Archive.Every)
-	}
 	if files, err := plan.Files(); err == nil {
 		for _, f := range files {
 			a.out("  wrote %s\n", f.Path)
@@ -261,12 +262,6 @@ func scheduleInstallNow(a *app, watch, withBrief, withEmbed bool) error {
 	a.out("The jobs start %s.\n", plan.Sully)
 	a.out("`sully schedule show` says how they are doing; `sully schedule remove` takes them away.\n")
 	return nil
-}
-
-// archiveHere reports whether the archive pass gets a job on this computer: it was turned on, and this
-// is a Mac.
-func archiveHere(cfg config.Config) bool {
-	return cfg.Archive.Scheduled() && runtime.GOOS == "darwin"
 }
 
 // nextBrief says when the next scheduled brief is due: now, or at the first minute from now on at
@@ -407,9 +402,6 @@ func scheduleShow(ctx context.Context, a *app, asJSON bool) error {
 				a.out("The nightly job is not set up, so only `sully watch` (new mail) and `sully embed` prepare it.\n")
 			}
 		}
-		if archiveHere(cfg) {
-			a.out("\nThe archive pass: %s (archive.every, archive.at, archive.day).\n", cfg.Archive.Describe())
-		}
 		if len(view.InstallWrites) > 0 {
 			a.out("\n`sully schedule install` would write:\n")
 			for _, p := range view.InstallWrites {
@@ -435,8 +427,6 @@ func jobName(job string) string {
 		return "brief (sully brief --scheduled)"
 	case "embed":
 		return "nightly job (sully embed --scheduled)"
-	case "archive":
-		return "archive pass (sully archive --scheduled)"
 	}
 	return job
 }
@@ -458,9 +448,6 @@ func jobState(j schedule.JobStatus) string {
 		if j.Job == "embed" {
 			return fmt.Sprintf("its last run stopped with a problem (code %d): `sully embed` shows it", j.LastExit)
 		}
-		if j.Job == "archive" {
-			return fmt.Sprintf("its last run stopped (code %d): the archive log says why, and `sully doctor` checks the permissions", j.LastExit)
-		}
 		return fmt.Sprintf("not running: it last stopped with a problem (code %d)", j.LastExit)
 	}
 	if j.Job == "brief" {
@@ -468,9 +455,6 @@ func jobState(j schedule.JobStatus) string {
 	}
 	if j.Job == "embed" {
 		return "set up; it runs each night"
-	}
-	if j.Job == "archive" {
-		return "set up; it runs at its set time"
 	}
 	return "set up, not running right now"
 }

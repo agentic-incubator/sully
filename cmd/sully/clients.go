@@ -15,7 +15,6 @@ import (
 	"github.com/agentic-incubator/sully/internal/bridge/applemail"
 	"github.com/agentic-incubator/sully/internal/bridge/thunderbird"
 	"github.com/agentic-incubator/sully/internal/config"
-	"github.com/agentic-incubator/sully/internal/filer"
 	"github.com/agentic-incubator/sully/internal/store"
 )
 
@@ -364,24 +363,6 @@ func (m *mailApps) TextState(ctx context.Context, ref bridge.MessageRef) (bridge
 	return bridge.TextUnknown, nil
 }
 
-// EnsureFolder and Move are the only two changes filing asks a mail app for (the archive pass, in
-// archive.go, is the one other). They go to the mail app of the account, and only the filer calls them.
-func (m *mailApps) EnsureFolder(ctx context.Context, accountRef, path string) (bridge.Folder, error) {
-	b, err := m.forAccount(ctx, accountRef)
-	if err != nil {
-		return bridge.Folder{}, err
-	}
-	return b.EnsureFolder(ctx, accountRef, path)
-}
-
-func (m *mailApps) Move(ctx context.Context, refs []bridge.MessageRef, to bridge.Folder) ([]bridge.MoveResult, error) {
-	b, err := m.forAccount(ctx, to.AccountRef)
-	if err != nil {
-		return nil, err
-	}
-	return b.Move(ctx, refs, to)
-}
-
 // newMail returns a channel that gets a value when a mail app says mail arrived, or nil when no mail
 // app in use can tell (Apple Mail can't; Thunderbird can).
 func (m *mailApps) newMail(ctx context.Context) <-chan struct{} {
@@ -414,102 +395,4 @@ func (m *mailApps) newMail(ctx context.Context) <-chan struct{} {
 		}()
 	}
 	return merged
-}
-
-// filedBy is what one mail app's share of a filing or unfiling run did.
-type filedBy struct {
-	client string
-	report filer.Report
-	err    error
-}
-
-// perApp runs a filing or unfiling once per mail app in use, each time for that mail app's accounts
-// only, and adds the reports up. A mail app that is closed then holds back its own mail and nobody
-// else's. run is given the account numbers to work on; nil means every account, which is what it gets
-// when there is one mail app and sully's index knows no account of another.
-//
-// only narrows the work to these accounts (nil = all). Accounts of a mail app that is not in use are
-// left out: there is nobody to ask for the move.
-func (m *mailApps) perApp(ctx context.Context, only []int64, run func(accountIDs []int64) (filer.Report, error)) (filer.Report, []filedBy, error) {
-	accounts, err := m.a.accountsKnown(ctx)
-	if err != nil {
-		return filer.Report{}, nil, fmt.Errorf("read the accounts from sully's index: %w", err)
-	}
-	wanted := func(acct store.Account) bool {
-		if !acct.Enabled || !supported(acct) {
-			return false
-		}
-		if len(only) == 0 {
-			return true
-		}
-		for _, id := range only {
-			if id == acct.ID {
-				return true
-			}
-		}
-		return false
-	}
-	groups := map[string][]int64{}
-	elsewhere := false
-	for _, acct := range accounts {
-		if !wanted(acct) {
-			continue
-		}
-		groups[acct.Client] = append(groups[acct.Client], acct.ID)
-		elsewhere = elsewhere || len(m.open) != 1 || acct.Client != m.open[0].Client()
-	}
-	if !elsewhere && len(m.open) == 1 {
-		report, err := run(only)
-		return report, []filedBy{{client: m.open[0].Client(), report: report, err: err}}, err
-	}
-	var (
-		total filer.Report
-		parts []filedBy
-		first error
-	)
-	for _, b := range m.open {
-		ids := groups[b.Client()]
-		if len(ids) == 0 {
-			continue
-		}
-		report, err := run(ids)
-		total = addReports(total, report)
-		parts = append(parts, filedBy{client: b.Client(), report: report, err: err})
-		if err != nil && first == nil {
-			first = err
-		}
-		if ctx.Err() != nil {
-			break
-		}
-	}
-	return total, parts, first
-}
-
-// addReports adds one mail app's report to the total.
-func addReports(a, b filer.Report) filer.Report {
-	a.Plan = addPlans(a.Plan, b.Plan)
-	a.Moves = append(a.Moves, b.Moves...)
-	a.Moved += b.Moved
-	a.Failed += b.Failed
-	a.Failures = append(a.Failures, b.Failures...)
-	a.Remaining += b.Remaining
-	a.Paused = a.Paused || b.Paused
-	a.ClientDown = a.ClientDown || b.ClientDown
-	a.NeedsPermission = a.NeedsPermission || b.NeedsPermission
-	return a
-}
-
-func addPlans(a, b filer.Plan) filer.Plan {
-	a.Accounts = append(a.Accounts, b.Accounts...)
-	a.Due += b.Due
-	a.KeptCount += b.KeptCount
-	a.NotDue += b.NotDue
-	a.Unread += b.Unread
-	a.Undated += b.Undated
-	a.Retrying += b.Retrying
-	a.Deferred += b.Deferred
-	a.MovedBack += b.MovedBack
-	a.Backlog += b.Backlog
-	a.CantMove += b.CantMove
-	return a
 }

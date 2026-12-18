@@ -14,9 +14,9 @@ import (
 // Every name, address and subject in these tests is made up. The only model servers are the made-up
 // ones these tests start themselves, and an address on this computer where nothing listens.
 
-// searchAt is a settings file that files at once and looks for the model for search by meaning at url.
+// searchAt is a settings file that looks for the model for search by meaning at url.
 func searchAt(url string) string {
-	return "[file]\ndelay = \"0\"\n\n[embed]\nenabled = true\nbase_url = \"" + url + "\"\nmodel = \"tiny-embed\"\n"
+	return "[embed]\nenabled = true\nbase_url = \"" + url + "\"\nmodel = \"tiny-embed\"\n"
 }
 
 // threeMessages delivers three old messages, each with a line of made-up text.
@@ -165,7 +165,7 @@ func TestEmbed(t *testing.T) {
 	w.noTextInTheIndex()
 }
 
-// The watcher that runs all day goes on recording and filing when the model for search by meaning is
+// The watcher that runs all day goes on recording when the model for search by meaning is
 // not there: one line in its log, and no end to the watching.
 func TestTheWatcherKeepsGoingWithoutTheSearchModel(t *testing.T) {
 	w := newWorld(t)
@@ -178,7 +178,7 @@ func TestTheWatcherKeepsGoingWithoutTheSearchModel(t *testing.T) {
 	defer stop()
 	stderr, done := w.begin(ctx, "watch")
 	waitFor(t, "the watcher's first check", func() bool { return strings.Contains(stderr.String(), "checking for new mail every") })
-	w.places("after the watcher's first check", map[int64]string{fresh: "2026/12"})
+	w.places("after the watcher's first check", map[int64]string{fresh: "INBOX"})
 	waitFor(t, "the line about search by meaning", func() bool { return strings.Contains(stderr.String(), "could not prepare new mail for search") })
 
 	stop()
@@ -191,11 +191,11 @@ func TestTheWatcherKeepsGoingWithoutTheSearchModel(t *testing.T) {
 	if res.code != exitOK {
 		t.Errorf("the watcher ended with exit %d:\n%s", res.code, res.stderr)
 	}
-	// One line about the model, from the watch loop, which keeps that step apart: recording and filing
-	// did not fail, and a failed one of those is what makes the watcher check less often.
+	// One line about the model, from the watch loop, which keeps that step apart: recording did not
+	// fail, and a failed recording is what makes the watcher check less often.
 	if strings.Count(res.stderr, "could not prepare new mail for search") != 1 || !strings.Contains(res.stderr, "not answering at "+nowhereServer) ||
-		!strings.Contains(res.stderr, "Mail is still checked and filed as usual") ||
-		strings.Contains(res.stderr, "sully will keep trying") || !strings.Contains(res.stderr, "filed 1 message: INBOX -> 2026/12") {
+		!strings.Contains(res.stderr, "Mail is still checked as usual") ||
+		strings.Contains(res.stderr, "sully will keep trying") || !strings.Contains(res.stderr, "recorded 1 new message") {
 		t.Errorf("the watcher's log with the model down:\n%s", res.stderr)
 	}
 	w.noMailText("watch", res.stderr)
@@ -258,7 +258,7 @@ func TestEmbedKeepsTheLocalOnlyPromise(t *testing.T) {
 	}
 }
 
-func TestTheWatcherFilesThenPreparesForSearch(t *testing.T) {
+func TestTheWatcherRecordsThenPreparesForSearch(t *testing.T) {
 	w := newWorld(t)
 	m := newModels(t)
 	w.settings(searchAt(m.url))
@@ -266,11 +266,11 @@ func TestTheWatcherFilesThenPreparesForSearch(t *testing.T) {
 	fresh := w.deliver(mail{subject: "parking permit", received: start.Add(time.Minute), body: "Made-up text about parking."})
 	w.now = start.Add(10 * time.Minute)
 	res := w.ok("watch", "--once")
-	w.places("after one check", map[int64]string{fresh: "2026/12"})
-	filed := strings.Index(res.stderr, "filed 1 message: INBOX -> 2026/12")
+	w.places("after one check", map[int64]string{fresh: "INBOX"})
+	recorded := strings.Index(res.stderr, "recorded 1 new message")
 	prepared := strings.Index(res.stderr, "prepared 1 message for search by meaning")
-	if filed < 0 || prepared < 0 || prepared < filed {
-		t.Errorf("the watcher should file first and prepare for search after:\n%s", res.stderr)
+	if recorded < 0 || prepared < 0 || prepared < recorded {
+		t.Errorf("the watcher should record first and prepare for search after:\n%s", res.stderr)
 	}
 	if embedded, _ := m.sent(); len(embedded) != 1 || !strings.Contains(embedded[0], "parking") {
 		t.Errorf("the model was sent %q", embedded)
@@ -281,15 +281,14 @@ func TestTheWatcherFilesThenPreparesForSearch(t *testing.T) {
 		t.Errorf("the watcher did not note when it worked out who writes how often: %q, %v", at, err)
 	}
 
-	// The model stops answering. The watcher says so in one line, files all the same, and ends well.
-	w.mailSyncs()
+	// The model stops answering. The watcher says so in one line, records all the same, and ends well.
 	w.settings(searchAt(nowhereServer))
 	later := w.deliver(mail{subject: "library card", received: start.Add(11 * time.Minute)})
 	w.now = start.Add(20 * time.Minute)
 	res = w.ok("watch", "--once")
-	w.places("with the model down", map[int64]string{later: "2026/12"})
+	w.places("with the model down", map[int64]string{later: "INBOX"})
 	if strings.Count(res.stderr, "search by meaning:") != 1 || !strings.Contains(res.stderr, "not answering at "+nowhereServer) ||
-		!strings.Contains(res.stderr, "sully goes on recording and filing") || !strings.Contains(res.stderr, "filed 1 message") {
+		!strings.Contains(res.stderr, "sully goes on recording, and tries") || !strings.Contains(res.stderr, "recorded 1 new message") {
 		t.Errorf("the watcher with the model down said:\n%s", res.stderr)
 	}
 }

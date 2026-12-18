@@ -103,9 +103,6 @@ func (w *world) deliver(l letter) int64 {
 	for i, name := range l.Files {
 		m.Attachments = append(m.Attachments, bridge.Attachment{Part: fmt.Sprint(i + 2), Filename: name, MIMEType: "application/octet-stream", Size: 2048})
 	}
-	if _, err := w.mail.EnsureFolder(ctx, l.Account, l.Folder); err != nil {
-		w.t.Fatal(err)
-	}
 	m = w.mail.Deliver(l.Account, l.Folder, m, l.Body)
 	folders, err := w.mail.Folders(ctx, l.Account)
 	if err != nil {
@@ -151,13 +148,7 @@ func (w *world) file(id int64, account string, received, filed time.Time) {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	logID, err := w.db.LogFiling(ctx, id, "INBOX", path, filed)
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	if err := w.db.ConfirmFiling(ctx, logID, filed); err != nil {
-		w.t.Fatal(err)
-	}
+	storetest.Filed(w.t, w.db, storetest.OldFiling{MessageID: id, From: "INBOX", To: path, Requested: filed, Confirmed: filed})
 	var ref string
 	if err := w.db.Reader().QueryRow(`SELECT client_ref FROM message WHERE id = ?`, id).Scan(&ref); err != nil {
 		w.t.Fatal(err)

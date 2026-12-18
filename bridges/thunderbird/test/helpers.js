@@ -48,5 +48,5 @@ export async function listAll(ok, args) {
   throw new Error("the listing never ended");
 }
 
-// Thunderbird functions that change something. The add-on may only ever call these two.
-export const CHANGING = ["folders.create", "messages.move"];
+// Thunderbird functions that change something. Since 0.2.0 the add-on never calls any of them.
+export const CHANGING = ["folders.create", "folders.rename", "folders.delete", "folders.move", "folders.copy", "messages.move", "messages.copy", "messages.archive", "messages.delete", "messages.update"];
