@@ -1,6 +1,6 @@
 # sully: implementation plan for the views direction
 
-Status: proposed, written 10 December 2026 and updated 11 December 2026. It takes sully from where the main branch is today to
+Status: proposed, written 10 December 2026 and updated 18 December 2026. It takes sully from where the main branch is today to
 the state the [requirements guide](requirements.md) describes. Requirement numbers such as R-VIEW-1
 refer to that guide.
 
@@ -24,7 +24,7 @@ sully changes no mail.
 | --- | --- | --- |
 | D1 | Keep `sully unfile` for one release | **Decided 11 December 2026: removed at once.** The maintainer is the only user, so nothing is kept for old installs |
 | D2 | The default choice in the Inbox guide | "Bulk only". It keeps alerts from people and keeps sign-in codes in the Inbox |
-| D3 | Offer "everything" on a provider where no rule can match every message | Offer it only where step 0 shows a rule that works |
+| D3 | Offer "everything" on a provider where no rule can match every message | **Decided 14 December 2026: not offered in 0.2.0.** Step 0 showed it also hides sign-in codes, and the Gmail rules that match every message are undocumented tricks |
 | D4 | What `last 7d` means | The last 168 hours, as `--since 7d` means today |
 | D5 | Names of the new commands and settings | **Decided 11 December 2026: as written in [surface.md](surface.md),** with one change. There is no `sully inbox` command, because the rule is made outside sully |
 | D6 | Whether to write tested rules for newsletters and promotions in 0.2.0 | Yes, in step 3. They are the only two curated views with no rule behind them today |
@@ -46,6 +46,72 @@ agent can follow it alone, framed as situation, opportunity and impact.
   condition for all messages. Count how the bulk-only rule compares with sully's own bulk test.
 - **Done when:** results are recorded as counts, with no real names or subjects, and D3 is decided.
 - **Covers:** R-READ-1, R-READ-2, the first three rows of the risk table.
+- **Status:** done 18 December 2026, except the check that sully reads mail that never touched the
+  Inbox. That check moved to step 5, where the read side changes anyway. Results are below.
+
+#### Step 0 results
+
+The trial ran from 11 to 18 December 2026 on two throwaway accounts, one Gmail and one Outlook.com,
+with sign-ups and made-up test mail only.
+
+**"Everything skips the Inbox" (D3).** Three Gmail filters that match every message were tried. Each
+caught 32 of 32 existing threads and 3 of 3 new test mails. That included a made-up sign-in code,
+which the person would then have to go looking for. A reply also left its thread showing in the
+Inbox, because an older message in it still had the Inbox label. None of the three filters is
+documented by Google. Hence D3: not offered.
+
+**A rule on a word in the text is not safe.** A rule that hides mail containing "unsubscribe" caught
+9 of 9 new newsletters in a night. But it also hid 2 of 2 made-up personal mails that used the word,
+one on each provider. It missed 2 store welcome mails that did not use the word.
+
+**The mail apps' own sorting is not safe either.** Gmail's Updates tab held a security alert next to
+the newsletters. Outlook's Other tab held a sign-in code, and Focused held a store promotion.
+
+**Outlook: one header rule works.** Outlook.com rules offer "Message header includes". One rule,
+"header includes List-Unsubscribe, move to Archive", ran for two nights:
+
+| Result | Count |
+| --- | --- |
+| Bulk mail moved to Archive | 13 |
+| Bulk mail left in the Inbox | 0 |
+| Other mail moved to Archive | 0 |
+| Made-up personal mail that mentions "unsubscribe", kept in the Inbox | 2 of 2 |
+| Bulk mail sent to Junk by Outlook before any rule ran | 3 |
+
+The rule needs no upkeep as senders change. A sample of sign-in codes, security alerts, bank alerts,
+receipts, orders, school and medical portal notices and messages from people, from the maintainer's
+own mail, found none carrying List-Unsubscribe, List-Id or Precedence. One known exception: GitHub
+puts all three headers on every notification, including review requests from people. Only its
+`X-GitHub-Reason` header tells them apart, so the rule needs an "except" line for it.
+
+**Gmail: filters cannot see headers.** Gmail filters match sender, words and size, not headers, and
+no built-in condition means "mailing list". Limits: 1,000 filters per account (Gmail API reference).
+The text of one filter is reported to stop at about 1,500 characters (no Google source). So Gmail
+needs sender lists that sully writes. Tests of Gmail's Import filters:
+
+| Test | Result |
+| --- | --- |
+| Import into an account that has a filter | The old filter stays; the new one is added |
+| Import the same file again | No copy is made |
+| Import a changed version of a filter | Added beside the old one; the id in the file is ignored |
+| Filter on a parent domain | Caught 4 of 4 and 3 of 3 messages across two subdomains each |
+| Filter on one exact subdomain | Caught only that subdomain, 2 of 4 and 2 of 3, not a look-alike sibling |
+
+The subdomain rows come from Gmail search, which filters share. A live filter on a subdomain was not
+watched on new mail. Some companies send alerts and marketing from different subdomains of one
+domain, so a parent-domain filter can hide alerts.
+
+**Decided 16 December 2026 for Gmail:** sully drafts bulk filters per account and recommends them
+family by family (use, show the senders, or skip). The person applies them. sully also writes one
+file with all the suggested filters for Gmail's Import filters. sully never creates a filter itself.
+
+**Open for step 5:**
+- How to make sully's filters easy to spot, so the guide can say "delete the old sully filters
+  before you import a new file". Gmail filters have no name.
+- Proposed, not decided: name the exact sending subdomain by default, and the parent domain only when
+  every subdomain seen from it is bulk.
+- The guide should tell Outlook users to check Junk, which runs before any rule.
+- Confirm that `sully sync`, `sully find` and `sully brief` see mail that never touched the Inbox.
 
 ### Step 1. Periods
 
