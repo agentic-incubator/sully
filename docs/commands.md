@@ -45,7 +45,7 @@ archive pass, and how to schedule it with `archive.every`, `archive.at` and `arc
 | `sully find --similar ID` | mail that says much the same as one message |
 | `sully find --thread ID` | the whole conversation a message belongs to |
 | `sully find --when P` | mail from a period: `today`, `yesterday`, `this week`, `last week`, `work week`, `this month`, `last year`, `2026-12`, `2026-12-01..2026-12-07`, `week of 2026-12-07`, `last 7d` |
-| `sully view list` | every view: the 20 ready-made ones (receipts, newsletters, promotions, travel, deliveries, security, developer notifications, unread and more) and the ones you wrote as `[[view]]` blocks in the settings file |
+| `sully view list` | every view: the 23 ready-made ones (receipts, newsletters, promotions, travel, deliveries, security, developer notifications, community and groups, jobs and career, product news, unread and more) and the ones you wrote as `[[view]]` blocks in the settings file |
 | `sully view <name>` | a view's mail, newest first, grouped the way the view says (`--when P`, `--group-by G`, `--sort`, `--limit N` change it just this once; `--json` answers in JSON) |
 | `sully view <name> --page` | the view also as a page in your brief folder, each message with a link that opens it |
 | `sully view --from X --when P` | a one-off view without saving it. It takes every condition a view does: `--to`, `--company`, `--subject`, `--label`, `--list`, `--account`, `--folder`, `--kind`, `--direction`, `--unread`, `--flagged`, `--answered`, `--has-attachment`, `--attachment-kind`, `--attachment-name`, `--open`, `--sender` |
@@ -53,6 +53,7 @@ archive pass, and how to schedule it with `archive.every`, `archive.at` and `arc
 | `sully ask "question"` | ask about your mail in your own words |
 | `sully subs` | newsletters, shops and services that keep writing to you |
 | `sully subs --page` | senders of list mail from the last 2 years with at least 2 mails, one row a company, A to Z, with unsubscribe links, mails a month, how much you opened and a warning on senders of mail you may need, as a page in your brief folder (`--since`, `--min N`, `--all` change what it covers) |
+| `sully subs --gmail-filters FILE` | Gmail filters that keep list mail out of the Inbox, one file per Gmail account, grouped into families with a label each (`sully/Newsletters` and the like). sully writes the file only; you import it in Gmail. See [Keeping list mail out of the Inbox](inbox.md) |
 | `sully open <id>` | open one message in your mail app |
 | `sully embed` | prepare mail for search by meaning (catch up) |
 | `sully embed --scheduled` | the nightly job: prepare what waits, until embed.until |

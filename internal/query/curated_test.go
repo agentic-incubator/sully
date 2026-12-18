@@ -84,6 +84,15 @@ func curatedMailbox(t *testing.T) *mailbox {
 	}
 	mb.put(msg{account: "g", folder: g, id: "welcome@community.example", from: bridge.Address{Name: "Community", Email: "welcome@community.example"},
 		to: []bridge.Address{dana}, subject: "Welcome to the community", at: ago(4 * day), unsub: "<https://community.example/unsub>"})
+	// A group, a job board and an app's news, from domains on the lists sully ships.
+	mb.put(msg{account: "g", folder: g, id: "grp1@meetup.com", from: bridge.Address{Name: "Meetup", Email: "info@meetup.com"},
+		to: []bridge.Address{dana}, subject: "New event in Garden Lovers", at: ago(2 * day), unsub: "<https://meetup.com/unsub>"})
+	mb.put(msg{account: "g", folder: g, id: "job1@indeed.com", from: bridge.Address{Name: "Indeed", Email: "alert@indeed.com"},
+		to: []bridge.Address{dana}, subject: "3 new jobs for gardener", at: ago(5 * day), unsub: "<https://indeed.com/unsub>"})
+	mb.put(msg{account: "g", folder: g, id: "app1@figma.com", from: bridge.Address{Name: "Figma", Email: "updates@figma.com"},
+		to: []bridge.Address{dana}, subject: "What we shipped in December", at: ago(6 * day), unsub: "<https://figma.com/unsub>"})
+	mb.put(msg{account: "g", folder: g, id: "app2@figma.com", from: bridge.Address{Name: "Figma", Email: "offers@figma.com"},
+		to: []bridge.Address{dana}, subject: "Save 30% on a yearly plan, ends tonight", at: ago(6 * day), unsub: "<https://figma.com/unsub>"})
 	mb.put(msg{account: "g", folder: g, id: "inv1@northwind.example", from: priya, to: []bridge.Address{dana}, subject: "Site visit",
 		at: ago(4 * day), atts: []bridge.Attachment{{Part: "2", Filename: "invite.ics", MIMEType: "text/calendar", Size: 2_000}}})
 	if err := mb.db.RebuildSenderStats(ctx); err != nil {
@@ -139,6 +148,9 @@ func TestEveryCuratedView(t *testing.T) {
 		{name: "security", has: []string{"sec1@contoso.example", "sec2@contoso.example", "sec3@accounts.example.com"}, not: []string{"f1@contoso-air.example"}},
 		{name: "developer notifications", has: []string{"gh1@github.com", "gh2@github.com"},
 			not: []string{"gh3@github.com", "gh4@github.com", "digest00@godigest.example"}},
+		{name: "community and groups", has: []string{"grp1@meetup.com"}, not: []string{"job1@indeed.com", "welcome@community.example"}},
+		{name: "jobs and career", has: []string{"job1@indeed.com"}, not: []string{"grp1@meetup.com"}},
+		{name: "product news", has: []string{"app1@figma.com"}, not: []string{"app2@figma.com", "job1@indeed.com"}},
 		{name: "waiting on a reply", has: []string{"v4@example.com", "l1@example.com"}, not: []string{"k5@northwind.example", "v3@fabrikam.example"}},
 		{name: "needs you", has: []string{"k5@northwind.example", "s1@acme.example"}, not: []string{"deals00@shop.example"}},
 		{name: "unread", has: []string{"k5@northwind.example", "deals00@shop.example"}, not: []string{"k1@northwind.example"}},
@@ -160,8 +172,8 @@ func TestEveryCuratedView(t *testing.T) {
 		}
 	}
 	// Every curated view has a row in the table above.
-	if names := s.Names(); len(names) != 20 {
-		t.Errorf("there are %d curated views, the test covers 20: %v", len(names), names)
+	if names := s.Names(); len(names) != 23 {
+		t.Errorf("there are %d curated views, the test covers 23: %v", len(names), names)
 	}
 }
 

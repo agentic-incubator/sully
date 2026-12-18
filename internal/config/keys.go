@@ -191,6 +191,8 @@ var settings = []setting{
 
 	listKey("views.skip", func(c *Config) *[]string { return &c.Views.Skip }),
 
+	listKey("inbox.bulk", func(c *Config) *[]string { return &c.Inbox.Bulk }),
+
 	textKey("obsidian.vault", func(c *Config) *string { return &c.Obsidian.Vault }),
 	textKey("obsidian.folder", func(c *Config) *string { return &c.Obsidian.Folder }),
 	textKey("notion.parent_page", func(c *Config) *string { return &c.Notion.ParentPage }),
@@ -369,6 +371,7 @@ func (c Config) clone() Config {
 	out.Brief.MyNames = cloneList(c.Brief.MyNames)
 	out.Review.Skip = cloneList(c.Review.Skip)
 	out.Views.Skip = cloneList(c.Views.Skip)
+	out.Inbox.Bulk = cloneList(c.Inbox.Bulk)
 	if c.Review.Merchants != nil {
 		out.Review.Merchants = make(map[string]string, len(c.Review.Merchants))
 		for k, v := range c.Review.Merchants {

@@ -1,0 +1,31 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns='http://www.w3.org/2005/Atom' xmlns:apps='http://schemas.google.com/apps/2006'>
+  <title>Mail Filters</title>
+  <id>tag:mail.google.com,2008:filters:sully</id>
+  <updated>2026-12-18T09:00:00Z</updated>
+  <author><name>sully</name></author>
+  <entry>
+    <category term='filter'></category>
+    <title>Mail Filter</title>
+    <id>tag:mail.google.com,2008:filter:sully1</id>
+    <updated>2026-12-18T09:00:00Z</updated>
+    <content></content>
+    <apps:property name='hasTheWord' value='(from:news.gardening.example)'/>
+    <apps:property name='label' value='sully/Newsletters'/>
+    <apps:property name='shouldArchive' value='true'/>
+    <apps:property name='sizeOperator' value='s_sl'/>
+    <apps:property name='sizeUnit' value='s_smb'/>
+  </entry>
+  <entry>
+    <category term='filter'></category>
+    <title>Mail Filter</title>
+    <id>tag:mail.google.com,2008:filter:sully2</id>
+    <updated>2026-12-18T09:00:00Z</updated>
+    <content></content>
+    <apps:property name='hasTheWord' value='(list:garden-club.groups.example.org)'/>
+    <apps:property name='label' value='sully/Community'/>
+    <apps:property name='shouldArchive' value='true'/>
+    <apps:property name='sizeOperator' value='s_sl'/>
+    <apps:property name='sizeUnit' value='s_smb'/>
+  </entry>
+</feed>

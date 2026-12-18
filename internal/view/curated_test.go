@@ -20,7 +20,8 @@ func TestTheCuratedViews(t *testing.T) {
 	want := []string{
 		"by year", "by month", "by week", "by sender", "by company", "from people", "newsletters", "promotions",
 		"receipts", "subscriptions", "travel", "deliveries", "invitations", "attachments", "security",
-		"developer notifications", "waiting on a reply", "needs you", "unread", "vips",
+		"developer notifications", "community and groups", "jobs and career", "product news",
+		"waiting on a reply", "needs you", "unread", "vips",
 	}
 	for _, name := range want {
 		v, ok := s.Get(name)
@@ -126,5 +127,46 @@ func TestTheReferenceShowsTheCuratedViews(t *testing.T) {
 	curated, _ := Curated()
 	if shown := blocks(t, block); !reflect.DeepEqual(shown, curated) {
 		t.Errorf("the reference shows %d curated views that differ from the %d sully ships; copy them from curated.toml", len(shown), len(curated))
+	}
+}
+
+// Step 5: the seven families of the Gmail filter file are curated views, and three of them are new:
+// community and groups, jobs and career, product news. Each new one reads its senders from a list
+// sully ships, as developer notifications reads @dev. The keep list names senders whose mail always
+// reaches the Inbox (school, messages from people sent through a social network, meeting and work-app
+// notices, bank mail), so no family list may name one of them.
+func TestTheFamilyLists(t *testing.T) {
+	curated, lists := Curated()
+	s := Load(Source{Curated: curated, ShippedLists: lists})
+	family := map[string]string{"community and groups": "community", "jobs and career": "jobs", "product news": "product", "developer notifications": "dev"}
+	owner := map[string]string{}
+	for name, list := range family {
+		v, ok := s.Get(name)
+		if !ok {
+			t.Errorf("there is no curated view %q", name)
+			continue
+		}
+		if !strings.Contains(Format(v), "@"+list) {
+			t.Errorf("%q does not read the @%s list:\n%s", name, list, Format(v))
+		}
+		entries, _ := s.List(list)
+		if len(entries) < 5 {
+			t.Errorf("the %s list has %d entries", list, len(entries))
+		}
+		for _, e := range entries {
+			if other, dup := owner[e]; dup {
+				t.Errorf("%q is in both the %s and the %s lists", e, other, list)
+			}
+			owner[e] = list
+		}
+	}
+	keep, _ := s.List("keep")
+	if len(keep) < 8 {
+		t.Errorf("the keep list has %d entries", len(keep))
+	}
+	for _, e := range keep {
+		if list, dup := owner[e]; dup {
+			t.Errorf("%q is on the keep list and in the %s family", e, list)
+		}
 	}
 }

@@ -232,6 +232,9 @@ func (d *DB) refreshPage(ctx context.Context, accountID int64, msgs []bridge.Mes
 					return err
 				}
 			}
+			if err := markInInbox(quiet, tx, old.id); err != nil {
+				return err
+			}
 			out = append(out, Upserted{ID: old.id, Created: false})
 		}
 		return ctx.Err()
@@ -491,6 +494,9 @@ func upsertMessage(ctx context.Context, tx sqlRunner, accountID int64, m bridge.
 		return 0, false, err
 	}
 	if err := setLabels(ctx, tx, accountID, id, provider, m.Labels, created); err != nil {
+		return 0, false, err
+	}
+	if err := markInInbox(ctx, tx, id); err != nil {
 		return 0, false, err
 	}
 	replaced, err := setAttachments(ctx, tx, id, m.Attachments, created)

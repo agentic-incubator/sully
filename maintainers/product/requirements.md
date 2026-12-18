@@ -269,14 +269,17 @@ an option.
 
 ### 7.2 The skip-the-Inbox setup guide
 
-- **R-SETUP-1** Setup must offer three choices in plain words: everything skips the Inbox, only bulk
-  mail skips it, or leave the Inbox alone. It must recommend "bulk only" and say why.
+- **R-SETUP-1** Setup must offer two choices in plain words: only bulk mail skips the Inbox, or
+  leave the Inbox alone. It must recommend "bulk only" and say why. (Amended by D3, decided 14 December
+  2026: the "everything" choice was dropped, since step 0 showed it also hides sign-in codes.)
 - **R-SETUP-2** Before the person chooses, setup must state the effects: phone alerts stop for mail
-  that skips the Inbox, and with "everything" a sign-in code arrives outside the Inbox.
+  that skips the Inbox, and Outlook's Junk filter runs before any rule.
 - **R-SETUP-3** For Gmail, the setup skill and a guide page must give step-by-step instructions for
-  creating the filter on Gmail's settings page. sully must not sign in or open the page itself. A
-  ready-made filter file to import may be shipped with the guide if the trial shows it saves steps.
-  The bulk-only rule is the same for everyone, so the file needs no command to write it.
+  importing filters on Gmail's settings page. sully must not sign in or open the page itself.
+  Gmail filters cannot see headers, so the filters name senders, and they differ for each person:
+  `sully subs --gmail-filters FILE` writes them from the index, one file per Gmail account, grouped
+  into families the person can take or skip. (Amended 18 December 2026: step 0 showed a header rule
+  is impossible in Gmail, so the file needs a command.)
 - **R-SETUP-4** For Outlook, the setup skill and the guide page must give step-by-step instructions
   for creating the rule on Outlook's settings page.
 - **R-SETUP-5** Setup should offer a one-time clean-up of mail already in the Inbox, done by the
@@ -380,7 +383,9 @@ a single lookup on arrival time.
 - **R-CUR-5** A model may propose additions to a view, such as a new sender for "deliveries". This
   arrives in 0.5.0 and follows the rules in 7.9: checked, previewed, and saved only on a yes.
 - **R-CUR-6** The provider's bulk-only rule should be written from the same definition of "bulk" the
-  curated views use, as far as the provider's rule language allows.
+  curated views use, as far as the provider's rule language allows. The rule uses the narrower
+  "hideable" set: mail with a list header and nothing that looks like a code, a receipt, a delivery
+  or a booking. So it hides less than the newsletter and promotion views show.
 
 ### 7.6 The brief
 

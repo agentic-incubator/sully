@@ -29,8 +29,8 @@ func TestMetaIsASmallSettingsStore(t *testing.T) {
 	if err := f.SetMeta(ctx, " ", "x"); err == nil {
 		t.Error("a setting with no name must be refused")
 	}
-	if n := one[int](t, f.DB, `SELECT count(*) FROM meta`); n != 1 {
-		t.Errorf("%d rows in meta, want 1", n)
+	if n := one[int](t, f.DB, `SELECT count(*) FROM meta WHERE key <> ?`, MetaInboxSince); n != 1 {
+		t.Errorf("%d rows in meta besides %s, want 1", n, MetaInboxSince)
 	}
 	// Forgetting everything is about mail: when sully started on this computer stays known.
 	if _, err := f.Forget(ctx, ForgetFilter{All: true}); err != nil {

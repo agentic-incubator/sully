@@ -52,14 +52,15 @@ The skills are instructions that drive the commands. They are described in [agen
 Retired commands are removed outright in 0.2.0, `sully unfile` included. The maintainer is the only
 user today, so nothing is kept for old installs. `sully help` no longer lists them.
 
-### The skip-the-Inbox rule (no command)
+### The skip-the-Inbox rule (no command of its own)
 
 The rule is made by the person on Gmail's or Outlook's own settings page, outside sully. So sully
-has no command for it. Its three parts live in places that already exist:
+has no `inbox` command. Its parts live in places that already exist:
 
 | Part | Where it lives |
 | --- | --- |
-| The steps to make, change or remove the rule | The `sully-setup` skill, and a guide page in `docs/` |
+| The steps to make, change or remove the rule | The `sully-setup` skill, and the guide page `docs/inbox.md` |
+| Gmail's filters, which name senders and so differ for each person | `sully subs --gmail-filters FILE`, a file the person imports |
 | The choice made for each account | The `[inbox]` setting, written with `sully config set` |
 | Whether the rule is working | `sully doctor`, which compares where new mail has been landing with the choice |
 
@@ -111,6 +112,7 @@ Conditions on the command line: `--from`, `--to`, `--company`, `--label`, `--lis
 | `sully find --thread ID` | The whole conversation | Stays |
 | `sully ask "question"` | An answer in plain words with links | Stays |
 | `sully subs`, `--renewals`, `--page` | Who keeps writing, what renews, the unsubscribe page | Stays |
+| `sully subs --gmail-filters FILE` | Write Gmail filters, one file per Gmail account, for the person to import | New |
 | `sully open <id>` | Open one message in the mail app | Stays |
 | `sully embed`, `--scheduled`, `--check`, `--recheck` | Prepare mail for search by meaning | Stays |
 
@@ -154,7 +156,7 @@ One TOML file, `~/.config/sully/config.toml`. It holds no secrets.
 | `[lists]` | Named lists of addresses or companies to reuse in views, such as `vip`. A list named like one sully ships, such as `dev`, adds to it | New |
 | `[views]` | `skip`: curated views to hide. In the 0.5.0 follow-up, `suggest`: `weekly` or `never` | New |
 | `[[view]]` | One block per view of your own | New |
-| `[inbox]` | Which accounts have a skip-the-Inbox rule, and which kind | New |
+| `[inbox]` | `bulk`: the accounts whose bulk mail skips the Inbox by the person's own rule | New |
 
 The new parts, as a person would write them:
 
@@ -182,12 +184,12 @@ when = "last month"
 vip = ["boss@example.com", "*@family.example"]
 
 [inbox]
-bulk       = ["dana@example.com"]   # a rule at the provider makes bulk mail skip the Inbox here
-everything = ["dana@example.net"]   # a rule makes all mail skip the Inbox here
+bulk = ["dana@example.com"]   # a rule at the provider makes bulk mail skip the Inbox here
 ```
 
 `[inbox]` changes nothing at the provider. It is a note of what the person set up there, so the
-brief and `sully doctor` describe the Inbox correctly. An account in neither list is left alone.
+brief and `sully doctor` describe the Inbox correctly. An account not in the list is left alone.
+There is no `everything` choice (D3, decided 14 December 2026): it also hides sign-in codes.
 It is written like any setting: `sully config set inbox.bulk dana@example.com`.
 
 The keys of a `[[view]]` block, in short. The [view settings reference](views.md) has every key,

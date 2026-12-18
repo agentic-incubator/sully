@@ -165,7 +165,8 @@ func Marshal(c Config) ([]byte, error) {
 	}
 	views := struct {
 		Views Views `toml:"views"`
-	}{c.Views}
+		Inbox Inbox `toml:"inbox"`
+	}{c.Views, c.Inbox}
 	buf.WriteString("\n")
 	if err := encode(views); err != nil {
 		return nil, err

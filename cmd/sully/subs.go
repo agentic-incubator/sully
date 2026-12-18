@@ -15,6 +15,7 @@ var subsCommand = command{
 	usage: []usageLine{
 		{"subs [--renewals] [--limit N] [--json]", "newsletters, shops and services that keep writing to you"},
 		{"subs --page [--since DATE] [--min N] [--all] [--json]", "list senders, A to Z, with unsubscribe links"},
+		{"subs --gmail-filters FILE", "write Gmail filters for list mail, for you to import"},
 	},
 	notes: "For each sender that keeps writing and gave a way to unsubscribe, sully shows how often they write,\n" +
 		"when they last did, how much of their mail you never opened, and that unsubscribe link. Senders that\n" +
@@ -32,7 +33,16 @@ var subsCommand = command{
 		"               2 years and senders with at least 2 mails in that time\n" +
 		"  --since DATE with --page: only mail since then, like 2026-01-01 or 90d (2 years otherwise)\n" +
 		"  --min N      with --page: only senders with at least N mails in that time (2 otherwise)\n" +
-		"  --all        with --page: every sender sully has seen, from all its mail\n\n" +
+		"  --all        with --page: every sender sully has seen, from all its mail\n" +
+		"  --gmail-filters FILE\n" +
+		"               write a file of Gmail filters, one per Gmail account, that you can load in Gmail\n" +
+		"               (Settings > Filters and Blocked Addresses > Import filters). Each filter keeps one\n" +
+		"               family of list mail out of the Inbox and labels it, like sully/Newsletters. It\n" +
+		"               leaves out senders whose mail ever looked like a sign-in code, a receipt, a\n" +
+		"               delivery or a booking, schools and public offices, and the senders on sully's\n" +
+		"               keep list (some banks, meeting apps, and messages from people sent through social\n" +
+		"               networks). Read the senders it lists before you import: sully writes the file\n" +
+		"               only, and you choose what to import.\n\n" +
 		"sully works this list out from its index after each `sully sync`. Nothing is changed.\n",
 	run: runSubs,
 }
@@ -78,8 +88,19 @@ func runSubs(ctx context.Context, a *app, args []string) error {
 	since := fs.String("since", "", "")
 	minimum := fs.Int("min", 0, "")
 	all := fs.Bool("all", false, "")
+	gmailFilters := fs.String("gmail-filters", "", "")
 	if err := noWords(a.parse(fs, args)); err != nil {
 		return err
+	}
+	if *gmailFilters != "" {
+		if *page || *renewals || *asJSON || *since != "" || *minimum != 0 || *all {
+			return usagef("--gmail-filters goes on its own: sully subs --gmail-filters FILE")
+		}
+		l, err := a.lookup()
+		if err != nil {
+			return err
+		}
+		return runGmailFilters(ctx, a, l, *gmailFilters)
 	}
 	if (*since != "" || *minimum != 0 || *all) && !*page {
 		return usagef("--since, --min and --all go with --page")

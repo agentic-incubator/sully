@@ -124,6 +124,33 @@ group_by = "company"
 [view.except]
 kind = ["newsletter", "promotion"]
 
+[[view]]
+name     = "community and groups"
+about    = "Groups, forums and communities you joined, last 7 days"
+company  = ["@community"]
+kind     = "bulk"
+when     = "last 7d"
+group_by = "company"
+
+[[view]]
+name     = "jobs and career"
+about    = "Job alerts and career sites, last 30 days"
+company  = ["@jobs"]
+kind     = "bulk"
+when     = "last 30d"
+group_by = "company"
+
+[[view]]
+name     = "product news"
+about    = "What the apps and tools you use say about themselves, last 30 days"
+company  = ["@product"]
+kind     = "bulk"
+when     = "last 30d"
+group_by = "company"
+
+[view.except]
+kind = ["promotion"]
+
 # --- What is waiting ---
 
 [[view]]
@@ -164,4 +191,33 @@ dev = [
   "sentry.io", "statuspage.io", "pagerduty.com", "datadoghq.com", "grafana.com", "snyk.io",
   # Models and APIs
   "openai.com", "anthropic.com", "mistral.ai", "huggingface.co", "replicate.com",
+]
+community = [
+  # Groups and forums
+  "meetup.com", "groups.io", "googlegroups.com", "discourse.org", "mightynetworks.com", "circle.so", "skool.com",
+  # Communities and neighbours
+  "reddit.com", "redditmail.com", "quora.com", "nextdoor.com", "stackoverflow.email", "stackexchange.com",
+]
+jobs = [
+  "indeed.com", "glassdoor.com", "ziprecruiter.com", "monster.com", "dice.com", "wellfound.com",
+  "hired.com", "welcometothejungle.com", "builtin.com", "simplyhired.com", "careerbuilder.com",
+]
+product = [
+  "canva.com", "figma.com", "grammarly.com", "zapier.com", "airtable.com", "miro.com", "loom.com",
+  "dropbox.com", "evernote.com", "todoist.com", "webflow.com", "framer.com", "producthunt.com",
+]
+# keep: senders whose mail always reaches the Inbox, so the Gmail filter file never names them
+# (decided 18 December 2026). Schools and public offices are found by their domain (.edu, .k12, .gov
+# and the like) and need no entry here.
+keep = [
+  # Account security notices that do not always say so in their subject
+  "no-reply@google.com", "accounts.google.com", "accountprotection.microsoft.com", "id.apple.com",
+  # Messages from people, sent through a social network
+  "messages-noreply@linkedin.com", "inmail-hit-reply@linkedin.com", "facebookmail.com",
+  # Meeting and work-app notices
+  "zoom.us", "calendly.com", "calendar-notification@google.com", "email.teams.microsoft.com", "slack.com",
+  "docusign.net", "myworkday.com",
+  # Banks and money
+  "chase.com", "bankofamerica.com", "wellsfargo.com", "citi.com", "capitalone.com", "usbank.com",
+  "americanexpress.com", "discover.com", "schwab.com", "fidelity.com", "vanguard.com", "ally.com", "pnc.com",
 ]

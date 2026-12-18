@@ -345,7 +345,9 @@ func checkIndex(ctx context.Context, a *app, cfg config.Config) []checkView {
 			last.Detail = a.when(when)
 		}
 	}
-	return append(checks, last)
+	checks = append(checks, last)
+	checks = append(checks, checkInbox(ctx, db, cfg, a.now())...)
+	return append(checks, checkDownloaded(ctx, db)...)
 }
 
 // when writes a moment in the computer's time zone.

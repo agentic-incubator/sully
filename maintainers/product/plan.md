@@ -81,8 +81,9 @@ the newsletters. Outlook's Other tab held a sign-in code, and Focused held a sto
 The rule needs no upkeep as senders change. A sample of sign-in codes, security alerts, bank alerts,
 receipts, orders, school and medical portal notices and messages from people, from the maintainer's
 own mail, found none carrying List-Unsubscribe, List-Id or Precedence. One known exception: GitHub
-puts list headers on its notifications, including review requests from people. Only its
-`X-GitHub-Reason` header tells them apart, so the rule needs an "except" line for it. A wider sample
+puts list headers on its notifications, including review requests from people. Its notices are
+copied to an address that names the reason, such as `review_requested@noreply.github.com` (GitHub's
+"Email notification headers" reference), so the rule needs an "except" line on those addresses. A wider sample
 on 18 December 2026 found GitHub build notices with List-Id and `Precedence: list` but no
 List-Unsubscribe, so a rule on List-Unsubscribe alone does not catch every notice.
 
@@ -244,13 +245,30 @@ file with all the suggested filters for Gmail's Import filters. sully never crea
      is how the person spots sully's filters and deletes the old ones before importing a newer file,
      and it gives one place to see what was hidden. It is the person's filter that applies it, never
      sully. Each filter stays under a length cap (1,400 characters proposed). A sender is left out
-     if any of its mail ever matched a never-hide signal, or if it is a code host whose
-     notifications include requests from people (GitHub sends review requests with
-     List-Unsubscribe). The command prints each family with its sender count, so the skill can offer
+     if any of its mail ever matched a never-hide signal. Checked 18 December 2026 on the test
+     accounts: 3 of 17 list senders were left out, two of them wrongly (a store whose sale subject
+     said "orders", an airline's fare sale saying "flights"). Decided 18 December 2026: a subject
+     that reads as an offer does not count, so real receipts and codes still leave a sender out and
+     sales no longer do. Only the subject is read for that, never the address, and never for a
+     security notice. The command prints each family with its sender count, so the skill can offer
      "use, show the senders, or skip" family by family. The file is written in one step
      (`internal/atomicfile`), with its time stamp taken from sully's clock so tests are repeatable.
      Decided 18 December 2026: name the exact sending subdomain, and use the parent domain only when
-     every subdomain seen from it is hideable.
+     every subdomain seen from it is hideable. As built: a `from:` domain term also catches every
+     subdomain, so a domain is named only when every sender seen under it may be hidden, no keep
+     address sits under it and no person writes from it; otherwise its usable senders are named one
+     address at a time. The parent is used only when two or more subdomains were seen.
+
+     GitHub, decided 18 December 2026: it stays in Developer notifications. Its filter matches
+     `from:notifications@github.com` except mail copied to `review_requested@`, `mention@`,
+     `team_mention@`, `assign@` or `security_alert@noreply.github.com`, so requests from people
+     still reach the Inbox. Mail from a mailing list whose sender is a person (group mail carries
+     List-Id from the writer's own address) is matched with Gmail's `list:` operator on its List-Id,
+     never with `from:`, so the writer's direct mail is not hidden. A free-mail sender, or one the
+     person has answered, never becomes a `from:` filter. Neither does a sender whose List-Id sits
+     on another company's domain, or a list several companies write to: those go by `list:`. With
+     more than one Gmail account, the account's address goes into the file name before its extension
+     (`filters.xml` becomes `filters-dana@example.com.xml`); with one, the file is written as named.
 
      **Families, decided 18 December 2026: seven.** Newsletters, Promotions (with event, ticket and
      travel deals), Developer notifications, Community and groups, Jobs and career, Product news from
@@ -260,20 +278,26 @@ file with all the suggested filters for Gmail's Import filters. sully never crea
      family is a curated view with its own list of public domains, like `@dev`. Four groups are in
      no family, so they always reach the Inbox: school and family notices, messages from people sent
      through a social network, meeting and work-app notices, and bank mail that may hold statements.
-     They join the never-hide signals, matched by sender address where one domain sends both kinds.
+     They join the never-hide signals as shipped data, a list sully keeps beside `@dev` (school and
+     organization domains by the rule `organizationDomain` already uses, and named senders for the
+     rest), matched by sender address where one domain sends both kinds. A case the data does not
+     settle is not hideable.
   4. **The Outlook rule.** No file: the guide gives one rule, "Message header includes
-     List-Unsubscribe or List-Id, move to Archive, stop processing more rules", with an exception for
-     GitHub review requests and mentions. That rule has no exclusions of its own, so it hides any mail with
-     the header, which is wider than hideable.
-  5. **Doctor: where new bulk mail is landing (R-SETUP-6).** In Apple Mail a Gmail message is stored
-     in All Mail and carries the Inbox as a label, and sync can meet either first. So "first folder"
-     is not reliable. Instead a migration adds `in_inbox_ever`, set the first time sync sees the
-     message in the Inbox (folder or label) and never cleared. Rows from before the migration are
-     left out of the count. For each account in `[inbox] bulk`, over the last 7 days, doctor reports
-     counts, not a verdict:
+     List-Unsubscribe or List-Id, move to Archive, stop processing more rules", with an exception
+     for mail sent to the five GitHub addresses in part 3. That rule has no exclusions of its own,
+     so it hides any mail with the header, which is wider than hideable.
+  5. **Doctor: where new bulk mail is landing (R-SETUP-6).** In Apple Mail a Gmail message is stored in
+     All Mail and carries the Inbox as a label, and sync can meet either first. So "first folder" is
+     not reliable. Instead a new column `in_inbox_ever` (added the way `addedColumns` adds columns,
+     so `SchemaVersion` stays 1) is set the first time sync sees the message in the Inbox (folder or
+     label) and never cleared. Its default cannot tell "never in the Inbox" from "seen before
+     tracking began", so the time tracking began is kept in the index's meta table, and only mail
+     first seen after it is counted. For each account in `[inbox] bulk`, over the last 7 days,
+     doctor reports counts, not a verdict:
      - Gmail: the hideable mail that kept out of the Inbox, the hideable mail that reached it, and
-       how many hideable senders no filter in the latest file covers. Skipped families and new
-       senders always reach the Inbox, so this is expected, not a fault.
+       how many senders of hideable mail reached it (no filter covers them: new senders, or a family
+       the person skipped). This needs no record of the last file, so `sully subs` writes nothing to
+       the index.
      - Outlook: mail with List-Unsubscribe or List-Id that kept out of the Inbox and mail that
        reached it, measured against the rule's own condition.
      - Junk, Spam and Trash are left out of both sides.
@@ -306,13 +330,15 @@ file with all the suggested filters for Gmail's Import filters. sully never crea
   `docs/commands.md` for the new option, and R-SETUP-1, R-SETUP-2, R-SETUP-3 and surface.md amended.
   The doc diff is shown before it is committed.
 - **Not yet seen on a live settings page, so marked unverified until a user-run pass on the step 0
-  test accounts:** the Outlook exception on `X-GitHub-Reason`, the List-Id condition, importing a
-  filter file with long `from:` lists, whether import creates the `sully/...` label, the length cap
-  against Gmail's real limit, and Outlook's "run rule now".
+  test accounts:** the GitHub exceptions (`-cc:` in an imported Gmail filter, and Outlook's
+  recipient-address exception), `list:` in an imported filter, the `(a) OR (b)` joining, the List-Id
+  condition, doctor's "Show in IMAP" and "Synchronize" advice, importing a filter file with long
+  `from:` lists, whether import creates the `sully/...` label, the length cap against Gmail's real
+  limit, and Outlook's "run rule now".
 - **Read check, done 18 December 2026 (R-READ-1, R-READ-2).** Apple Mail held the two step 0 test
   accounts beside other accounts. sully ran from a build of this branch with its own settings file
-  (`accounts.use` set to the two test accounts) and its own index, both in a temporary folder and
-  deleted after. The trial's Gmail filter and Outlook rule had sent mail straight past the Inbox.
+  (`accounts.use` set to the two test accounts) and its own index, both in a temporary folder,
+  deleted once step 5's checks are done. The trial's Gmail filter and Outlook rule had sent mail straight past the Inbox.
   - The other accounts were recorded as off, with no folder and no message read. This needed a fix
     first: on a new index, discovery listed the folders of every account before the settings turned
     any off. `syncer.DiscoverFor` now applies the settings as each account is recorded, and

@@ -374,6 +374,33 @@ group_by = "company"
 kind = ["newsletter", "promotion"]
 
 [[view]]
+name     = "community and groups"
+about    = "Groups, forums and communities you joined, last 7 days"
+company  = ["@community"]
+kind     = "bulk"
+when     = "last 7d"
+group_by = "company"
+
+[[view]]
+name     = "jobs and career"
+about    = "Job alerts and career sites, last 30 days"
+company  = ["@jobs"]
+kind     = "bulk"
+when     = "last 30d"
+group_by = "company"
+
+[[view]]
+name     = "product news"
+about    = "What the apps and tools you use say about themselves, last 30 days"
+company  = ["@product"]
+kind     = "bulk"
+when     = "last 30d"
+group_by = "company"
+
+[view.except]
+kind = ["promotion"]
+
+[[view]]
 name  = "waiting on a reply"
 about = "Conversations where you wrote last and got no answer"
 open  = "waiting"
@@ -483,6 +510,28 @@ This design came from reading the senders and subject lines of a real mailbox on
 Nothing from that mailbox is in this document. The reason addresses and the list name form are as
 that mail showed them and as the code host documents them. How sully stores a list name in its
 index was not checked, which is why the pattern above has a `*` at each end.
+
+### Community, jobs and product news
+
+Three more curated views work like developer notifications: each reads a list of public domains
+that sully ships, takes only bulk mail, and a list of your own with the same name adds to it.
+
+- `community and groups` reads `@community`: groups, forums and neighbourhood sites.
+- `jobs and career` reads `@jobs`: job boards and career sites.
+- `product news` reads `@product`: apps and tools writing about themselves. Their sales are left
+  to the promotions view.
+
+```toml
+[lists]
+community = ["club.groups.example.org"]
+jobs = ["careers.example.com"]
+product = ["updates.app.example"]
+```
+
+sully ships one more list, `keep`, that no view reads. It names senders whose mail always reaches
+the Inbox: messages from people sent through a social network, meeting and work-app notices, and
+bank mail. The Gmail filter file (`sully subs --gmail-filters`) never names a sender on it, nor a
+school or public office, which it knows by the domain (.edu, .k12, .gov and the like).
 
 ### Building on another view (U9, U13)
 

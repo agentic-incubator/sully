@@ -75,6 +75,7 @@ type Config struct {
 	Obsidian Obsidian `toml:"obsidian"`
 	Notion   Notion   `toml:"notion"`
 	Views    Views    `toml:"views"`
+	Inbox    Inbox    `toml:"inbox"`
 
 	// Lists are named lists of addresses or companies, used in views as "@name".
 	Lists map[string]Patterns `toml:"lists"`
@@ -265,6 +266,7 @@ func Default() Config {
 		Tools:    Tools{MaxCalls: 12, ReadMaxChars: 8000, ResultLimit: 20},
 		Obsidian: Obsidian{Folder: "Mail Briefs"},
 		Views:    Views{Skip: []string{}},
+		Inbox:    Inbox{Bulk: []string{}},
 	}
 }
 

@@ -120,7 +120,7 @@ func TestView(t *testing.T) {
 		}
 		names = append(names, path(t, v, "name").(string))
 	}
-	if curated != 20 || !same(names, "tailspin", "tailspin last month", "clients") {
+	if curated != 23 || !same(names, "tailspin", "tailspin last month", "clients") {
 		t.Errorf("view list = %v", names)
 	}
 	if problems := path(t, list, "problems").([]any); len(problems) != 1 {

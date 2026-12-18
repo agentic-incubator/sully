@@ -75,6 +75,10 @@ func Open(path string) (*DB, error) {
 		_ = rw.Close()
 		return nil, fmt.Errorf("prepare the index at %s: %w", path, err)
 	}
+	if err := d.startInboxTracking(context.Background()); err != nil {
+		_ = rw.Close()
+		return nil, fmt.Errorf("prepare the index at %s: %w", path, err)
+	}
 	if err := os.Chmod(path, 0o600); err != nil {
 		_ = rw.Close()
 		return nil, err
@@ -203,6 +207,9 @@ var addedColumns = []struct{ table, column, definition string }{
 	// Which rhythm a brief belongs to: '' for the main brief ([brief]), or weekly, monthly or yearly
 	// ([rhythms]). Every brief written before the column was added was a main brief.
 	{"brief", "rhythm", `TEXT NOT NULL DEFAULT ''`},
+	// 1 once sync has seen the message in the Inbox, as a folder or as a Gmail label; never cleared
+	// (see MetaInboxSince for when tracking began).
+	{"message", "in_inbox_ever", `INTEGER NOT NULL DEFAULT 0`},
 }
 
 // addColumns adds the columns of addedColumns that the index does not have yet. Only when one is
