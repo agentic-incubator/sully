@@ -370,7 +370,7 @@ file with all the suggested filters for Gmail's Import filters. sully never crea
   every remaining script and the add-on's permissions, a 0.1.1 settings file loads with a notice,
   and `sully doctor` no longer asks for the Accessibility permission.
 - **Covers:** R-READ-4, R-READ-5, R-AGENT-3, R-AGENT-5, section 8 of the requirements.
-- **Architecture (proposed):** seven parts.
+- **Architecture:** seven parts.
   1. **The bridge reads, and only reads.** `bridge.Bridge` becomes `Source` alone. `Organizer`,
      `Archiver`, `BulkInboxChecker`, `BatchArchiver`, `MoveResult` and their kin leave
      `internal/bridge`. The Apple Mail bridge loses `organizer.go`, `mailboxmenu.go`, `archive.go`,
@@ -424,6 +424,13 @@ file with all the suggested filters for Gmail's Import filters. sully never crea
      AGENTS.md naming deleted guard tests; `docs/filing.md` stays until step 9 replaces it, since
      the README links to it). The first rule in `AGENTS.md` becomes: sully never changes mail, and the
      only things it asks a mail app for are reading. The layout table loses filer and archive.
+- **Status:** done in c14201e. Beyond the plan: `sully skills install` takes away an old
+  `sully-file` skill it wrote, doctor has an "Old settings" note, and setup's step 5 already has a
+  short Inbox step (step 8 finishes it). `TestEveryProgramSullyStartsIsKnown` pins the places sully
+  starts a program. An add-on older than 0.2.0 shows as a version mismatch in doctor's existing
+  "Thunderbird add-on version" check. Left for step 9: the README, `docs/commands.md`,
+  `docs/filing.md` and the trial tables in `docs/bridges.md` still describe filing. Left for step
+  10: removing an old archive job on a real Mac.
 
 ### Step 7. The brief after filing
 
