@@ -518,6 +518,8 @@ file with all the suggested filters for Gmail's Import filters. sully never crea
   4. **Wording.** "no mail was moved" becomes "nothing in their mail changed", since sully moves none.
 - **Decision (20 December 2026):** the first view is the person's pick: setup runs `sully view list`,
   shows the ready-made views, suggests "needs you", and opens the one they choose.
+- **Status:** done in 48e56de. Left for step 9: `docs/install.md` still says mail is filed and
+  names `sully unfile`. Left for step 10: a fresh setup on a real Mac, start to first view.
 
 ### Step 9. The user guides
 
