@@ -366,3 +366,24 @@ from = "*@acme.example"
 		}
 	}
 }
+
+// A view in the brief covers the brief's span exactly (R-VIEW-8): from its start, included, up to its
+// end, not included, whatever the view's own when says. Its mail comes in one list, newest first.
+func TestAViewOverTheBriefsSpan(t *testing.T) {
+	mb := newMailbox(t)
+	e := mb.engine(Options{})
+	s := views(t, "[[view]]\nname = \"all mail\"\nwhen = \"last 30d\"\ngroup_by = \"sender\"\n")
+	since, until := ago(day), ago(2*time.Hour)
+	res := run(t, e, s, "all mail", ViewOptions{Span: Range{Since: since, Until: until}, GroupBy: view.GroupNone})
+	window, err := e.Window(ctx, since, until)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := idsOf(slices.Concat(window.Personal.Messages, window.Bulk.Messages, window.Sent.Messages))
+	if got := idsOfView(res); !slices.Equal(got, want) || res.Count != window.Total || res.Count == 0 {
+		t.Errorf("the view over the span has %d: %v; the window has %d: %v", res.Count, got, window.Total, want)
+	}
+	if len(res.Groups) != 1 || res.Period == nil || !res.Period.Start.Equal(since) || !res.Period.End.Equal(until) {
+		t.Errorf("groups = %d, period = %+v; want one list over the span", len(res.Groups), res.Period)
+	}
+}

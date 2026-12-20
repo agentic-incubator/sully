@@ -9,10 +9,12 @@ import (
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
+	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/guard"
 	"github.com/agentic-incubator/sully/internal/query"
 	"github.com/agentic-incubator/sully/internal/recipe"
 	"github.com/agentic-incubator/sully/internal/store"
+	"github.com/agentic-incubator/sully/internal/view"
 )
 
 // Index is the part of sully's read API a brief is collected from. *query.Engine implements it. Every
@@ -72,9 +74,15 @@ type Sources struct {
 	// Mail reads message text. With nil no text is read and the brief is written from senders and
 	// subjects alone.
 	Mail Bodies
-	// Kept says how many messages each filing rule kept in the Inbox in a window. Optional: the filer
-	// knows, the index does not.
-	Kept func(ctx context.Context, start, end time.Time) ([]query.KeptCount, error)
+	// Inbox is the person's choice of which accounts keep bulk mail out of the Inbox (inbox.bulk): the
+	// line on top says how much is in the Inbox in words that follow it.
+	Inbox config.Inbox
+	// Views are the person's views: those with brief = true become sections, and a section whose
+	// curated view is there ends with the command that opens it. With nil, sully's curated views.
+	Views *view.Set
+	// ViewStandIns writes each view with brief = true as its heading and a line on what it will list,
+	// without running it: for the preview, whose sample has no index to run a view on.
+	ViewStandIns bool
 	// Purchases returns the amounts already worked out for the window's receipts. Optional: without it
 	// the Money section has only the amounts that stand in subjects and in the text that may be read.
 	Purchases func(ctx context.Context, start, end time.Time) ([]store.Purchase, error)
@@ -112,14 +120,7 @@ func Collect(ctx context.Context, src Sources, w Window) (Bundle, error) {
 		ctx: ctx, src: src, w: w, limits: src.Limits.withDefaults(), loc: w.End.Location(),
 		byID: map[int64]*message{}, known: map[int64]query.MessageSummary{}, replied: map[string]bool{}, linkSeen: map[string]bool{},
 	}
-	c.b = Bundle{Start: w.Start, End: w.End, Recipe: src.Recipe, Data: data}
-	if src.Kept != nil {
-		if kept, err := src.Kept(ctx, w.Start, w.End); err != nil {
-			c.logf("brief: could not count what the filing rules kept: %v", err)
-		} else {
-			c.b.Data.Kept = kept
-		}
-	}
+	c.b = Bundle{Start: w.Start, End: w.End, Recipe: src.Recipe, Data: data, Inbox: src.Inbox}
 	if c.b.Empty() {
 		return c.b, nil
 	}
@@ -141,11 +142,14 @@ func Collect(ctx context.Context, src Sources, w Window) (Bundle, error) {
 		c.subscriptions, c.otherMail,
 		// The sections sully writes itself come last: their messages are numbered, not read.
 		c.calendarOwn, c.moneyOwn, c.attachmentsOwn, c.codeOwn, c.newslettersOwn, c.unsubscribeOwn,
+		// The person's views come last of all, as they do in the brief.
+		c.viewsOwn,
 	} {
 		if err := build(); err != nil {
 			return Bundle{}, err
 		}
 	}
+	c.pointers()
 	c.readBodies()
 	return c.b, nil
 }

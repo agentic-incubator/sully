@@ -101,3 +101,38 @@ func TestRetiredKeysAreRefused(t *testing.T) {
 		t.Error("an unknown setting outside [file] and [archive] must still be refused")
 	}
 }
+
+// A 0.1.1 brief could skip, order or set options for its Filed section, which left the brief in
+// 0.2.0. The file still loads; "filed" is dropped from all three and named in the notice.
+func TestTheRetiredFiledSectionLoadsWithANotice(t *testing.T) {
+	c, err := Parse([]byte(`
+[brief]
+skip = ["filed", "travel"]
+order = ["money", "filed"]
+
+[brief.filed]
+style = "line"
+`))
+	if err != nil {
+		t.Fatalf("a brief that names the old Filed section must still load: %v", err)
+	}
+	if !slices.Equal(c.Brief.Skip, []string{"travel"}) || !slices.Equal([]string(c.Brief.Order), []string{"money"}) {
+		t.Errorf("skip = %v, order = %v: filed should be dropped and the rest kept", c.Brief.Skip, c.Brief.Order)
+	}
+	if _, ok := c.Brief.Sections["filed"]; ok {
+		t.Error("the [brief.filed] table was kept")
+	}
+	if !slices.Equal(c.Retired, []string{"brief.filed"}) {
+		t.Errorf("Retired = %v, want [brief.filed]", c.Retired)
+	}
+	if notice := c.RetiredNotice(); !strings.Contains(notice, `"filed" section in [brief]`) || strings.Contains(notice, "[brief.filed]") {
+		t.Errorf("the notice should name the Filed section in plain words:\n%s", notice)
+	}
+	data, err := Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "filed") {
+		t.Errorf("saved settings still name filed:\n%s", data)
+	}
+}

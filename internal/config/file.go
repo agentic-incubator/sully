@@ -85,6 +85,9 @@ func Parse(data []byte) (Config, error) {
 	for name := range retired {
 		c.Retired = append(c.Retired, name)
 	}
+	if dropRetiredBriefSection(&c.Brief) {
+		c.Retired = append(c.Retired, retiredBriefSection)
+	}
 	sort.Strings(c.Retired)
 	if len(unknown) > 0 {
 		sort.Strings(unknown)

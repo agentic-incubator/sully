@@ -34,7 +34,6 @@ const (
 	Security         = "security"
 	Unsubscribe      = "unsubscribe"
 	NoUnsubscribe    = "no-unsubscribe"
-	Filed            = "filed"
 	SuggestedReplies = "suggested-replies"
 	HeadsUp          = "heads-up"
 )
@@ -107,7 +106,7 @@ var AttachmentKinds = []string{"pdf", "image", "document", "spreadsheet", "prese
 // catalog is the design's table, in the built-in order. heads-up is last and always on.
 var catalog = []entry{
 	{SectionInfo: SectionInfo{Name: AtAGlance, Heading: "At a glance", Default: "on", CanSkip: true, Available: true, WrittenBy: ByModel,
-		Shows: "Three lines on top: counts, the one thing that matters most, what was filed"}},
+		Shows: "The lines on top: how much mail came and how much is in the Inbox, and the one thing that matters most"}},
 	{SectionInfo: SectionInfo{Name: NeedsYou, Heading: "Needs you", Default: "on", CanSkip: true, Available: true, WrittenBy: ByModel,
 		Shows: "Direct mail with a question or request, threads waiting on your reply, mail from VIPs"},
 		options: []option{
@@ -169,8 +168,6 @@ var catalog = []entry{
 		Shows: "The lists and services that mailed you in the brief's span of time, A to Z, each with the unsubscribe link from its newest mail"}},
 	{SectionInfo: SectionInfo{Name: NoUnsubscribe, Heading: "Can't unsubscribe", Default: "on", CanSkip: true, Available: true, WrittenBy: BySully,
 		Shows: "The lists and services that mailed you in the brief's span of time and gave no way to unsubscribe, A to Z, each with a link to its newest mail. It sits under Unsubscribe when both are shown"}},
-	{SectionInfo: SectionInfo{Name: Filed, Heading: "Filed", Default: "on", CanSkip: true, Available: true, WrittenBy: BySully,
-		Shows: "How much went into which month folder, Inbox and Sent, and what a rule kept back"}},
 	{SectionInfo: SectionInfo{Name: SuggestedReplies, Heading: "Suggested replies", Default: "coming later", CanSkip: true, Available: false, WrittenBy: ByModel,
 		Shows: "A short suggested answer under each Needs you item"},
 		options: []option{

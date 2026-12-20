@@ -2,7 +2,7 @@
 
 *This is a preview. It was written from made-up sample mail, not from yours, to show what your brief will look like.*
 
-60 messages in 2 accounts, Fri 06:00 to Sat 06:00 (PST). 39 filed into 2026/12, 12 kept in the Inbox.
+60 messages in 2 accounts, Fri 06:00 to Sat 06:00 (PST). 58 still in the Inbox.
 
 Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venue deposit confirmed by Monday.
 
@@ -17,6 +17,8 @@ Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venu
 | **Riley Chen** (Outlook, cc) | wants sign-off on the Q1 plan by Thu 10 Dec, 14:00. | [open](https://example.com/sample-mail/12) |
 
 - and 2 more
+
+All of it: `sully view "needs you"`
 
 ## Dates and deadlines (5)
 
@@ -34,11 +36,15 @@ Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venu
 | --- | --- | --- | --- |
 | Fri 4 Dec | **Jordan Lee** | Quarterly review with Acme (invitation) | [open](https://example.com/sample-mail/13) |
 
+All of it: `sully view invitations`
+
 ## Waiting on (1)
 
 | Who | What | Link |
 | --- | --- | --- |
 | **Pat Molina** | you asked for the renewal quote on Tue 1 Dec. | [open](https://example.com/sample-mail/21) |
+
+All of it: `sully view "waiting on a reply"`
 
 ## Money (5)
 
@@ -52,6 +58,8 @@ Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venu
 
 *Totals of the amounts above: 4 receipts, 211.40 USD spent, 212.00 USD back.*
 
+All of it: `sully view receipts`
+
 ## Subscriptions (3)
 
 | Who | What | Link |
@@ -59,6 +67,8 @@ Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venu
 | **StreamCo** | the price goes from $13.99 to $15.99 on 12 December, when it renews. | [unsubscribe](https://streamco.example.com/unsubscribe?u=42) |
 | **CloudBox** | the yearly plan renews around Thu 17 Dec. | [unsubscribe](mailto:unsubscribe@cloudbox.example.com) |
 | **Paperplane** | a new subscription, first issue received. | [open](https://example.com/sample-mail/15) |
+
+All of it: `sully view subscriptions`
 
 ## Threads that moved (2)
 
@@ -83,6 +93,8 @@ Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venu
 | **Contoso Air** | your seat on flight CA 218 changed to 14C. | [open](https://example.com/sample-mail/33) |
 | **Tailspin Hotels** | Lisbon, 14 to 21 January, confirmation TH-90217. | [open](https://example.com/sample-mail/37) |
 
+All of it: `sully view travel`
+
 ## Deliveries (3)
 
 | Who | What | Link |
@@ -91,9 +103,13 @@ Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venu
 | **Fable Books** | order 77120 has shipped, expected Tue 8 Dec. | [open](https://example.com/sample-mail/43) |
 | **Litware Home** | the return label for order LH-5390, to send back by 19 December. | [open](https://example.com/sample-mail/60) |
 
+All of it: `sully view deliveries`
+
 ## Attachments (9)
 
 - and 9 more
+
+All of it: `sully view attachments`
 
 ## Newsletters (42)
 
@@ -101,11 +117,15 @@ Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venu
 
 - and 20 more
 
+All of it: `sully view newsletters`
+
 ## Code (5)
 
 5 mails about 2 repositories.
 
 - and 2 more
+
+All of it: `sully view "developer notifications"`
 
 ## Security (3)
 
@@ -114,6 +134,8 @@ Acme disputes invoice 2291 and wants a call this week. Dana Reyes needs the venu
 | **Example Mail** | a new sign-in to your account on a Mac. | [open](https://example.com/sample-mail/7) |
 | **CloudBox** | your password was changed. | [open](https://example.com/sample-mail/17) |
 | **Contoso IT** | a verification code. | [open](https://example.com/sample-mail/9) |
+
+All of it: `sully view security`
 
 ## Unsubscribe (9)
 
@@ -131,6 +153,4 @@ These sent list, automated or vendor mail and gave no way to unsubscribe. Your m
 - **Prize desk promo@example.net**: "Prize notice" looked like instructions to an AI and was summarized only.
 - 2 links were removed from this text: they were not in your mail, or they came from a message listed here.
 
-*Filed: 39 into 2026/12. Kept in Inbox by rules: 12.*
-
-*Written in 0 s by ollama; 1 call, about 6,650 tokens in and 1,212 out; 29 messages shown to the model, 18 with their text.*
+*Written in 0 s by ollama; 1 call, about 6,644 tokens in and 1,212 out; 29 messages shown to the model, 18 with their text.*

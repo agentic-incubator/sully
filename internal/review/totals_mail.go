@@ -184,7 +184,9 @@ func (t *Totals) mail(ctx context.Context, ro *sql.DB, q MailReader, rows []Row,
 		}
 		own[bridge.DomainOf(a.Account)] = true
 	}
-	t.Mail.Filed, t.Mail.MonthFolders = w.FiledTotal, len(w.Filed)
+	if t.Mail.Filed, t.Mail.MonthFolders, err = filedInYear(ctx, ro, start, end); err != nil {
+		return err
+	}
 	t.Inbox.Received = t.Mail.Received
 	for _, a := range w.Accounts {
 		t.Inbox.Bulk += a.Bulk
@@ -520,6 +522,22 @@ func (t *Totals) newsletters(ctx context.Context, ro *sql.DB) error {
 	// The rows came by address; a stable sort puts the busiest first and keeps that order among equals.
 	sort.SliceStable(t.Inbox.NeverOpened, func(i, j int) bool { return t.Inbox.NeverOpened[i].Sent > t.Inbox.NeverOpened[j].Sent })
 	return nil
+}
+
+// filedInYear counts, from the filing log an older sully kept, the moves it made in a span and the
+// folders it moved mail into: moves it confirmed that were not undone. sully stopped filing in 0.2.0,
+// so a year after that counts none, and the review says nothing about filing.
+func filedInYear(ctx context.Context, ro *sql.DB, start, end time.Time) (moves, folders int, err error) {
+	err = query.Each(ctx, ro, `
+		SELECT count(*), count(DISTINCT l.to_folder) FROM filing_log l
+		JOIN message m ON m.id = l.message_id
+		JOIN account ac ON ac.id = m.account_id
+		WHERE ac.enabled = 1 AND l.confirmed_at >= ? AND l.confirmed_at < ? AND l.undone_at = 0 AND l.error = ''`,
+		[]any{start.Unix(), end.Unix()}, func(scan func(...any) error) error { return scan(&moves, &folders) })
+	if err != nil {
+		return 0, 0, fmt.Errorf("read the filing log: %w", err)
+	}
+	return moves, folders, nil
 }
 
 // inboxDays works out, from the filing log, how large the Inbox was at the end of each day: the mail

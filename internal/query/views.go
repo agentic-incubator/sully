@@ -2,6 +2,7 @@ package query
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strings"
 	"time"
@@ -13,6 +14,9 @@ import (
 
 // ViewOptions change how a view is shown, just this once. Empty fields keep the view's own setting.
 type ViewOptions struct {
+	// Span, when set, is exactly the time the view covers, from Since (included) up to Until (not
+	// included), in place of the view's own when and of When. The brief uses it for its own span.
+	Span    Range
 	When    string
 	GroupBy string
 	Sort    string
@@ -88,7 +92,13 @@ func (e *Engine) RunView(ctx context.Context, r view.Resolved, o ViewOptions) (V
 	}
 	out := ViewResult{View: r.Name, About: r.About, GroupBy: groupBy, Sort: sortBy, Groups: []ViewGroup{}}
 	var span Range
-	if when != "" {
+	if !o.Span.Since.IsZero() && !o.Span.Until.IsZero() {
+		if !o.Span.Until.After(o.Span.Since) {
+			return ViewResult{}, errors.New("a view's span needs a start and a later end")
+		}
+		span = o.Span
+		out.Period = &period.Period{Start: span.Since, End: span.Until, Label: "the brief's span"}
+	} else if when != "" {
 		p, err := period.Parse(when, e.now(), e.opts.Calendar)
 		if err != nil {
 			return ViewResult{}, err

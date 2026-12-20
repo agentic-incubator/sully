@@ -1,8 +1,9 @@
 # The brief: one page on what matters
 
 A brief is a short read of your mail since the last one: what needs you, dates and deadlines, what you
-are waiting on, money, subscriptions, conversations that moved, and what was filed. Every section is on
-to start with; you drop the ones you do not want.
+are waiting on, money, subscriptions, conversations that moved, and how much of it is in your Inbox.
+Every section is on to start with; you drop the ones you do not want, and you can add your own views.
+sully only reads your mail: a brief tells you about it and never moves it.
 
 ## What a brief looks like
 
@@ -10,7 +11,7 @@ Every name below is made up.
 
 ```markdown
 # Mail brief, Saturday 5 December
-10 messages in 2 accounts, Fri 10:00 to Sat 06:00 (PST). 6 filed into 2026/12.
+10 messages in 2 accounts, Fri 10:00 to Sat 06:00 (PST). 3 still in the Inbox.
 
 Dana Reyes needs the venue deposit confirmed by Mon 7 Dec.
 
@@ -18,6 +19,8 @@ Dana Reyes needs the venue deposit confirmed by Mon 7 Dec.
 
 - **Dana Reyes** (Gmail, VIP): can you confirm the venue deposit of 450.00 USD by Mon 7 Dec? [open](message://...)
 - **Riley Chen** (Outlook, cc): wants sign-off on the Q1 plan by Thu 10 Dec, 14:00. [open](message://...)
+
+All of it: `sully view "needs you"`
 
 ## Dates and deadlines (2)
 
@@ -28,18 +31,45 @@ Dana Reyes needs the venue deposit confirmed by Mon 7 Dec.
 
 - **Sam Okafor**: you asked for the kitchen quote on Mon 30 Nov. [open](message://...)
 
+All of it: `sully view "waiting on a reply"`
+
 ## Subscriptions (1)
 
 - **StreamCo**: renewal expected Sat 12 Dec. [unsubscribe](https://...)
 
+All of it: `sully view subscriptions`
+
+## School (2)
+
+- **Lincoln School**: Field trip form due Tuesday [open](message://...)
+- **Lincoln School**: Bake sale on Friday [open](message://...)
+
+All of it: `sully view school`
+
 ## Heads-up (1)
 
 - **Prize desk promo@example.net**: "Prize notice" looked like instructions to an AI and was summarized only.
-
-*Filed: 6 into 2026/12.*
 ```
 
-Each `open` link opens that message in your mail program.
+Each `open` link opens that message in your mail program. "School" is a view of your own, put in the
+brief (see [Your views in the brief](#your-views-in-the-brief)).
+
+## The line on top and your Inbox
+
+The line under the title counts the mail that came in and how much of it is in your Inbox now. sully
+never assumes your mail is in the Inbox: the words follow what you chose for each account in
+`inbox.bulk` (see [Keep list mail out of the Inbox](inbox.md)).
+
+| What you chose | What the line says |
+| --- | --- |
+| No account keeps list mail out (the start) | "12 still in the Inbox." |
+| Every account keeps list mail out | "12 in the Inbox, 23 skipped it." |
+| Some accounts keep list mail out | "12 in the Inbox; 20 skipped it on dana@example.com." |
+
+"Skipped it" is mail that never reached the Inbox: a rule in Gmail or Outlook kept it out. Mail you read
+and archived later is counted in neither number. sully began noting which mail reached the Inbox when
+you first ran 0.2.0; for a span that starts before then it gives the Inbox count alone, rather than a
+"skipped it" count that would be too low.
 
 ## The sections
 
@@ -48,7 +78,7 @@ options, and `sully config set brief.skip newsletters,attachments` leaves some o
 
 | Section | What it holds |
 | --- | --- |
-| `at-a-glance` | Three lines on top: counts, the one thing that matters most, what was filed |
+| `at-a-glance` | The lines on top: how much mail came and how much is in the Inbox, and the one thing that matters most |
 | `needs-you` | Direct mail with a question or request, threads waiting on your reply, mail from VIPs |
 | `deadlines` | Meetings, due dates and expiries found in the mail, as real dates |
 | `calendar` | Meeting invitations, updates, cancellations and replies, one a row; their .ics files leave Attachments |
@@ -65,12 +95,11 @@ options, and `sully config set brief.skip newsletters,attachments` leaves some o
 | `security` | Sign-ins, password resets, new devices |
 | `unsubscribe` | The lists and services that mailed you in the brief's span, A to Z, each with its unsubscribe link |
 | `no-unsubscribe` | The ones in the same span that gave no way to unsubscribe, A to Z, each with a link to its newest mail |
-| `filed` | How much went into which month folder, and what a rule kept back |
 | `heads-up` | Mail that looked like instructions to an AI, and links that were removed. Always on, always last |
 
 ### Sections sully writes itself
 
-Calendar, Money, Attachments, Newsletters, Code, Unsubscribe, Can't unsubscribe and Filed are laid out by sully from its index, not
+Calendar, Money, Attachments, Newsletters, Code, Unsubscribe, Can't unsubscribe and your own views are laid out by sully from its index, not
 written by the model. Counts, dates and links come straight from your mail. The amounts in Money are
 read from each receipt by your model (as `sully extract` does), so every amount links to its receipt
 for you to check, and sully adds up the totals itself.
@@ -104,6 +133,51 @@ for you to check, and sully adds up the totals itself.
 
 A weekly brief marks a "Needs you" item that came in before your last daily brief with *(came in before
 your last brief)*, so you can skip what you have seen.
+
+Before 0.2.0 the brief had a Filed section, which said what sully had filed. sully no longer moves mail,
+so it is gone. A settings file that still names `filed` in `brief.skip` or `brief.order` works: sully
+leaves it out and says once that you can delete it.
+
+### All of it: the full view
+
+A section that matches one of sully's views ends with the command that opens all of that mail, not only
+what fits in a brief: `All of it: sully view receipts`. Run it in a terminal, or ask your agent.
+
+| Section | Its view |
+| --- | --- |
+| Needs you | `needs you` |
+| Waiting on | `waiting on a reply` |
+| Calendar | `invitations` |
+| Money | `receipts` |
+| Subscriptions | `subscriptions` |
+| Travel | `travel` |
+| Deliveries | `deliveries` |
+| Attachments | `attachments` |
+| Newsletters | `newsletters` |
+| Code | `developer notifications` |
+| Security | `security` |
+
+A view you hid with `views.skip` has no line, and neither has one you replaced with a view of your own
+under the same name.
+
+### Your views in the brief
+
+A view of your own becomes a section of the brief when you add `brief = true` to it:
+
+```toml
+[[view]]
+name  = "school"
+from  = ["*@school.example.org"]
+brief = true
+```
+
+The section lists the view's mail from the brief's own span of time, whatever its `when` says: one row
+for each message, with who sent it, its subject and a link, newest first, folding like the other lists.
+sully writes it; the model is not asked and no message text is read. Your views come after sully's own
+sections, just before Heads-up, in the order they are in your settings. A view with nothing in the span
+is left out. A view named like one of sully's sections gets "view" after its heading ("Travel view"), so
+the two never mix. `sully brief preview` has no mail of yours to run a view on, so there each view shows
+its heading and the command that opens it.
 
 ### Every section is a table
 

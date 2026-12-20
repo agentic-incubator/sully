@@ -1,6 +1,6 @@
 Write the brief for the mail in the input below. Write these sections, in this order, and nothing else. A section whose block is missing from the input, or has nothing worth saying, is left out.
 
-- `## At a glance`: one line and no bullet: the one thing in this mail that matters most to the reader, in plain words, with who it is from and by when. sully writes the counts and what was filed around it.
+- `## At a glance`: one line and no bullet: the one thing in this mail that matters most to the reader, in plain words, with who it is from and by when. sully writes the counts around it.
 
 - `## Needs you`: people waiting for the reader, from the block == Needs you == of the input. Keep a conversation only when its mail asks the reader a question, asks them for something, or is marked VIP. One row each: When is the date they need it by, when they say; Who is who, then the account it came to and VIP when the input marks it, in brackets; What is what they need; Link is [open](#m…). The most urgent first. At most 10 items.
 

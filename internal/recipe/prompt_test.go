@@ -135,7 +135,7 @@ func TestPromptLeavesOutSkippedSections(t *testing.T) {
 	}
 
 	_, instruction := all.Prompt()
-	for _, own := range []string{"`## Filed`", "`## Heads-up`", "`## Suggested replies`"} {
+	for _, own := range []string{"`## Heads-up`", "`## Suggested replies`"} {
 		if strings.Contains(instruction, own) {
 			t.Errorf("the model is asked to write %s, which is not its section", own)
 		}

@@ -34,7 +34,6 @@ func (cannedModel) Complete(_ context.Context, _, _, _ string) (string, error) {
 //		Records:   db,                   // *store.DB
 //		LastBrief: lastWindowEnd,        // where the newest recorded brief's window ended
 //		LastScheduled: lastTimerEnd,     // the same for the newest brief the timer wrote
-//		Kept:      keptByRule,           // from the filing log
 //		Purchases: purchasesIn,          // from the purchases sully has worked out
 //	}
 //
@@ -82,6 +81,8 @@ func ExampleRun() {
 	// | --- | --- | --- |
 	// | **Dana Reyes** (Gmail, VIP) | confirm the venue deposit of $450.00 by Monday. | [open](https://example.com/sample-mail/1) |
 	// | **Sam Okafor** (Gmail) | which logo, A or B? See the mock-ups. | [open](https://example.com/sample-mail/2) |
+	//
+	// All of it: `sully view "needs you"`
 }
 
 // A scheduled run asks Due whether it is time, and WindowFor what the brief covers.

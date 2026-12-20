@@ -131,14 +131,10 @@ func testPurchases(context.Context, time.Time, time.Time) ([]store.Purchase, err
 	}, nil
 }
 
-func testKept(context.Context, time.Time, time.Time) ([]query.KeptCount, error) {
-	return []query.KeptCount{{Rule: "flagged", Count: 2}, {Rule: "unread", Count: 1}}, nil
-}
-
 func testBundle(t *testing.T, r recipe.Recipe) Bundle {
 	t.Helper()
 	idx, mail := testMail()
-	b, err := Collect(context.Background(), Sources{Recipe: r, Index: idx, Mail: mail, Purchases: testPurchases, Kept: testKept}, testWin)
+	b, err := Collect(context.Background(), Sources{Recipe: r, Index: idx, Mail: mail, Purchases: testPurchases}, testWin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +170,7 @@ func TestWriteGolden(t *testing.T) {
 	}
 	// What Go put in.
 	for _, want := range []string{
-		"# Mail brief, Saturday 5 December\n10 messages in 2 accounts, Fri 06:00 to Sat 06:00 (PST). 6 filed into 2026/12, 3 kept in the Inbox.\n\nDana Reyes needs the venue deposit confirmed by Mon 7 Dec.\n",
+		"# Mail brief, Saturday 5 December\n10 messages in 2 accounts, Fri 06:00 to Sat 06:00 (PST). 3 still in the Inbox.\n\nDana Reyes needs the venue deposit confirmed by Mon 7 Dec.\n",
 		"## Needs you (2)\n\n| Who | What | Link |\n| --- | --- | --- |\n| **Dana Reyes** (Gmail, VIP) | can you confirm the venue deposit of $450.00 by Mon 7 Dec? · The details are at https://example.com/venue. | [open](message://%3Cm1@mail.example.org%3E) |\n",
 		"| **Sam Okafor** | you asked for the kitchen quote on Mon 30 Nov. | [open](message://%3Cm6@mail.example.org%3E) |\n",
 		// Money is sully's: what the model wrote under that heading is dropped, the made-up fee with it.
@@ -182,7 +178,9 @@ func TestWriteGolden(t *testing.T) {
 		"| **StreamCo** | renewal expected Sat 12 Dec. | [unsubscribe](https://streamco.example.com/unsubscribe?u=42) |\n",
 		"## Subscriptions (1)\n", "## Newsletters (7)\n", "## Security (1)\n",
 		"| **Riley Chen** (riley@fabrikam.example.com) | the Q1 plan. | [open](message://%3Cm8@mail.example.org%3E) |\n",
-		"\n*Filed: 6 into 2026/12. Kept in Inbox by rules: 3.*\n",
+		// A section with a curated view ends with the command that opens all of it (R-BRIEF-3).
+		"\nAll of it: `sully view receipts`\n",
+		"\nAll of it: `sully view \"needs you\"`\n",
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("the brief lacks %q", want)
@@ -211,8 +209,8 @@ func TestWriteGolden(t *testing.T) {
 		t.Errorf("report = %+v", report)
 	}
 	if !strings.Contains(final, `- **Prize desk promo@example.net**: "Prize notice" looked like instructions to an AI and was summarized only.`) ||
-		!strings.Contains(final, "## Heads-up (3)") || !strings.HasSuffix(final, "*Filed: 6 into 2026/12. Kept in Inbox by rules: 3.*\n") {
-		t.Errorf("Heads-up must list the planted message, before the closing line:\n%s", final)
+		!strings.Contains(final, "## Heads-up (3)") || strings.Contains(final, "Filed") {
+		t.Errorf("Heads-up must list the planted message, and nothing is said about filing:\n%s", final)
 	}
 	for _, link := range []string{"message://%3Cm1@mail.example.org%3E", "https://example.com/venue", "https://streamco.example.com/unsubscribe?u=42"} {
 		if !strings.Contains(final, link) {
@@ -277,9 +275,9 @@ func TestInputFencesEveryText(t *testing.T) {
 
 // A section left out of the recipe is not collected, not in the input and not named in the prompt.
 func TestSkippedSectionsAreNotMentioned(t *testing.T) {
-	r := testRecipe(t, func(c *config.Brief) { c.Skip = []string{"needs-you", "waiting-on", "subscriptions", "money", "filed"} })
+	r := testRecipe(t, func(c *config.Brief) { c.Skip = []string{"needs-you", "waiting-on", "subscriptions", "money"} })
 	idx, mail := testMail()
-	b, err := Collect(context.Background(), Sources{Recipe: r, Index: idx, Mail: mail, Purchases: testPurchases, Kept: testKept}, testWin)
+	b, err := Collect(context.Background(), Sources{Recipe: r, Index: idx, Mail: mail, Purchases: testPurchases}, testWin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,8 +307,10 @@ func TestSkippedSectionsAreNotMentioned(t *testing.T) {
 	if strings.Contains(c.input, "unsubscribe:") || strings.Contains(c.input, "$64.00") {
 		t.Error("the input holds facts of skipped sections")
 	}
-	if strings.Contains(md, "Filed:") || strings.Contains(md, "filed into") || strings.Contains(md, "kept in the Inbox") {
-		t.Errorf("with filed skipped the brief says nothing about filing:\n%s", md)
+	for heading, view := range map[string]string{"Needs you": `"needs you"`, "Waiting on": `"waiting on a reply"`, "Money": "receipts", "Subscriptions": "subscriptions"} {
+		if strings.Contains(md, "`sully view "+view+"`") {
+			t.Errorf("%s is skipped, yet the brief points to its view:\n%s", heading, md)
+		}
 	}
 	if !strings.Contains(md, "## Threads that moved (1)") {
 		t.Errorf("the sections that are on are still written:\n%s", md)
@@ -320,7 +320,6 @@ func TestSkippedSectionsAreNotMentioned(t *testing.T) {
 func TestEmptyWindowNeedsNoModel(t *testing.T) {
 	idx := &fakeIndex{data: query.WindowData{
 		Accounts: []query.AccountCount{{Account: me, Provider: "gmail"}},
-		Filed:    []query.FiledCount{{Folder: "2026/12", Total: 4}}, FiledTotal: 4,
 	}}
 	r := testRecipe(t, nil)
 	b, err := Collect(context.Background(), Sources{Recipe: r, Index: idx}, testWin)
@@ -332,7 +331,7 @@ func TestEmptyWindowNeedsNoModel(t *testing.T) {
 	if err != nil || len(model.calls) != 0 {
 		t.Fatalf("err %v, %d calls", err, len(model.calls))
 	}
-	want := "# Mail brief, Saturday 5 December\nNo new mail from Fri 06:00 to Sat 06:00 (PST).\n\n*Filed: 4 into 2026/12.*\n"
+	want := "# Mail brief, Saturday 5 December\nNo new mail from Fri 06:00 to Sat 06:00 (PST).\n"
 	if md != want {
 		t.Errorf("got:\n%s\nwant:\n%s", md, want)
 	}
@@ -534,7 +533,7 @@ func TestStitchDetails(t *testing.T) {
 	for _, want := range []string{
 		"## Needs you (1)\n\n| Who | What | Link |\n| --- | --- | --- |\n| **Dana** | one and | [the venue thread](message://%3Cm1@mail.example.org%3E) |\n",
 		// money.totals = false: the amount, and no line of totals.
-		"## Money (1)\n\n| When | Who | Amount | Link |\n| --- | --- | ---: | --- |\n| Fri 4 Dec | **Northwind Internet** | 64.00 USD | [receipt](message://%3Cm4@mail.example.org%3E) |\n\n## Travel",
+		"## Money (1)\n\n| When | Who | Amount | Link |\n| --- | --- | ---: | --- |\n| Fri 4 Dec | **Northwind Internet** | 64.00 USD | [receipt](message://%3Cm4@mail.example.org%3E) |\n\nAll of it: `sully view receipts`\n\n## Travel",
 		"## Travel (1)\n\n| Who | What |\n| --- | --- |\n| **Contoso Air** | booking LIS-4471 confirmed. · seat 14C |\n",
 		"## Deliveries (1)\n\n| Who | What | Link |\n| --- | --- | --- |\n| **Tailspin Parcels** | out for delivery | [open](message://%3Cm11@mail.example.org%3E) |\n",
 		"## Newsletters (7)\n\n7 newsletters and other bulk mails arrived.\n",
@@ -549,7 +548,7 @@ func TestStitchDetails(t *testing.T) {
 		}
 	}
 	// With no heading for it, the first plain line is the line on top; a model's chatter is not.
-	if md := stitch(b, r, []string{"Sure, here you go.\nDana needs an answer by Monday.\n## Travel\n- x\n"}, testEnd); !strings.Contains(md, "(PST). 6 filed into 2026/12, 3 kept in the Inbox.\n\nDana needs an answer by Monday.\n\n## Money (1)") {
+	if md := stitch(b, r, []string{"Sure, here you go.\nDana needs an answer by Monday.\n## Travel\n- x\n"}, testEnd); !strings.Contains(md, "(PST). 3 still in the Inbox.\n\nDana needs an answer by Monday.\n\n## Money (1)") {
 		t.Errorf("got:\n%s", md)
 	}
 	// A longer window names its dates.

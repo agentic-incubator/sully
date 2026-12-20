@@ -195,11 +195,6 @@
      "unsubscribe": "mailto:unsubscribe@cloudbox.example.com", "latest_subject": "Your CloudBox plan renews soon"}
   ],
   "replied_to": ["dana@example.org", "sam@example.net", "priya@example.org", "tom@example.net", "jordan@contoso.example.com", "pat@acme.example.com"],
-  "filed": {"inbox": 37, "sent": 2},
-  "kept": [
-    {"rule": "from people you answer", "count": 9},
-    {"rule": "flagged", "count": 3}
-  ],
   "purchases": [
     {"message": 24, "kind": "purchase", "merchant": "Northwind Internet", "amount_minor": 6400, "currency": "USD", "description": "internet, December"},
     {"message": 25, "kind": "purchase", "merchant": "Fable Books", "amount_minor": 1840, "currency": "USD", "order": "77120"},

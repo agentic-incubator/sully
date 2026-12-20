@@ -10,10 +10,10 @@ import (
 	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/deliver"
 	"github.com/agentic-incubator/sully/internal/guard"
-	"github.com/agentic-incubator/sully/internal/query"
 	"github.com/agentic-incubator/sully/internal/recipe"
 	"github.com/agentic-incubator/sully/internal/render"
 	"github.com/agentic-incubator/sully/internal/store"
+	"github.com/agentic-incubator/sully/internal/view"
 )
 
 // Records is where sully notes that a brief was written. *store.DB implements it.
@@ -49,8 +49,10 @@ type Deps struct {
 	// noted who asked. Then the count runs from LastBrief, as it always did, until the timer's first
 	// brief is noted. Optional: with nil, LastBrief decides both.
 	LastScheduled func(ctx context.Context) (time.Time, error)
-	// Kept counts what the filing rules kept in the Inbox in a window. Optional: the filer knows.
-	Kept func(ctx context.Context, start, end time.Time) ([]query.KeptCount, error)
+	// Views are the person's views (sully's curated ones and their own): those with brief = true
+	// become sections, and sections with a view end with the command that opens it. With nil, sully's
+	// curated views alone.
+	Views *view.Set
 	// Purchases returns the amounts already worked out for a window's receipts. Optional.
 	Purchases func(ctx context.Context, start, end time.Time) ([]store.Purchase, error)
 	// ReadReceipts reads the window's receipt-like mail that has not been read for amounts yet, before
@@ -82,7 +84,8 @@ type Options struct {
 	// written this way is noted as the timer's (store.BriefRecord.Scheduled).
 	Scheduled bool
 	// Preview writes the brief from the made-up sample mailbox that ships with sully and never from
-	// real mail: the index, the mail program, the filing counts and the amounts are all left alone.
+	// real mail: the index, the mail program and the amounts are all left alone, and the Inbox line
+	// follows the shape of inbox.bulk on the sample's made-up accounts (previewInbox).
 	// A preview covers the sample's one day, goes to brief.output_dir only, under a name that starts
 	// with "preview-", and is not noted. Since and Scheduled mean nothing to it.
 	Preview bool
@@ -186,15 +189,17 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 		r = r.ForRhythm(o.Rhythm)
 	}
 	res := Result{Preview: o.Preview}
+	inbox := cfg.Inbox
 
 	switch {
 	case o.Preview:
-		sample, err := newSample(now)
+		inbox = previewInbox(cfg)
+		sample, err := newSample(now, inbox)
 		if err != nil {
 			return res, err
 		}
 		// Every source of data is the sample. Nothing of the person's is read, and nothing is noted.
-		d.Index, d.Mail, d.Kept, d.Purchases = sample, sample, sample.kept, sample.purchases
+		d.Index, d.Mail, d.Purchases = sample, sample, sample.purchases
 		d.LastBrief, d.LastScheduled, d.Records = nil, nil, nil
 		res.Window = Window{Start: now.Add(-sampleSpan), End: now}
 	case o.Rhythm != "":
@@ -257,8 +262,8 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 		}
 		res.Receipts = rr
 	}
-	src := Sources{Recipe: r, Index: d.Index, Mail: d.Mail, Kept: d.Kept, Purchases: d.Purchases, Logf: d.Logf, Limits: limits,
-		ReceiptsLeft: res.Receipts.Left}
+	src := Sources{Recipe: r, Index: d.Index, Mail: d.Mail, Purchases: d.Purchases, Logf: d.Logf, Limits: limits,
+		ReceiptsLeft: res.Receipts.Left, Inbox: inbox, Views: d.Views, ViewStandIns: o.Preview}
 	if o.Rhythm == config.RhythmWeekly && !o.Preview && d.LastBrief != nil {
 		// What the last main brief already told is marked in this one's Needs you.
 		if last, err := d.LastBrief(ctx); err == nil && last.After(res.Window.Start) {

@@ -41,6 +41,7 @@ skipped. The Heads-up section cannot be skipped.
 | To leave sections out | `sully config set brief.skip travel,deliveries` |
 | No code notices or unsubscribe lists | `sully config set brief.skip code,unsubscribe,no-unsubscribe` |
 | Every section back | `sully config set brief.skip ""` |
+| A view of their own as a section of the brief | Add `brief = true` to that `[[view]]` in the settings file (`sully config path` finds it); its mail from the brief's span is listed after sully's own sections |
 | A different order | `sully config set brief.order needs-you,money,deadlines` (`default` puts it back) |
 | A shorter or longer brief | `sully config set brief.length short` (short, standard, detailed) |
 | A different time of day | `sully config set brief.at 07:30`, then `sully schedule install` so the job moves (add `--no-watch` if the watcher is off, as it should be with 0.1.0) |

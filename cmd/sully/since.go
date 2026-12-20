@@ -36,7 +36,7 @@ func filingSince(ctx context.Context, db *store.DB) (time.Time, error) {
 	}
 	since, err := time.Parse(time.RFC3339, value)
 	if err != nil || since.IsZero() {
-		return time.Time{}, fmt.Errorf("sully's index holds a start time it can't read (%q), so it will not file anything. Run `sully doctor`, and please report this", value)
+		return time.Time{}, fmt.Errorf("sully's index holds a start time it can't read (%q), so it can't tell old mail from new. Run `sully doctor`, and please report this", value)
 	}
 	return since, nil
 }

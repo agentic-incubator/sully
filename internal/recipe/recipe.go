@@ -19,7 +19,11 @@ type Recipe struct {
 	// Lines is how long the whole brief should be, in lines. A screen is about 40 lines, so the standard
 	// 60 is "about one and a half screens".
 	Lines    int       `json:"lines"`
-	Sections []Section `json:"sections"` // in order; at-a-glance opens, filed and heads-up close
+	Sections []Section `json:"sections"` // in order; at-a-glance opens, heads-up closes
+	// ViewShow is how many messages a view the person put in the brief (brief = true) lists before the
+	// rest folds, and ViewWrite how many it keeps under the fold, like the lists sully writes.
+	ViewShow  int `json:"view_show"`
+	ViewWrite int `json:"view_write"`
 }
 
 // Section is one section of a recipe.
@@ -50,9 +54,9 @@ const seeSections = "run `sully brief sections` to see every section and its opt
 //
 //   - skip leaves sections out. heads-up can't be skipped.
 //   - order is "default" or a list. Listed sections come first, in that order; the others follow in
-//     their built-in order. A name sully does not know, or one listed twice, is an error. Three places
-//     are fixed whatever the order says: at-a-glance opens the brief, filed is its closing line and
-//     heads-up is the last section.
+//     their built-in order. A name sully does not know, or one listed twice, is an error. Two places
+//     are fixed whatever the order says: at-a-glance opens the brief and heads-up is the last section.
+//     The person's views with brief = true sit just before heads-up (package brief places them).
 //   - length sets the line budgets.
 //   - [brief.<section>] tables set options, which are checked against the catalog.
 //
@@ -76,7 +80,7 @@ func FromConfig(b config.Brief) (Recipe, error) {
 		return Recipe{}, err
 	}
 
-	r := Recipe{Length: b.Length, Lines: bud.lines}
+	r := Recipe{Length: b.Length, Lines: bud.lines, ViewShow: bud.show, ViewWrite: bud.write}
 	for _, name := range names {
 		e, _ := find(name)
 		if skip[name] || !e.Available {
@@ -143,6 +147,8 @@ func checkSkip(list []string) (map[string]bool, error) {
 	for _, name := range list {
 		e, ok := find(name)
 		switch {
+		case name == retiredFiled:
+			return nil, errFiledLeft("brief.skip")
 		case !ok:
 			return nil, fmt.Errorf("brief.skip has %q, which is not a section of the brief: %s", name, seeSections)
 		case !e.CanSkip:
@@ -162,6 +168,8 @@ func ordered(order config.Order) ([]string, error) {
 	for i, name := range order {
 		e, ok := find(name)
 		switch {
+		case name == retiredFiled:
+			return nil, errFiledLeft("brief.order")
 		case !ok:
 			return nil, fmt.Errorf("brief.order has %q, which is not a section of the brief: %s", name, seeSections)
 		case listed[name]:
@@ -185,11 +193,20 @@ func ordered(order config.Order) ([]string, error) {
 			rest = append(rest, e.Name)
 		}
 	}
-	// at-a-glance opens the brief; filed and heads-up close it.
-	return append(append(append([]string{AtAGlance}, out...), rest...), Filed, HeadsUp), nil
+	// at-a-glance opens the brief; heads-up closes it.
+	return append(append(append([]string{AtAGlance}, out...), rest...), HeadsUp), nil
 }
 
-func pinned(name string) bool { return name == AtAGlance || name == Filed || name == HeadsUp }
+func pinned(name string) bool { return name == AtAGlance || name == HeadsUp }
+
+// retiredFiled is the Filed section, which said what sully filed. It left the brief in 0.2.0, when
+// sully stopped moving mail. A settings file that still names it loads without it (package config).
+const retiredFiled = "filed"
+
+func errFiledLeft(setting string) error {
+	return fmt.Errorf("%s has \"filed\": Filed left the brief in 0.2.0, when sully stopped moving mail. "+
+		"Leave it out; the line on top now says how much is in the Inbox", setting)
+}
 
 // checkOptions checks every [brief.<section>] table and returns each section's options with the
 // defaults filled in.

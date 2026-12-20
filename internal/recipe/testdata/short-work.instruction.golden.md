@@ -1,6 +1,6 @@
 Write the brief for the mail in the input below. Write these sections, in this order, and nothing else. A section whose block is missing from the input, or has nothing worth saying, is left out.
 
-- `## At a glance`: one line and no bullet: the one thing in this mail that matters most to the reader, in plain words, with who it is from and by when. sully writes the counts and what was filed around it.
+- `## At a glance`: one line and no bullet: the one thing in this mail that matters most to the reader, in plain words, with who it is from and by when. sully writes the counts around it.
 
 - `## Waiting on`: conversations where the reader wrote last, 36 hours or more ago, and nobody has answered, from the block == Waiting on ==. The longest wait first. One row each: When is the date the reader sent it; Who is who the reader is waiting for; What is what the reader asked; Link is [open](#m…). At most 6 items.
 

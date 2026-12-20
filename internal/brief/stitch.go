@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/agentic-incubator/sully/internal/query"
 	"github.com/agentic-incubator/sully/internal/recipe"
 	"github.com/agentic-incubator/sully/internal/render"
 	"github.com/agentic-incubator/sully/internal/store"
@@ -269,9 +268,6 @@ func (st *stitcher) layout(ref, limit int) string {
 	out.WriteString("# " + Title(st.now) + "\n")
 	out.WriteString(st.summary() + "\n")
 	if st.b.Empty() {
-		if f := st.filed(); f != "" {
-			out.WriteString("\n" + f + "\n")
-		}
 		return out.String()
 	}
 	if st.glance != "" {
@@ -290,11 +286,21 @@ func (st *stitcher) layout(ref, limit int) string {
 				level = "### "
 			}
 			out.WriteString("\n" + level + recipe.Heading(s.Heading, n) + "\n\n" + body)
+			if command := st.b.pointers[s.Name]; command != "" {
+				out.WriteString("\n" + pointerLine(command) + "\n")
+			}
 			last = s.Name
 		}
 	}
-	if f := st.filed(); f != "" {
-		out.WriteString("\n" + f + "\n")
+	// The person's views close the brief, just before Heads-up, which the guard adds after them.
+	for _, v := range st.b.views {
+		s := recipe.Section{Name: v.key, Heading: v.heading, WrittenBy: recipe.BySully, Show: st.r.ViewShow}
+		if body, n := st.own(s, limit); body != "" {
+			out.WriteString("\n## " + recipe.Heading(v.heading, n) + "\n\n" + body)
+			if v.command != "" {
+				out.WriteString("\n" + pointerLine(v.command) + "\n")
+			}
+		}
 	}
 	return out.String()
 }
@@ -303,7 +309,7 @@ func (st *stitcher) layout(ref, limit int) string {
 func Title(now time.Time) string { return "Mail brief, " + now.Format("Monday 2 January") }
 
 // summary is the line under the title: how much mail, in how many accounts, from when to when, and
-// what the filer did with it.
+// how much of it is in the Inbox (inboxLine).
 func (st *stitcher) summary() string {
 	loc := st.now.Location()
 	start, end := st.b.Start.In(loc), st.b.End.In(loc)
@@ -316,61 +322,58 @@ func (st *stitcher) summary() string {
 		return "No new mail from " + span + "."
 	}
 	line := fmt.Sprintf("%s in %s, %s.", count(st.b.Data.Total, "message"), count(len(st.b.Data.Accounts), "account"), span)
-	if !st.r.Has(recipe.Filed) {
-		return line
-	}
-	var parts []string
-	for _, f := range st.b.Data.Filed {
-		if f.Total > 0 {
-			parts = append(parts, fmt.Sprintf("%d filed into %s", f.Total, oneLine(f.Folder, 60)))
-		}
-	}
-	if k := kept(st.b.Data.Kept); k > 0 {
-		parts = append(parts, fmt.Sprintf("%d kept in the Inbox", k))
-	}
-	if len(parts) > 0 {
-		line += " " + strings.Join(parts, ", ") + "."
+	if inbox := st.inboxLine(); inbox != "" {
+		line += " " + inbox
 	}
 	return line
 }
 
-// filed is the closing line: what went into which month folder, and what the rules kept back.
-func (st *stitcher) filed() string {
-	if !st.r.Has(recipe.Filed) {
-		return ""
-	}
-	var parts []string
-	for _, f := range st.b.Data.Filed {
-		if f.Total > 0 {
-			parts = append(parts, fmt.Sprintf("%d into %s", f.Total, oneLine(f.Folder, 60)))
+// inboxLine says how much of the mail is in the Inbox, in words that follow the person's choice for
+// each account (inbox.bulk, R-BRIEF-2): sully never assumes the mail is in the Inbox.
+//
+//   - no account keeps bulk mail out: "12 still in the Inbox."
+//   - every account does: "12 in the Inbox, 23 skipped it."
+//   - some do: "12 in the Inbox; 20 skipped it on dana@example.com."
+//
+// When part of the span came before the index noted which mail reached the Inbox, how much skipped it
+// is not known, and the line gives the Inbox count alone rather than a short one.
+func (st *stitcher) inboxLine() string {
+	in, skipped, unknown := 0, 0, 0
+	var ruled []string
+	for _, a := range st.b.Data.Accounts {
+		in += a.InInbox
+		if !st.b.Inbox.HidesBulk(a.Account) {
+			continue
 		}
+		ruled = append(ruled, a.Account)
+		skipped += a.SkippedInbox
+		unknown += a.InboxUnknown
 	}
-	var line []string
-	if len(parts) > 0 {
-		line = append(line, "Filed: "+strings.Join(parts, ", ")+".")
+	switch {
+	case len(ruled) == 0:
+		return fmt.Sprintf("%d still in the Inbox.", in)
+	case unknown > 0 || skipped == 0:
+		return fmt.Sprintf("%d in the Inbox.", in)
+	case len(ruled) == len(st.b.Data.Accounts):
+		return fmt.Sprintf("%d in the Inbox, %d skipped it.", in, skipped)
+	default:
+		return fmt.Sprintf("%d in the Inbox; %d skipped it on %s.", in, skipped, joinAnd(ruled))
 	}
-	if k := kept(st.b.Data.Kept); k > 0 {
-		line = append(line, fmt.Sprintf("Kept in Inbox by rules: %d.", k))
-	}
-	if len(line) == 0 {
-		return ""
-	}
-	return "*" + strings.Join(line, " ") + "*"
 }
 
-func kept(list []query.KeptCount) int {
-	n := 0
-	for _, k := range list {
-		n += k.Count
+// joinAnd lists names as people say them: "a", "a and b", "a, b and c".
+func joinAnd(names []string) string {
+	if len(names) <= 1 {
+		return strings.Join(names, "")
 	}
-	return n
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 // section writes one section's body and returns the count that goes in its heading. An empty body
 // means the section is left out.
 func (st *stitcher) section(s recipe.Section, limit int) (string, int) {
-	if s.Name == recipe.AtAGlance || s.Name == recipe.Filed || s.Name == recipe.HeadsUp {
-		return "", 0 // written elsewhere: on top, as the closing line, and by the guard
+	if s.Name == recipe.AtAGlance || s.Name == recipe.HeadsUp {
+		return "", 0 // written elsewhere: on top, and by the guard
 	}
 	if s.WrittenBy != recipe.ByModel {
 		return st.own(s, limit)

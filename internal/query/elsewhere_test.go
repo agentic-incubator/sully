@@ -233,7 +233,7 @@ func TestMailThatLeftItsFolderIsNotShown(t *testing.T) {
 		t.Fatal(err)
 	}
 	if fmt.Sprint(w.Accounts) != fmt.Sprint(want.Accounts) || fmt.Sprint(w.AttachmentsReceived) != fmt.Sprint(want.AttachmentsReceived) ||
-		w.Total != want.Total || w.InInbox != want.InInbox {
+		w.Total != want.Total {
 		t.Errorf("the window counts\n%+v %+v\nwant what a mailbox that never had the mail counts\n%+v %+v",
 			w.Accounts, w.AttachmentsReceived, want.Accounts, want.AttachmentsReceived)
 	}

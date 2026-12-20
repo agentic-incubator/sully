@@ -49,7 +49,6 @@ func TestCatalogMatchesDesign(t *testing.T) {
 		{"security", "Security", "on", nil},
 		{"unsubscribe", "Unsubscribe", "on", nil},
 		{"no-unsubscribe", "Can't unsubscribe", "on", nil},
-		{"filed", "Filed", "on", nil},
 		{"suggested-replies", "Suggested replies", "coming later", []string{"tone"}},
 		{"heads-up", "Heads-up", "always on", nil},
 	}
@@ -107,7 +106,7 @@ func TestDefaultRecipe(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"at-a-glance", "needs-you", "deadlines", "calendar", "waiting-on", "money", "subscriptions", "threads", "people",
-		"travel", "deliveries", "attachments", "newsletters", "code", "security", "unsubscribe", "no-unsubscribe", "filed", "heads-up"}
+		"travel", "deliveries", "attachments", "newsletters", "code", "security", "unsubscribe", "no-unsubscribe", "heads-up"}
 	if !reflect.DeepEqual(names(r), want) {
 		t.Errorf("sections = %v\nwant       %v", names(r), want)
 	}
@@ -142,7 +141,7 @@ func TestDefaultRecipe(t *testing.T) {
 	if news.Text("mode") != ModeHeadlines {
 		t.Errorf("newsletters = %+v", news)
 	}
-	for _, name := range []string{Filed, HeadsUp} {
+	for _, name := range []string{HeadsUp} {
 		if s, _ := r.Section(name); s.WrittenBy != BySully || s.Limited() {
 			t.Errorf("%s must be written by sully: %+v", name, s)
 		}
@@ -165,6 +164,10 @@ func TestLength(t *testing.T) {
 		s, _ := r.Section(Threads)
 		if got := [3]int{r.Lines, s.Show, s.Write}; got != want {
 			t.Errorf("%s: lines, show, write = %v, want %v", length, got, want)
+		}
+		// A view the person put in the brief folds like the lists sully writes.
+		if got := [2]int{r.ViewShow, r.ViewWrite}; got != [2]int{want[1], want[2]} {
+			t.Errorf("%s: a view section shows %d and keeps %d, want %d and %d", length, got[0], got[1], want[1], want[2])
 		}
 	}
 	if _, err := FromConfig(brief(func(b *config.Brief) { b.Length = "epic" })); err == nil || !strings.Contains(err.Error(), "brief.length") {
@@ -218,23 +221,23 @@ func TestSkipAndOrder(t *testing.T) {
 	}{
 		{name: "skip leaves sections out",
 			skip: []string{"travel", "deliveries", "attachments", "security", "people", "subscriptions", "money", "waiting-on"},
-			want: []string{"at-a-glance", "needs-you", "deadlines", "calendar", "threads", "newsletters", "code", "unsubscribe", "no-unsubscribe", "filed", "heads-up"}},
+			want: []string{"at-a-glance", "needs-you", "deadlines", "calendar", "threads", "newsletters", "code", "unsubscribe", "no-unsubscribe", "heads-up"}},
 		{name: "listed sections come first, the rest keep their order",
 			order: []string{"money", "needs-you"},
 			want: []string{"at-a-glance", "money", "needs-you", "deadlines", "calendar", "waiting-on", "subscriptions", "threads", "people",
-				"travel", "deliveries", "attachments", "newsletters", "code", "security", "unsubscribe", "no-unsubscribe", "filed", "heads-up"}},
-		{name: "at-a-glance, filed and heads-up keep their places",
-			order: []string{"filed", "security", "at-a-glance", "heads-up"},
+				"travel", "deliveries", "attachments", "newsletters", "code", "security", "unsubscribe", "no-unsubscribe", "heads-up"}},
+		{name: "at-a-glance and heads-up keep their places",
+			order: []string{"security", "at-a-glance", "heads-up"},
 			skip:  []string{"needs-you", "deadlines", "calendar", "waiting-on", "money", "subscriptions", "threads", "people", "travel", "deliveries", "attachments", "code", "unsubscribe", "no-unsubscribe"},
-			want:  []string{"at-a-glance", "security", "newsletters", "filed", "heads-up"}},
+			want:  []string{"at-a-glance", "security", "newsletters", "heads-up"}},
 		{name: "a skipped section may still be in the order",
-			order: []string{"travel", "money"}, skip: []string{"travel", "at-a-glance", "filed"},
+			order: []string{"travel", "money"}, skip: []string{"travel", "at-a-glance"},
 			want: []string{"money", "needs-you", "deadlines", "calendar", "waiting-on", "subscriptions", "threads", "people",
 				"deliveries", "attachments", "newsletters", "code", "security", "unsubscribe", "no-unsubscribe", "heads-up"}},
 		{name: "skipping the one that has not shipped is harmless",
 			skip: []string{"suggested-replies", "travel"},
 			want: []string{"at-a-glance", "needs-you", "deadlines", "calendar", "waiting-on", "money", "subscriptions", "threads", "people",
-				"deliveries", "attachments", "newsletters", "code", "security", "unsubscribe", "no-unsubscribe", "filed", "heads-up"}},
+				"deliveries", "attachments", "newsletters", "code", "security", "unsubscribe", "no-unsubscribe", "heads-up"}},
 		{name: "unknown name in skip", skip: []string{"pets"}, err: `brief.skip has "pets"`},
 		{name: "heads-up in skip", skip: []string{"heads-up"}, err: "brief.skip can't include heads-up"},
 		{name: "twice in skip", skip: []string{"money", "money"}, err: `brief.skip lists "money" twice`},
@@ -242,6 +245,10 @@ func TestSkipAndOrder(t *testing.T) {
 		{name: "twice in order", order: []string{"money", "travel", "money"}, err: `brief.order lists "money" twice`},
 		{name: "not shipped in order", order: []string{"suggested-replies"}, err: "coming later"},
 		{name: "heads-up in the middle", order: []string{"heads-up", "money"}, err: "always comes last"},
+		// The settings file drops "filed" as it loads (package config); `sully config set` can still
+		// hand it over, and then it is refused in plain words.
+		{name: "filed in skip", skip: []string{"filed"}, err: "Filed left the brief in 0.2.0"},
+		{name: "filed in order", order: []string{"filed"}, err: "Filed left the brief in 0.2.0"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

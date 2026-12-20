@@ -440,6 +440,56 @@ file with all the suggested filters for Gmail's Import filters. sully never crea
 - **Done when:** `sully brief preview` shows the new layout on the made-up mailbox for each of the
   three Inbox choices.
 - **Covers:** R-BRIEF-1 to R-BRIEF-3, R-VIEW-8.
+- **Architecture:** six parts.
+  1. **Filed goes.** `filed` leaves the section catalog, so `sully brief sections` no longer lists
+     it. The summary line and the closing line stop counting folders. `WindowData.Filed`,
+     `FiledTotal`, `Kept` and their types leave `internal/query`, with `Engine.filed`, the last
+     reader of `filing_log` in the brief. `Deps.Kept` and the sample's filed counts go. A 0.1.1
+     settings file that names `filed` in `brief.skip` or `brief.order` still loads: the name is
+     known as retired and dropped, never an error, wherever the settings are checked (`brief`,
+     `brief sections`, `config`), with step 6's notice about old settings; `brief sections` does not
+     list it as skipped. The yearly review's reader of old `filing_log` rows stays.
+  2. **The Inbox line (R-BRIEF-2).** Each account in `WindowData.Accounts` gains two counts of the
+     mail it received from others in the window (the person's own mail, Junk, Trash and Drafts left
+     out): `InInbox`, how much is in the Inbox now (an Inbox folder, or Gmail's Inbox label), and
+     `SkippedInbox`, how much never reached it (`in_inbox_ever` is 0). Mail that reached the Inbox and
+     was archived later is in neither. `SkippedInbox` counts only mail first seen after the index
+     began keeping that fact (`store.MetaInboxSince`), the same rule `sully doctor` uses; when part of
+     the window is older than that, the line leaves out "skipped it" rather than give a short count. The
+     summary line's wording follows `inbox.bulk`: no account has the rule, every account in the
+     brief has it, or some do. Decided in the design check (20 December 2026): with the rule, "12 in
+     the Inbox, 28 skipped it"; with no rule, "12 still in the Inbox"; with the rule on some
+     accounts, "12 in the Inbox; 20 skipped it on dana@example.com". The at-a-glance prompt stops
+     saying "what was filed".
+  3. **A view as a section (R-VIEW-8).** Every view with `brief = true`, the person's own or a
+     curated one, becomes a section, run over the brief's span of time (its own `when` is not
+     used). `query.ViewOptions` gains a span with exact start and end times, since a brief starts
+     at a time of day. sully writes the section in Go, one line for each message with who sent it,
+     its subject and a link, folded past the length's limit like Attachments; no model is asked and
+     no message text is read. A view with nothing in the span is left out. Decided in the design
+     check: view sections come after sully's own, just before Heads-up, in the order of the views
+     in the settings; `brief.order` is unchanged.
+  4. **A pointer to the full view (R-BRIEF-3).** A section that has a curated view ends with one
+     line, written in Go, that opens the whole view: Needs you, Waiting on, Money (receipts),
+     Subscriptions, Travel, Deliveries, Calendar (invitations), Attachments, Newsletters, Code
+     (developer notifications) and Security, and every view section. Decided in the design check:
+     the line is the command, "All of it: `sully view receipts`" (the name in quotes when it has a
+     space), in every format.
+  5. **Preview for the three Inbox choices.** The sample mailbox's accounts are made up, so the
+     person's `inbox.bulk` never names them. The preview takes the shape of the setting instead:
+     empty means no sample account has the rule, a list that covers every account sully uses means
+     all of them have it, and anything else means the first sample account has it. Tests write the
+     preview for each of the three and compare it with a golden file. In the sample, bulk mail on an
+     account with the rule skipped the Inbox and the rest is in it, so the numbers fit the wording.
+     The shape comes from the settings only: the preview never opens the index. The preview has no
+     index to run a view on, so (decided in the design check) each view with `brief = true` shows as
+     a stand-in section: its heading and a line saying what it will list, with the command to see it
+     now.
+  6. **Names.** Six curated views share a name with a section (newsletters, subscriptions, travel,
+     deliveries, attachments, security). View sections are kept apart from the catalog's sections, so
+     a view called "travel" never replaces the Travel section. A view's name is cleaned before it goes
+     in a heading, and a pointer is written only for a name made of letters, digits, spaces and
+     `-_.'`, in quotes when it has a space.
 
 ### Step 8. Setup and the other skills
 

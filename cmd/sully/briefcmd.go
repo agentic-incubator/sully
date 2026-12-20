@@ -25,7 +25,8 @@ var briefCommand = command{
 		{"brief sections [--json]", "the sections a brief can have, and their options"},
 		{"brief preview [--open] [--json]", "try your brief's settings on a made-up mailbox"},
 	},
-	notes: "A brief is a short read of your mail: what needs you, dates, money, what moved, and what was filed.\n" +
+	notes: "A brief is a short read of your mail: what needs you, dates, money, what moved, and how much is in\n" +
+		"your Inbox. A view you mark with brief = true becomes a section of it (`sully view list`).\n" +
 		"The engine you chose writes it (`sully engine show`); it is offered no tools, so it can only write.\n" +
 		"sully then checks the text: a link stays only if it was in your mail, and mail that looked like\n" +
 		"instructions to an AI is listed under Heads-up. The brief goes where brief.deliver says: a Markdown\n" +
@@ -295,7 +296,7 @@ func briefNow(ctx context.Context, a *app, f briefFlags) error {
 		return err
 	}
 	deps := brief.Deps{
-		Config: cfg, Index: l.q, Model: eng,
+		Config: cfg, Index: l.q, Model: eng, Views: viewSet(cfg),
 		Records: db,
 		// What a brief covers starts where the last brief of any kind ended, so no mail is told twice.
 		// When a scheduled one is due is counted from the briefs the timer wrote, so a brief written by
@@ -372,7 +373,7 @@ func briefPreview(ctx context.Context, a *app, f briefFlags) error {
 	}
 	view := briefView{Preview: true, Deliveries: []deliveryView{}, ReadsMessageText: true}
 	res, err := brief.Preview(ctx, brief.Deps{
-		Config: cfg, Model: eng,
+		Config: cfg, Model: eng, Views: viewSet(cfg),
 		Logf: func(format string, args ...any) { a.errf(format+"\n", args...) },
 	}, brief.Options{Now: a.now().In(a.zone)})
 	fill(&view, res, f, a.zone)

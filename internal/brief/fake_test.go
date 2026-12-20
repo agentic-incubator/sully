@@ -183,8 +183,8 @@ func testMail() (*fakeIndex, *fakeMail) {
 		data: query.WindowData{
 			Total: 10,
 			Accounts: []query.AccountCount{
-				{Account: me, Provider: "gmail", Received: 6, Unread: 4, Bulk: 5},
-				{Account: meWork, Provider: "outlook", Received: 3, Sent: 1, Unread: 1, Bulk: 2},
+				{Account: me, Provider: "gmail", Received: 6, Unread: 4, Bulk: 5, InInbox: 2, SkippedInbox: 4},
+				{Account: meWork, Provider: "outlook", Received: 3, Sent: 1, Unread: 1, Bulk: 2, InInbox: 1, SkippedInbox: 2},
 			},
 			Personal:   list(plan, prizeMail, venue),
 			Bulk:       list(box, flight, hostile, signin, listMail, receipt, news),
@@ -193,8 +193,6 @@ func testMail() (*fakeIndex, *fakeMail) {
 			Receipts:   list(receipt),
 			Travel:     list(flight),
 			Deliveries: list(box),
-			Filed:      []query.FiledCount{{Folder: "2026/12", Inbox: 5, Sent: 1, Total: 6}},
-			FiledTotal: 6, InInbox: 3,
 			NewSenders: []query.NewSender{
 				{Name: riley.Name, Email: riley.Email, Domain: "fabrikam.example.com", Count: 1, LatestMessageID: 8},
 				{Name: spam.Name, Email: spam.Email, Domain: "shop.example.net", Count: 1, Bulk: true, LatestMessageID: 9},

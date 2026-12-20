@@ -2,9 +2,15 @@ package query
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/agentic-incubator/sully/internal/bridge"
+	"github.com/agentic-incubator/sully/internal/store"
+	"github.com/agentic-incubator/sully/internal/store/storetest"
 )
 
 func checkList(t *testing.T, name string, l MessageList, want ...string) {
@@ -31,8 +37,9 @@ func TestWindowLastDay(t *testing.T) {
 		t.Errorf("start %s, end %s, total %d, truncated %v", w.Start, w.End, w.Total, w.Truncated)
 	}
 	wantAccounts := []AccountCount{
-		{Account: meGmail, Provider: "gmail", Received: 8, Sent: 0, Unread: 8, Bulk: 6},
-		{Account: meWork, Provider: "outlook", Received: 6, Sent: 1, Unread: 3, Bulk: 2},
+		// The rest of what came in was filed into a month folder after it reached the Inbox.
+		{Account: meGmail, Provider: "gmail", Received: 8, Sent: 0, Unread: 8, Bulk: 6, InInbox: 6},
+		{Account: meWork, Provider: "outlook", Received: 6, Sent: 1, Unread: 3, Bulk: 2, InInbox: 5},
 	}
 	if !slices.Equal(w.Accounts, wantAccounts) {
 		t.Errorf("accounts = %+v, want %+v", w.Accounts, wantAccounts)
@@ -75,18 +82,6 @@ func TestWindowLastDay(t *testing.T) {
 				t.Errorf("%q is not marked bulk in the %s list", m.Subject, name)
 			}
 		}
-	}
-
-	// Three moves out of an inbox and one out of sent mail. The move that was undone and the one that
-	// failed are not counted.
-	if !slices.Equal(w.Filed, []FiledCount{{Folder: "2026/12", Inbox: 3, Sent: 1, Other: 0, Total: 4}}) || w.FiledTotal != 4 {
-		t.Errorf("filed = %+v (total %d)", w.Filed, w.FiledTotal)
-	}
-	if w.InInbox != 11 {
-		t.Errorf("in the inbox = %d, want 11", w.InInbox)
-	}
-	if w.Kept == nil || len(w.Kept) != 0 {
-		t.Errorf("kept = %v; Window leaves it empty for the caller", w.Kept)
 	}
 
 	// People first, then machines; each group newest first.
@@ -142,10 +137,6 @@ func TestWindowWiderAndCapped(t *testing.T) {
 	if month.ThreadsMoved[1].NewMessages != 5 || month.ThreadsMoved[3].NewMessages != 4 {
 		t.Errorf("new messages: kitchen %d, VAT %d", month.ThreadsMoved[1].NewMessages, month.ThreadsMoved[3].NewMessages)
 	}
-	wantFiled := []FiledCount{{Folder: "2026/11", Inbox: 2, Total: 2}, {Folder: "2026/12", Inbox: 3, Sent: 1, Total: 4}}
-	if !slices.Equal(month.Filed, wantFiled) || month.FiledTotal != 6 {
-		t.Errorf("filed in 30 days = %+v (total %d)", month.Filed, month.FiledTotal)
-	}
 	if month.Personal.Count+month.Bulk.Count+month.Sent.Count != month.Total || month.Total != 96 || month.Truncated {
 		t.Errorf("30 days: %d + %d + %d of %d, truncated %v", month.Personal.Count, month.Bulk.Count, month.Sent.Count, month.Total, month.Truncated)
 	}
@@ -197,7 +188,7 @@ func TestWindowEmptyAndInvalid(t *testing.T) {
 	if strings.Contains(string(raw), "null") {
 		t.Errorf("an empty window has a null in it: %s", raw)
 	}
-	if w.Total != 0 || len(w.Accounts) != 2 || w.Accounts[0].Received != 0 || w.Personal.Count != 0 || w.FiledTotal != 0 || w.InInbox != 0 {
+	if w.Total != 0 || len(w.Accounts) != 2 || w.Accounts[0].Received != 0 || w.Personal.Count != 0 || w.Accounts[0].InInbox != 0 {
 		t.Errorf("empty window = %s", raw)
 	}
 
@@ -210,5 +201,76 @@ func TestWindowEmptyAndInvalid(t *testing.T) {
 	var zero WindowData
 	if _, err := e.Window(ctx, zero.Start, fixedNow); err == nil {
 		t.Error("a window with no start should be an error")
+	}
+}
+
+// inboxMailbox is a small made-up index for the Inbox counts: a Gmail account whose mail sits in All
+// Mail with an Inbox label or not, and an Outlook account with folders.
+func inboxMailbox(t *testing.T) *mailbox {
+	t.Helper()
+	mb := &mailbox{t: t, db: storetest.OpenTemp(t), accounts: map[string]store.Account{}, folders: map[string]store.Folder{},
+		ids: map[string]int64{}, embedder: &topicEmbedder{}}
+	mb.db.SetClock(func() time.Time { return fixedNow })
+	mb.account("g", bridge.ProviderGmail, meGmail, "INBOX:inbox", "[Gmail]/All Mail:all", "[Gmail]/Sent Mail:sent", "[Gmail]/Trash:trash")
+	mb.account("o", bridge.ProviderOutlook, meWork, "Inbox:inbox", "Newsletters:other")
+	person := bridge.Address{Name: "Pat Lee", Email: "pat@example.org"}
+	list := bridge.Address{Name: "Weekly Notes", Email: "news@lists.example.net"}
+	mb.put(msg{account: "g", folder: "INBOX", id: "in@example.org", from: person, subject: "In the Inbox", at: ago(2 * time.Hour)})
+	mb.put(msg{account: "g", folder: "[Gmail]/All Mail", id: "label@example.org", from: person, subject: "Inbox label", at: ago(3 * time.Hour), labels: []string{"Inbox"}})
+	mb.put(msg{account: "g", folder: "[Gmail]/All Mail", id: "skipped@example.net", from: list, subject: "Skipped the Inbox", at: ago(20 * time.Hour), listID: "notes.lists.example.net"})
+	archived := mb.put(msg{account: "g", folder: "INBOX", id: "archived@example.org", from: person, subject: "Read, then archived", at: ago(4 * time.Hour)})
+	if err := mb.db.MessageMoved(ctx, archived, mb.folders["g:[Gmail]/All Mail"].ID, "ref-archived"); err != nil {
+		t.Fatal(err)
+	}
+	mb.put(msg{account: "g", folder: "[Gmail]/Sent Mail", id: "mine@example.com", from: dana, to: []bridge.Address{person}, subject: "My answer", at: ago(5 * time.Hour)})
+	mb.put(msg{account: "g", folder: "[Gmail]/Trash", id: "trash@example.org", from: person, subject: "Thrown away", at: ago(6 * time.Hour)})
+	mb.put(msg{account: "o", folder: "Inbox", id: "work@contoso.example", from: person, subject: "Work in the Inbox", at: ago(time.Hour)})
+	mb.put(msg{account: "o", folder: "Newsletters", id: "rule@lists.example.net", from: list, subject: "Kept out by a rule", at: ago(2 * time.Hour), listID: "notes.lists.example.net"})
+	return mb
+}
+
+// The window reads the store's note of when Inbox tracking began by its key. The query package may not
+// import the store (TestPackageSourceOnlyReads), so it keeps its own copy of the key.
+func TestInboxSinceKeyMatchesTheStore(t *testing.T) {
+	if metaInboxSince != store.MetaInboxSince {
+		t.Errorf("the window reads %q, the store writes %q", metaInboxSince, store.MetaInboxSince)
+	}
+}
+
+func setInboxSince(t *testing.T, mb *mailbox, at time.Time) {
+	t.Helper()
+	if err := mb.db.SetMeta(ctx, store.MetaInboxSince, at.UTC().Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Each account says how much of the mail it received is in the Inbox now and how much never reached
+// it (R-BRIEF-2). Mail that reached the Inbox and was archived later is in neither, and the person's
+// own mail and the trash are left out.
+func TestWindowCountsTheInbox(t *testing.T) {
+	mb := inboxMailbox(t)
+	setInboxSince(t, mb, ago(10*day))
+	w, err := mb.engine(Options{}).Window(ctx, ago(day), fixedNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][3]int{}
+	for _, a := range w.Accounts {
+		got[a.Account] = [3]int{a.InInbox, a.SkippedInbox, a.InboxUnknown}
+	}
+	want := map[string][3]int{meGmail: {2, 1, 0}, meWork: {1, 1, 0}}
+	if !maps.Equal(got, want) {
+		t.Errorf("in the Inbox, skipped it, not known = %v, want %v", got, want)
+	}
+
+	// The index began noting who reached the Inbox 12 hours ago. Mail it first saw before then may have
+	// been in the Inbox without it knowing: it is counted as not known, never as skipped.
+	setInboxSince(t, mb, ago(12*time.Hour))
+	w, err = mb.engine(Options{}).Window(ctx, ago(day), fixedNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := w.Accounts[0]; a.Account != meGmail || a.InInbox != 2 || a.SkippedInbox != 0 || a.InboxUnknown != 1 {
+		t.Errorf("Gmail with tracking begun mid-window = %+v, want 2 in the Inbox, 0 skipped, 1 not known", a)
 	}
 }

@@ -211,7 +211,7 @@ func sameHeading(written, want string) bool {
 	return fold(w) == fold(want)
 }
 
-// isFooterLine reports whether a line is a closing remark in italics: "*Filed: 131 into 2026/12.*".
+// isFooterLine reports whether a line is a closing remark in italics: "*Written in 4 s by ...*".
 func isFooterLine(line string) bool {
 	t := strings.TrimSpace(line)
 	if len(t) < 3 {

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/guard"
 	"github.com/agentic-incubator/sully/internal/query"
 	"github.com/agentic-incubator/sully/internal/recipe"
@@ -21,8 +22,10 @@ import (
 type Bundle struct {
 	Start, End time.Time
 	Recipe     recipe.Recipe
-	// Data is the window's metadata, with Kept filled in when the caller knows it.
+	// Data is the window's metadata.
 	Data query.WindowData
+	// Inbox is the person's choice for each account: whose bulk mail a rule keeps out of the Inbox.
+	Inbox config.Inbox
 	// Purchases are the amounts sully has already worked out for the window's receipts, when the caller
 	// has them. They are derived rows, not message text.
 	Purchases []store.Purchase
@@ -33,7 +36,9 @@ type Bundle struct {
 	messages []*message             // every message the brief can link to; message n is messages[n-1]
 	unsubs   []string               // unsubscribe links; link n is unsubs[n-1]
 	links    []string               // every address found in the window's mail
-	own      map[string]*ownSection // the sections sully writes itself, by name
+	own      map[string]*ownSection // the sections sully writes itself, by name; views by viewKey
+	views    []viewSection          // the person's views in the brief, in order
+	pointers map[string]string      // the command that opens a section's view, by section
 	read     int                    // how many messages had their text read
 	cut      int                    // how many of those texts were cut at the limit
 }

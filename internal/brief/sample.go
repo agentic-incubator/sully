@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/agentic-incubator/sully/internal/bridge"
+	"github.com/agentic-incubator/sully/internal/config"
 	"github.com/agentic-incubator/sully/internal/query"
 	"github.com/agentic-incubator/sully/internal/store"
 	"github.com/agentic-incubator/sully/internal/textcut"
@@ -56,11 +57,6 @@ type sampleFile struct {
 		LatestSubject string `json:"latest_subject"`
 	} `json:"renewals"`
 	RepliedTo []string `json:"replied_to"`
-	Filed     struct {
-		Inbox int `json:"inbox"`
-		Sent  int `json:"sent"`
-	} `json:"filed"`
-	Kept      []query.KeptCount `json:"kept"`
 	Purchases []struct {
 		Message     int64  `json:"message"`
 		Kind        string `json:"kind"`
@@ -102,15 +98,17 @@ type sampleLoop struct {
 // program would. Nothing in it comes from, or goes to, a real mailbox.
 type sampleMail struct {
 	now      time.Time
+	inbox    config.Inbox // which made-up accounts keep bulk mail out of the Inbox
 	file     sampleFile
 	byID     map[int64]sampleMessage
 	provider map[string]string
 }
 
 // newSample reads the mailbox that ships with the program. now is the moment the mail is seen from:
-// each message is so many minutes older than that.
-func newSample(now time.Time) (*sampleMail, error) {
-	s := &sampleMail{now: now, byID: map[int64]sampleMessage{}, provider: map[string]string{}}
+// each message is so many minutes older than that. inbox names the sample's accounts that keep bulk
+// mail out of the Inbox: there, bulk mail skipped the Inbox; everything else is in it.
+func newSample(now time.Time, inbox config.Inbox) (*sampleMail, error) {
+	s := &sampleMail{now: now, inbox: inbox, byID: map[int64]sampleMessage{}, provider: map[string]string{}}
 	dec := json.NewDecoder(bytes.NewReader(sampleJSON))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&s.file); err != nil {
@@ -253,7 +251,6 @@ func (s *sampleMail) Window(_ context.Context, start, end time.Time) (query.Wind
 	}
 	newSenders := map[string]int{} // address -> its place in d.NewSenders
 	kinds := map[string]*query.KindCount{}
-	received := 0
 	for _, m := range messages {
 		when := s.date(m)
 		if when.Before(start) || !when.Before(end) {
@@ -266,8 +263,12 @@ func (s *sampleMail) Window(_ context.Context, start, end time.Time) (query.Wind
 			add(&d.Sent, sum)
 			continue
 		}
-		received++
 		acct.Received++
+		if m.Kind == "bulk" && s.inbox.HidesBulk(m.Account) {
+			acct.SkippedInbox++
+		} else {
+			acct.InInbox++
+		}
 		if !m.Seen {
 			acct.Unread++
 		}
@@ -322,14 +323,6 @@ func (s *sampleMail) Window(_ context.Context, start, end time.Time) (query.Wind
 		d.ThreadsMoved = append(d.ThreadsMoved, query.ThreadMove{ThreadID: latest.ThreadID, Subject: t.Subject, NewMessages: t.New, MessageCount: t.Count, Latest: latest})
 	}
 	d.ThreadsMovedCount = len(d.ThreadsMoved)
-	if d.Total > 0 {
-		inbox, sent := min(s.file.Filed.Inbox, received), min(s.file.Filed.Sent, d.Sent.Count)
-		if inbox+sent > 0 {
-			d.Filed = []query.FiledCount{{Folder: s.now.Format("2006/01"), Inbox: inbox, Sent: sent, Total: inbox + sent}}
-			d.FiledTotal = inbox + sent
-		}
-		d.InInbox = received - inbox
-	}
 	return d, nil
 }
 
@@ -427,8 +420,36 @@ func (s *sampleMail) Body(_ context.Context, ref bridge.MessageRef, maxChars int
 	return b, nil
 }
 
-func (s *sampleMail) kept(context.Context, time.Time, time.Time) ([]query.KeptCount, error) {
-	return append([]query.KeptCount(nil), s.file.Kept...), nil
+// previewInbox gives the preview's made-up accounts the shape of the person's inbox.bulk, read from
+// the settings alone (the preview never opens the index): no account has the rule, every account has
+// it, or the first one does. "Every account" needs accounts.use to list them; with it empty sully
+// works with every account it finds, which only the index knows, so a rule there counts as some.
+func previewInbox(cfg config.Config) config.Inbox {
+	var bulk []string
+	for _, a := range cfg.Inbox.Bulk {
+		if strings.TrimSpace(a) != "" {
+			bulk = append(bulk, a)
+		}
+	}
+	if len(bulk) == 0 {
+		return config.Inbox{}
+	}
+	all := len(cfg.Accounts.Use) > 0
+	for _, a := range cfg.Accounts.Use {
+		all = all && cfg.Inbox.HidesBulk(a)
+	}
+	var sample sampleFile
+	if err := json.Unmarshal(sampleJSON, &sample); err != nil || len(sample.Accounts) == 0 {
+		return config.Inbox{}
+	}
+	out := config.Inbox{Bulk: []string{sample.Accounts[0].Account}}
+	if all {
+		out.Bulk = nil
+		for _, a := range sample.Accounts {
+			out.Bulk = append(out.Bulk, a.Account)
+		}
+	}
+	return out
 }
 
 func (s *sampleMail) purchases(_ context.Context, start, end time.Time) ([]store.Purchase, error) {

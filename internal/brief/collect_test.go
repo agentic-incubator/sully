@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"go/parser"
 	"go/token"
@@ -240,26 +239,16 @@ func TestCollectWithoutMailProgram(t *testing.T) {
 
 func TestCollectEmptyWindow(t *testing.T) {
 	idx := &fakeIndex{data: query.WindowData{Accounts: []query.AccountCount{{Account: me, Provider: "gmail"}}}}
-	kept := 0
-	b, err := Collect(context.Background(), Sources{
-		Recipe: testRecipe(t, nil), Index: idx, Mail: &fakeMail{},
-		Kept: func(context.Context, time.Time, time.Time) ([]query.KeptCount, error) {
-			kept++
-			return []query.KeptCount{{Rule: "flagged", Count: 2}}, nil
-		},
-	}, testWin)
+	b, err := Collect(context.Background(), Sources{Recipe: testRecipe(t, nil), Index: idx, Mail: &fakeMail{}}, testWin)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !b.Empty() || len(b.blocks) != 0 || len(idx.calls) != 1 || idx.calls["Window"] != 1 {
 		t.Errorf("an empty window asks the index once and collects nothing: %v, %v", b, idx.calls)
 	}
-	if kept != 1 || len(b.Data.Kept) != 1 {
-		t.Errorf("what the rules kept is still counted: %+v", b.Data.Kept)
-	}
 }
 
-func TestCollectPurchasesAndKept(t *testing.T) {
+func TestCollectPurchases(t *testing.T) {
 	idx, mail := testMail()
 	var logged []string
 	src := Sources{
@@ -273,9 +262,6 @@ func TestCollectPurchasesAndKept(t *testing.T) {
 				{ID: 2, MessageID: 4, Kind: "purchase", AmountMinor: 6400, Currency: "USD", DupOf: 1},
 				{ID: 3, MessageID: 77, Kind: "refund", OccurredAt: testEnd.Add(-3 * time.Hour), Merchant: "Contoso Air", AmountMinor: 21200, Currency: "USD", Description: "cancelled seat"},
 			}, nil
-		},
-		Kept: func(context.Context, time.Time, time.Time) ([]query.KeptCount, error) {
-			return nil, errors.New("the filer is busy")
 		},
 		Logf: func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) },
 	}
@@ -291,8 +277,8 @@ func TestCollectPurchasesAndKept(t *testing.T) {
 		!reflect.DeepEqual(money.tail, []string{"*Totals of the amounts above: 1 receipt, 64.00 USD spent.*"}) {
 		t.Errorf("money = %+v", money)
 	}
-	if len(logged) != 1 || !strings.Contains(logged[0], "the filer is busy") || b.Data.Kept != nil {
-		t.Errorf("a failed count is logged and the brief goes on: %q", logged)
+	if len(logged) != 0 {
+		t.Errorf("nothing failed, yet the brief logged %q", logged)
 	}
 	// With the Money section skipped the amounts are not asked for.
 	asked := false

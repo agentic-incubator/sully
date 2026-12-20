@@ -66,8 +66,8 @@ func newHarness(t *testing.T) *harness {
 			h.asked++
 			return h.last, nil
 		},
-		Kept: testKept, Purchases: testPurchases,
-		Logf: func(format string, args ...any) { *h.logs = append(*h.logs, fmt.Sprintf(format, args...)) },
+		Purchases: testPurchases,
+		Logf:      func(format string, args ...any) { *h.logs = append(*h.logs, fmt.Sprintf(format, args...)) },
 	}
 	return h
 }
@@ -741,10 +741,6 @@ func TestPreview(t *testing.T) {
 		LastScheduled: func(context.Context) (time.Time, error) {
 			no.touched("the index (LastScheduled)")
 			return time.Time{}, nil
-		},
-		Kept: func(context.Context, time.Time, time.Time) ([]query.KeptCount, error) {
-			no.touched("the filing log")
-			return nil, nil
 		},
 		Purchases: func(context.Context, time.Time, time.Time) ([]store.Purchase, error) {
 			no.touched("the purchases")

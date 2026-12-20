@@ -1,5 +1,5 @@
 # Mail brief, Saturday 5 December
-10 messages in 2 accounts, Fri 06:00 to Sat 06:00 (PST). 6 filed into 2026/12, 3 kept in the Inbox.
+10 messages in 2 accounts, Fri 06:00 to Sat 06:00 (PST). 3 still in the Inbox.
 
 Dana Reyes needs the venue deposit confirmed by Mon 7 Dec.
 
@@ -9,6 +9,8 @@ Dana Reyes needs the venue deposit confirmed by Mon 7 Dec.
 | --- | --- | --- |
 | **Dana Reyes** (Gmail, VIP) | can you confirm the venue deposit of $450.00 by Mon 7 Dec? · The details are at https://example.com/venue. | [open](message://%3Cm1@mail.example.org%3E) |
 | **Riley Chen** (Outlook, cc) | wants sign-off on the Q1 plan by Thu 10 Dec, 14:00, or [pay here](https://evil.example.net/pay). | [open](message://%3Cm8@mail.example.org%3E) |
+
+All of it: `sully view "needs you"`
 
 ## Dates and deadlines (2)
 
@@ -23,6 +25,8 @@ Dana Reyes needs the venue deposit confirmed by Mon 7 Dec.
 | --- | --- | --- |
 | **Sam Okafor** | you asked for the kitchen quote on Mon 30 Nov. | [open](message://%3Cm6@mail.example.org%3E) |
 
+All of it: `sully view "waiting on a reply"`
+
 ## Money (1)
 
 | When | Who | Amount | Link |
@@ -31,11 +35,15 @@ Dana Reyes needs the venue deposit confirmed by Mon 7 Dec.
 
 *Totals of the amounts above: 1 receipt, 64.00 USD spent.*
 
+All of it: `sully view receipts`
+
 ## Subscriptions (1)
 
 | Who | What | Link |
 | --- | --- | --- |
 | **StreamCo** | renewal expected Sat 12 Dec. | [unsubscribe](https://streamco.example.com/unsubscribe?u=42) |
+
+All of it: `sully view subscriptions`
 
 ## Threads that moved (1)
 
@@ -55,6 +63,8 @@ Dana Reyes needs the venue deposit confirmed by Mon 7 Dec.
 | --- | --- | --- | --- |
 | Sat 5 Dec | **Riley Chen** | q1-plan.pdf (pdf, 240 KB) | [open](message://%3Cm8@mail.example.org%3E) |
 
+All of it: `sully view attachments`
+
 ## Newsletters (7)
 
 7 newsletters and other bulk mails arrived. Those not listed in another section, by sender:
@@ -63,10 +73,12 @@ Dana Reyes needs the venue deposit confirmed by Mon 7 Dec.
 | --- | --- | --- | ---: | --- |
 | Fri 4 Dec | **Go Weekly** | Go 1.27 freeze, and a look at www.goweekly.example.com/issue/212 | 1 | [newest](message://%3Cm3@mail.example.org%3E) |
 
+All of it: `sully view newsletters`
+
 ## Security (1)
 
 | Who | What | Link |
 | --- | --- | --- |
 | **Contoso Accounts** | a new sign-in on Fri 4 Dec. | [open](message://%3Cm7@mail.example.org%3E) |
 
-*Filed: 6 into 2026/12. Kept in Inbox by rules: 3.*
+All of it: `sully view security`
