@@ -490,6 +490,10 @@ file with all the suggested filters for Gmail's Import filters. sully never crea
      a view called "travel" never replaces the Travel section. A view's name is cleaned before it goes
      in a heading, and a pointer is written only for a name made of letters, digits, spaces and
      `-_.'`, in quotes when it has a space.
+- **Status:** done in 991b79c. Beyond the plan: the yearly review keeps its own count of old filing rows,
+  so a review of a year before 0.2.0 still says what sully filed. Left for step 9: README,
+  `docs/commands.md`, `docs/install.md`, `docs/privacy.md` and the architecture picture still describe
+  filing.
 
 ### Step 8. Setup and the other skills
 
