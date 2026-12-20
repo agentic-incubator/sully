@@ -211,9 +211,25 @@ func check(folder, raw string) []string {
 		if mailDelivery.MatchString(s) {
 			problems = append(problems, fmt.Sprintf("offers the brief by email, which sully does not do: %q", strings.TrimSpace(s)))
 		}
+		if changesMail.MatchString(s) && !negated.MatchString(s) {
+			problems = append(problems, fmt.Sprintf("says sully changes mail, which it never does: %q", strings.TrimSpace(s)))
+		}
+	}
+	// Filing and the archive pass left sully in 0.2.0: an agent told to run them would only meet an error.
+	for _, m := range retiredCommand.FindAllString(body, -1) {
+		problems = append(problems, fmt.Sprintf("names a retired command: %q", m))
+	}
+	for _, m := range retiredSetting.FindAllString(body, -1) {
+		problems = append(problems, fmt.Sprintf("names a retired setting: %q", m))
 	}
 	return problems
 }
+
+var (
+	retiredCommand = regexp.MustCompile(`\bsully (file|unfile|archive)\b`)
+	retiredSetting = regexp.MustCompile(`\b(file|archive)\.[a-z_]+`)
+	changesMail    = regexp.MustCompile(`(?i)\bsully (moves|files|archives|labels|flags|marks)\b`)
+)
 
 func readSkill(t *testing.T, name string) string {
 	t.Helper()
@@ -331,6 +347,14 @@ func TestCheckCatchesBadSkills(t *testing.T) {
 		{"the brief by email", "sully-find", add("The brief can also arrive by email."), "offers the brief by email"},
 		{"the email setting", "sully-find", add("Run `sully config set brief.deliver markdown,email`."), "email delivery is not offered"},
 		{"too long", "sully-find", add(strings.Repeat("One more line.\n", 500)), "keep it under 500"},
+		// sully only reads mail (0.2.0): no skill may name a filing command or setting, or say sully moves mail.
+		{"the filing command", "sully-find", add("Then run `sully file --dry-run`."), "names a retired command"},
+		{"the unfile command", "sully-find", add("`sully unfile --all` puts it back."), "names a retired command"},
+		{"the archive pass", "sully-find", add("Run sully archive each night."), "names a retired command"},
+		{"a filing setting", "sully-find", add("Run `sully config set file.delay 1m`."), "names a retired setting"},
+		{"an archive setting", "sully-find", add("Set archive.enabled to true."), "names a retired setting"},
+		{"says sully files mail", "sully-find", add("sully files each message into its month folder."), "says sully changes mail"},
+		{"says sully moves mail", "sully-find", add("After a minute sully moves the message out of the Inbox."), "says sully changes mail"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -467,7 +491,7 @@ func TestSetupFollowsTheDesign(t *testing.T) {
 		"## Step 5", "docs/inbox.md", "sully subs --gmail-filters", "inbox.bulk",
 		"## Step 6", "sully brief sections --json", "brief.skip",
 		"## Step 7", "sully engine show --json", "sully engine test",
-		"## Step 8", "sully schedule install", "sully brief preview", "sully brief --now",
+		"## Step 8", "sully schedule install", "sully brief preview", "sully brief --now", "sully view list", "needs you",
 	); err != nil {
 		t.Errorf("the steps are out of order: %v", err)
 	}
@@ -524,6 +548,10 @@ func TestSetupFollowsTheDesign(t *testing.T) {
 			t.Errorf("setup must leave Thunderbird's own steps to the person: %q is missing", promise)
 		}
 	}
+	// A fresh setup reaches a first brief and a first view with no filing step (plan step 8).
+	if strings.Contains(strings.ToLower(body), "filing") {
+		t.Error("setup still has a filing step")
+	}
 	if !strings.Contains(body, "local-only") || !strings.Contains(body, "On this computer (recommended)") {
 		t.Error("setup must offer a model on this computer first")
 	}
@@ -552,5 +580,19 @@ func TestOpenAIFiles(t *testing.T) {
 				t.Errorf("%s/agents/openai.yaml may not offer to send, delete, reply or forward: %q", name, l)
 			}
 		}
+	}
+}
+
+// The doctor skill explains each check about the Inbox that `sully doctor` makes (R-READ-3, R-INBOX),
+// and the one that finds an old archive job, so an agent can tell the person what each means.
+func TestDoctorExplainsTheInboxChecks(t *testing.T) {
+	body := readSkill(t, "sully-doctor")
+	for _, name := range []string{"Bulk mail and the Inbox", "All Mail downloaded", "Archive downloaded", "Old archive job"} {
+		if !strings.Contains(body, "| "+name+" |") {
+			t.Errorf("the doctor skill has no row for the check %q", name)
+		}
+	}
+	if strings.Contains(body, "no mail was moved") {
+		t.Error("the doctor skill speaks as if sully could have moved mail")
 	}
 }

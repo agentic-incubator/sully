@@ -505,6 +505,19 @@ file with all the suggested filters for Gmail's Import filters. sully never crea
 - **Done when:** a fresh setup on a Mac reaches a first brief and a first view without any filing
   step.
 - **Covers:** R-AGENT-2, R-AGENT-5.
+- **Architecture:** four parts. Step 6 already did most of this step: every skill carries the reworded
+  rules ("sully only reads your mail"), sully-file is gone, and setup's step 5 is the Inbox guide.
+  1. **A first view in setup.** Step 8 of sully-setup ends with a first view after the first brief, so
+     a fresh setup reaches both with no filing step.
+  2. **The doctor skill knows the Inbox checks.** A new "Your Inbox" table explains "Bulk mail and the
+     Inbox", the "All Mail downloaded" and "Archive downloaded" checks, and "Old archive job", each
+     with its fix. Doctor checks whose names the skill does not explain are caught by a test.
+  3. **Retired commands stay out.** The skill check fails a skill that names `sully file`,
+     `sully unfile`, `sully archive` or a filing setting, or that says sully moves, files or archives
+     mail outside the rules block.
+  4. **Wording.** "no mail was moved" becomes "nothing in their mail changed", since sully moves none.
+- **Decision (20 December 2026):** the first view is the person's pick: setup runs `sully view list`,
+  shows the ready-made views, suggests "needs you", and opens the one they choose.
 
 ### Step 9. The user guides
 

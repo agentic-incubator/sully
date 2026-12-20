@@ -60,10 +60,22 @@ in), not to sully by name.
 sully never opens Thunderbird. While it is closed its new mail is not read, and that is all:
 with two mail apps in use, the other one carries on.
 
+### Your Inbox
+
+sully never moves mail, so these checks only say where mail lands. A rule that keeps list mail out of
+the Inbox is the person's own, set on Gmail's or Outlook's settings page, never by you.
+
+| Check that failed | What it means | Fix |
+| --- | --- | --- |
+| Bulk mail and the Inbox | How much list mail reached the Inbox in the last 7 days. A note when nearly all of it did on an account in `inbox.bulk` (the rule seems off), or when most of it skipped the Inbox on an account not in `inbox.bulk` | The check says which. To set up a rule, the guide docs/inbox.md; for Gmail, `sully subs --gmail-filters FILE` writes the filters to import. To record a rule they already have, `sully config set inbox.bulk dana@example.com`, listing every such account, separated by commas |
+| All Mail downloaded | Mail app has not downloaded Gmail's All Mail, where mail that skipped the Inbox is kept, so sully cannot find or brief it | They tick "Show in IMAP" for All Mail in Gmail's settings (Labels), then Mailbox > Synchronize in Mail, then `sully sync` |
+| Archive downloaded | The same for Outlook's Archive folder | Mailbox > Synchronize in Mail; if Archive stays empty, check that it shows in Mail's sidebar, then `sully sync` |
+| Old archive job | A background job left from sully 0.1.1, which fails each time it starts | `sully schedule install` (or `sully schedule remove`) takes it away, after a yes |
+
 ## When this Mac is not supported yet
 
 If "Mail's index layout" fails, do not look for a way around it. Say plainly that sully does not support
-the Mail on this version of macOS yet, and that no mail was moved. Offer the layout report: with their
+the Mail on this version of macOS yet, and that nothing in their mail changed. Offer the layout report: with their
 yes, run `sully bridge probe`. It writes table and column names to a file, never any mail, and says where
 the file is. Sharing it is the person's decision. Never post or upload it yourself.
 
