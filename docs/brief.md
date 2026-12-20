@@ -66,10 +66,11 @@ never assumes your mail is in the Inbox: the words follow what you chose for eac
 | Every account keeps list mail out | "12 in the Inbox, 23 skipped it." |
 | Some accounts keep list mail out | "12 in the Inbox; 20 skipped it on dana@example.com." |
 
-"Skipped it" is mail that never reached the Inbox: a rule in Gmail or Outlook kept it out. Mail you read
-and archived later is counted in neither number. sully began noting which mail reached the Inbox when
-you first ran 0.2.0; for a span that starts before then it gives the Inbox count alone, rather than a
-"skipped it" count that would be too low.
+"Skipped it" is mail that came in while sully was watching and never reached the Inbox: usually a rule
+in Gmail or Outlook kept it out. Mail you read and archived later is counted in neither number. sully
+began noting which mail reached the Inbox when you first ran 0.2.0. Mail that came in before then may
+have been in the Inbox, so for a span that starts before then the line gives the Inbox count alone,
+rather than a "skipped it" count that could be wrong.
 
 ## The sections
 
@@ -173,11 +174,17 @@ brief = true
 
 The section lists the view's mail from the brief's own span of time, whatever its `when` says: one row
 for each message, with who sent it, its subject and a link, newest first, folding like the other lists.
+The heading counts all of the view's mail in the span; when there is more than a brief keeps, a line
+says how many more are only in the view.
 sully writes it; the model is not asked and no message text is read. Your views come after sully's own
 sections, just before Heads-up, in the order they are in your settings. A view with nothing in the span
 is left out. A view named like one of sully's sections gets "view" after its heading ("Travel view"), so
 the two never mix. `sully brief preview` has no mail of yours to run a view on, so there each view shows
 its heading and the command that opens it.
+
+The preview's line on top takes the shape of your `inbox.bulk` on its made-up accounts. It reads only
+your settings, never your mail, so it can tell that every account has the rule only when
+`accounts.use` lists your accounts; otherwise a rule shows as "some accounts".
 
 ### Every section is a table
 

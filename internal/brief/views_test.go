@@ -12,8 +12,10 @@ import (
 
 	"github.com/agentic-incubator/sully/internal/bridge"
 	"github.com/agentic-incubator/sully/internal/config"
+	"github.com/agentic-incubator/sully/internal/deliver"
 	"github.com/agentic-incubator/sully/internal/query"
 	"github.com/agentic-incubator/sully/internal/recipe"
+	"github.com/agentic-incubator/sully/internal/render"
 	"github.com/agentic-incubator/sully/internal/store/storetest"
 	"github.com/agentic-incubator/sully/internal/view"
 )
@@ -272,5 +274,51 @@ func TestAPointerComesAfterTheFold(t *testing.T) {
 	page = page[:strings.Index(page, "</section>")]
 	if strings.Index(page, "<code>sully view receipts</code>") < strings.LastIndex(page, "Northwind Internet") {
 		t.Errorf("the page's Money section lost its pointer, or put it above the folded rows:\n%s", page)
+	}
+}
+
+// The pointer stays outside the fold in an Obsidian note and on a Notion page too: a folded section's
+// last line is still the command that opens all of it.
+func TestAPointerStaysOutsideTheFoldEverywhere(t *testing.T) {
+	cfg := config.Default()
+	cfg.Brief.OutputDir, cfg.Brief.Length = t.TempDir(), config.LengthShort
+	res, err := Preview(context.Background(), Deps{Config: cfg, Model: &fakeModel{answers: []string{sampleAnswer(t)}}}, Options{Now: testEnd})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const pointer = "All of it: `sully view receipts`"
+	note := render.Callouts(res.Full)
+	if !strings.Contains(note, "\n"+pointer+"\n") || strings.Contains(note, "> "+pointer) {
+		t.Errorf("in the Obsidian note the pointer is missing or folded away:\n%s", sectionOf(note, "## Money"))
+	}
+	found := false
+	for _, b := range deliver.NotionBlocks(res.Full) {
+		raw := fmt.Sprint(b)
+		if strings.Contains(raw, "sully view receipts") {
+			found = true
+			if b["type"] == "toggle" {
+				t.Errorf("on the Notion page the pointer is inside a toggle: %v", b)
+			}
+		}
+	}
+	if !found {
+		t.Error("the Notion page has no pointer under Money")
+	}
+}
+
+// A view with more mail than the brief keeps says so: the heading counts all of it, the table holds the
+// newest, and a line under the table says how many more are only in the view, so the numbers add up.
+func TestALongViewSaysWhatItLeftOut(t *testing.T) {
+	e := viewMailbox(t)
+	r := testRecipe(t, nil)
+	r.ViewShow, r.ViewWrite = 1, 1
+	b, err := Collect(context.Background(), Sources{Recipe: r, Index: e, Views: viewsFrom(t, schoolViews, "travel")}, testWin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	school := sectionOf(stitch(b, r, nil, testEnd), "## School")
+	if !strings.HasPrefix(school, "## School (2)\n") || !strings.Contains(school, "Field trip form due Tuesday") ||
+		!strings.Contains(school, "1 more is only in the view.") || !strings.HasSuffix(strings.TrimSpace(school), "All of it: `sully view school`") {
+		t.Errorf("a view longer than the brief keeps:\n%s", school)
 	}
 }

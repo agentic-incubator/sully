@@ -2,6 +2,7 @@ package brief
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -133,6 +134,12 @@ func (c *collector) viewsOwn() error {
 				}
 			}
 			sec.count = res.Count
+			// The brief keeps the newest ViewWrite; the heading counts them all, so say where the rest is.
+			if left := res.Count - len(sec.rows); left == 1 {
+				sec.tail = append(sec.tail, "1 more is only in the view.")
+			} else if left > 1 {
+				sec.tail = append(sec.tail, fmt.Sprintf("%d more are only in the view.", left))
+			}
 		}
 		c.put2(vs.key, sec)
 		if c.b.own[vs.key] != nil {

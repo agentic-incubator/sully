@@ -54,7 +54,8 @@ type Landing struct {
 }
 
 // InboxLanding lists the mail an account received from start (included) to end (not included) that
-// the index first saw after MetaInboxSince. Mail in Junk, Spam, Trash, Sent or Drafts, and mail the
+// arrived, and that the index first saw, after MetaInboxSince: older mail a first sync sees late may
+// have been in the Inbox and archived by hand before sully looked. Mail in Junk, Spam, Trash, Sent or Drafts, and mail the
 // person sent, is left out.
 func (d *DB) InboxLanding(ctx context.Context, accountID int64, start, end time.Time) ([]Landing, error) {
 	since, err := d.Meta(ctx, MetaInboxSince)
@@ -71,10 +72,10 @@ func (d *DB) InboxLanding(ctx context.Context, accountID int64, start, end time.
 		FROM message m
 		JOIN folder f ON f.id = m.folder_id
 		LEFT JOIN address a ON a.id = m.from_address_id
-		WHERE m.account_id = ? AND m.received_at >= ? AND m.received_at < ? AND m.first_seen_at >= ?
+		WHERE m.account_id = ? AND m.received_at >= ? AND m.received_at < ? AND m.first_seen_at >= ? AND m.received_at >= ?
 		  AND f.role NOT IN (?, ?, ?, ?) AND coalesce(a.is_me, 0) = 0
 		ORDER BY m.received_at, m.id`,
-		accountID, unix(start), unix(end), unix(tracked),
+		accountID, unix(start), unix(end), unix(tracked), unix(tracked),
 		bridge.RoleJunk, bridge.RoleTrash, bridge.RoleSent, bridge.RoleDrafts)
 	if err != nil {
 		return nil, err

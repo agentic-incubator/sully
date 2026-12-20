@@ -102,6 +102,16 @@ func TestInboxLanding(t *testing.T) {
 	if got, err := f.InboxLanding(ctx, f.gmail.ID, t0, t0.Add(2*time.Hour)); err != nil || len(got) != 0 {
 		t.Errorf("mail recorded before tracking began was counted: %d, %v", len(got), err)
 	}
+
+	// A first sync sees older mail for the first time, some already archived by hand: it arrived before
+	// tracking began, so it is not counted however late sully first saw it.
+	late := in("g:All", mail("6@example.org", "letters@news.example.com", "Archived before sully looked", 30*time.Minute))
+	if _, _, err := f.UpsertMessage(ctx, f.gmail.ID, late, "message://%3C6@example.org%3E", t0.Add(3*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.InboxLanding(ctx, f.gmail.ID, t0, t0.Add(4*time.Hour)); err != nil || len(got) != 0 {
+		t.Errorf("mail that arrived before tracking began, first seen after, was counted: %+v, %v", got, err)
+	}
 }
 
 // R-READ-3: per folder of an account, how many messages the index holds and the oldest one's date,

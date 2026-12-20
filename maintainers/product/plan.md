@@ -481,7 +481,8 @@ file with all the suggested filters for Gmail's Import filters. sully never crea
      all of them have it, and anything else means the first sample account has it. Tests write the
      preview for each of the three and compare it with a golden file. In the sample, bulk mail on an
      account with the rule skipped the Inbox and the rest is in it, so the numbers fit the wording.
-     The shape comes from the settings only: the preview never opens the index. The preview has no
+     The shape comes from the settings only: the preview never opens the index. (This rule is the
+     build's own, not a choice Chris made: with `accounts.use` empty, a rule shows as "some".) The preview has no
      index to run a view on, so (decided in the design check) each view with `brief = true` shows as
      a stand-in section: its heading and a line saying what it will list, with the command to see it
      now.
@@ -490,7 +491,9 @@ file with all the suggested filters for Gmail's Import filters. sully never crea
      a view called "travel" never replaces the Travel section. A view's name is cleaned before it goes
      in a heading, and a pointer is written only for a name made of letters, digits, spaces and
      `-_.'`, in quotes when it has a space.
-- **Status:** done in 991b79c. Beyond the plan: the yearly review keeps its own count of old filing rows,
+- **Status:** done in 991b79c, with fixes in the next commit: mail that arrived before Inbox tracking
+  began is never "skipped it", even when a first sync sees it late (the brief and the doctor's check);
+  a long view says how many more are only in the view. Beyond the plan: the yearly review keeps its own count of old filing rows,
   so a review of a year before 0.2.0 still says what sully filed. Left for step 9: README,
   `docs/commands.md`, `docs/install.md`, `docs/privacy.md` and the architecture picture still describe
   filing.

@@ -67,10 +67,12 @@ type AccountCount struct {
 	Bulk     int    `json:"bulk"`     // received from lists and machines
 
 	// Where the mail it received sits, as the index knows it. InInbox is in the Inbox now: an Inbox
-	// folder, or Gmail's Inbox label. SkippedInbox never reached the Inbox at all: a rule kept it out.
-	// InboxUnknown never reached it either as far as the index knows, but was first seen before the
-	// index began noting that (metaInboxSince), so it may have been there: it is not counted as
-	// skipped. Mail that reached the Inbox and was archived later is in none of the three.
+	// folder, or Gmail's Inbox label. SkippedInbox never reached the Inbox at all: it arrived after the
+	// index began noting arrivals (metaInboxSince) and was never seen there, which is mostly a rule
+	// keeping it out. InboxUnknown never reached it either as far as the index knows, but arrived
+	// before then, so it may have been there and been archived by hand before sully first looked (a
+	// first sync sees such mail late): it is not counted as skipped. Mail that reached the Inbox and was
+	// archived later is in none of the three.
 	InInbox      int `json:"in_inbox"`
 	SkippedInbox int `json:"skipped_inbox"`
 	InboxUnknown int `json:"inbox_unknown"`
@@ -216,7 +218,8 @@ func (e *Engine) Window(ctx context.Context, start, end time.Time) (WindowData, 
 				account.InInbox++
 			case r.everInInbox:
 				// it reached the Inbox and was archived or filed since
-			case r.firstSeen >= tracked:
+			case r.at >= tracked && r.firstSeen >= tracked:
+				// it arrived while the index was noting arrivals, so it would have seen the Inbox
 				account.SkippedInbox++
 			default:
 				account.InboxUnknown++

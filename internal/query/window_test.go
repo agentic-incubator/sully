@@ -273,4 +273,20 @@ func TestWindowCountsTheInbox(t *testing.T) {
 	if a := w.Accounts[0]; a.Account != meGmail || a.InInbox != 2 || a.SkippedInbox != 0 || a.InboxUnknown != 1 {
 		t.Errorf("Gmail with tracking begun mid-window = %+v, want 2 in the Inbox, 0 skipped, 1 not known", a)
 	}
+
+	// A first sync sees mail that came in before it for the first time, some of it already archived by
+	// hand. That mail arrived before tracking began: it is not known, never skipped, however late sully
+	// first saw it.
+	late := bridge.Message{AccountRef: "g", FolderRef: "g:[Gmail]/All Mail", Ref: "ref-late", MessageID: "late@example.org",
+		Date: ago(18 * time.Hour), Received: ago(18 * time.Hour), Subject: "Archived before sully looked", From: bridge.Address{Email: "pat@example.org"}}
+	if _, _, err := mb.db.UpsertMessage(ctx, mb.accounts["g"].ID, late, "message://%3Clate@example.org%3E", ago(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	w, err = mb.engine(Options{}).Window(ctx, ago(day), fixedNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := w.Accounts[0]; a.SkippedInbox != 0 || a.InboxUnknown != 2 {
+		t.Errorf("Gmail with mail first seen late = %+v, want 0 skipped, 2 not known", a)
+	}
 }
