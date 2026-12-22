@@ -574,7 +574,9 @@ file with all the suggested filters for Gmail's Import filters. sully never crea
     herself from Sully's note of senders; the Archive button art becomes the sign).
   - Results from the runs on a real mailbox keep rounded sizes only, such as "over 100,000
     messages", and no finer counts.
-- **Status:** done in 4f8388f. Beyond the plan: Sully's arms in the explainer no longer carry letters
+- **Status:** done in 4f8388f, with fixes in 46a6ad2 (card 8 no longer lights the month pigeonholes;
+  stale bridge comments). Different from the decision as written: the month pigeonholes stay, since
+  they are where the letters lie, and the list board is pinned in a row beneath them. Beyond the plan: Sully's arms in the explainer no longer carry letters
   to the pigeonholes; at cards 8 and 14 they hold each bundle up to read and put it back. Two tests
   that checked the add-on's promise now expect "cannot send, delete, move or change mail". Left for
   step 10: every guide sentence about a real run (views, the Inbox counts, a fresh setup) is checked
