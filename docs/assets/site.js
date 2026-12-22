@@ -435,13 +435,72 @@
     });
   });
 
+  /* ── Card 8: a string from each list to its letters ───────────── */
+  // Each list on the board has a string to where its letters lie: the drawer, the back room, or both.
+  // Measured from layout, like the arms, and drawn again when the window changes size.
+  const strings = $('.strings');
+  const BACK_ROOM = [425 / 520, 160 / 340]; // the shelf in the back room, in the board's picture
+  const STRINGS = [ // which list, where to, how far along the drawer, and when it is drawn
+    [0, 'drawer', 0.22, 0.9],
+    [1, 'drawer', 0.48, 1.3],
+    [1, 'back', 0, 1.5],
+    [2, 'drawer', 0.74, 1.7],
+  ];
+  function layoutStrings() {
+    if (!stage || !strings) return;
+    const lists = $('.lists', stage);
+    const items = lists ? [...lists.children] : [];
+    const drawer = $('.drawer', stage);
+    const board = $('.board', stage);
+    if (items.length < 3 || !drawer || !board) return;
+    const W = stage.clientWidth;
+    const H = stage.clientHeight;
+    const lw = H * 0.004;
+    const out = [];
+    for (const [i, to, along, delay] of STRINGS) {
+      const li = items[i];
+      const top = lists.offsetTop + li.offsetTop;
+      const left = lists.offsetLeft + li.offsetLeft;
+      let x1;
+      let y1;
+      let x2;
+      let y2;
+      let cx;
+      let cy;
+      if (to === 'back') {
+        x1 = left + li.offsetWidth - 3;
+        y1 = top + li.offsetHeight * 0.5;
+        x2 = board.offsetLeft + board.offsetWidth * BACK_ROOM[0];
+        y2 = board.offsetTop + board.offsetHeight * BACK_ROOM[1];
+        cx = (x1 + x2) / 2;
+        cy = Math.max(y1, y2) + H * 0.05;
+      } else {
+        x1 = left + 3;
+        y1 = top + li.offsetHeight * 0.55;
+        x2 = drawer.offsetLeft + drawer.offsetWidth * along;
+        y2 = drawer.offsetTop + drawer.offsetHeight * 0.3;
+        cx = Math.min(x1, x2) - W * 0.02;
+        cy = (y1 + y2) / 2;
+      }
+      const d = `M${x1.toFixed(1)} ${y1.toFixed(1)}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      out.push(`<path class="string" pathLength="1" d="${d}" stroke-width="${lw.toFixed(2)}" style="--d:${delay}s"/>`);
+      for (const [x, y, dl] of [[x1, y1, delay], [x2, y2, delay + 1]]) {
+        out.push(`<circle class="string-pin" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(H * 0.007).toFixed(1)}" stroke-width="${(H * 0.0025).toFixed(2)}" style="--d:${dl}s"/>`);
+      }
+    }
+    strings.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    strings.innerHTML = out.join('');
+  }
+
   /* ── go ───────────────────────────────────────────────────────── */
   buildPile();
   buildRain();
   buildArms();
   layoutMail();
-  small.addEventListener('change', () => { buildPile(); buildRain(); layoutMail(); requestUpdate(); });
-  window.addEventListener('resize', () => requestAnimationFrame(layoutMail));
+  layoutStrings();
+  if (document.fonts) document.fonts.ready.then(layoutStrings);
+  small.addEventListener('change', () => { buildPile(); buildRain(); layoutMail(); layoutStrings(); requestUpdate(); });
+  window.addEventListener('resize', () => requestAnimationFrame(() => { layoutMail(); layoutStrings(); }));
   document.addEventListener('visibilitychange', syncSorting);
   applyMotion();
   update();

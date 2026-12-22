@@ -514,7 +514,7 @@ svg { display: block; }
      side of centre), so his tag never lands on her hand, whatever the window's shape. */
   --jot-x: calc(var(--mox-x) + var(--mox-h) * .464 + 8cqh); --jot-h: 21cqh; --jot-tag-dx: 2.8cqw;
   --counter-x: 33cqw; --counter-h: 23cqh;
-  --holes-x: 42cqw; --holes-y: calc(var(--bar-h) + 1cqh); --holes-h: min(30cqh, 22cqw); --holes-w: auto;
+  --board-x: 42cqw; --board-y: calc(var(--bar-h) + 1cqh); --board-h: min(30cqh, 22cqw); --board-w: auto;
   --note-x: 40cqw; --note-y: calc(var(--bar-h) + 1cqh); --note-w: min(34cqw, 58cqh);
   --clock-x: 84cqw; --clock-y: calc(var(--bar-h) + 2cqh); --clock-w: 13cqh;
   --drawer-x: 37cqw; --drawer-h: 13cqh;
@@ -530,12 +530,12 @@ svg { display: block; }
 .wallpaper { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(90deg, rgba(255, 246, 224, .07) 0 2.4cqh, transparent 2.4cqh 7cqh); }
 .floor { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--counter-h) * .55); background: #3a2466; border-top: .5cqh solid var(--ink); }
 
-.holes { position: absolute; left: var(--holes-x); top: var(--holes-y); height: var(--holes-h); width: var(--holes-w); aspect-ratio: 520 / 340; z-index: 1; transition: opacity .3s; }
-/* While a paper is on the wall, the pigeonholes step back, so no label is half covered. */
-.stage[data-step="7"] .holes, .stage[data-step="10"] .holes, .stage[data-step="12"] .holes, .stage[data-step="13"] .holes { opacity: 0; }
+.board { position: absolute; left: var(--board-x); top: var(--board-y); height: var(--board-h); width: var(--board-w); aspect-ratio: 520 / 340; z-index: 1; transition: opacity .3s; }
+/* While a paper is on the wall, the board steps back, so no label is half covered. */
+.stage[data-step="7"] .board, .stage[data-step="10"] .board, .stage[data-step="12"] .board, .stage[data-step="13"] .board { opacity: 0; }
 .clock { position: absolute; left: var(--clock-x); top: var(--clock-y); width: var(--clock-w); aspect-ratio: 1; z-index: 1; }
-.holes svg, .clock svg, .drawer svg, .sack svg, .feet svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.stage[data-step="11"] .holes { --c-glow: 1; }
+.board svg, .clock svg, .drawer svg, .sack svg, .feet svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.stage[data-step="11"] .board { --c-glow: 1; }
 /* The day at the post office: it opens at 8:30, lunchtime is 12:30, Sully comes in at 4:00 and files the
    pile at 4:15; the note is ready at 6:00 the next morning, and it is feet up at 5:00. */
 .stage { --clk: 510; }
@@ -703,7 +703,7 @@ svg { display: block; }
 .stage[data-step="13"] .sully { --s-wide: 1; }
 
 /* Sorting (cards 8, 9 and 14, with motion): three long arms, drawn on the stage by site.js, carry the
-   mail from the gap beside her to the pigeonholes. They start behind her, and she grins and hums. */
+   mail from the gap beside her up to her eye and back. They start behind her, and she grins and hums. */
 .reach { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; overflow: visible; pointer-events: none; opacity: 0; transition: opacity .4s; }
 .stage.is-sorting .reach { opacity: 1; }
 .arm-ink, .arm-skin { fill: none; stroke-linecap: round; stroke-linejoin: round; }
@@ -867,7 +867,7 @@ svg { display: block; }
     --sul-x: 80cqw; --sul-b: 5cqh; --sul-h: 42cqh;
     --jot-x: 58cqw; --jot-h: 18cqh;
     --counter-x: -3cqw; --counter-h: 19cqh;
-    --holes-x: 3cqw; --holes-y: calc(var(--bar-h) + 1cqh); --holes-h: auto; --holes-w: min(58cqw, 56cqh);
+    --board-x: 3cqw; --board-y: calc(var(--bar-h) + 1cqh); --board-h: auto; --board-w: min(58cqw, 56cqh);
     --note-x: 3cqw; --note-y: calc(var(--bar-h) + 1.5cqh); --note-w: 62cqw;
     --clock-x: 77cqw; --clock-y: calc(var(--bar-h) + 2cqh); --clock-w: 11cqh;
     --drawer-x: 3cqw; --drawer-h: 11cqh;
@@ -916,7 +916,7 @@ svg { display: block; }
 
 /* ─────────── motion off ─────────── */
 /* With motion off, four subject lines stand in a short column on the right, clear of the clock and the
-   pigeonholes. A phone has no room for them, so there the pile tells the story on its own. */
+   board. A phone has no room for them, so there the pile tells the story on its own. */
 /* The street on the title card stands still, so it is parked with the post office to the left of the
    three friends instead of behind Sully. The sign stands 86.4svh into the street, the street repeats
    every 144svh, and Moxie's left edge is 21.4 trio units left of the middle: this puts the building's
@@ -941,26 +941,34 @@ svg { display: block; }
 
 /* ─────────── 0.2.0 scenes ─────────── */
 
-/* Card 8: Sully's lists, pinned on the pigeonholes. The letters stay where they lie. */
+/* Card 8: Sully's lists, pinned on the cork board, with a string from each to its letters. The letters
+   stay where they lie, in the drawer or in the back room. site.js draws the strings. --bw and --bh are
+   the board's width and height, worked out from whichever of the two the layout sets. */
+.stage { --bw: calc(var(--board-h) * 520 / 340); --bh: var(--board-h); }
+@media (max-width: 900px) { .stage { --bw: var(--board-w); --bh: calc(var(--board-w) * 340 / 520); } }
 .lists {
-  position: absolute; left: var(--holes-x); top: calc(var(--holes-y) + var(--holes-h) + 1.2cqh); z-index: 6;
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: .9cqh; width: calc(var(--holes-h) * 520 / 340);
+  position: absolute; left: calc(var(--board-x) + var(--bw) * .07); top: calc(var(--board-y) + var(--bh) * .1); z-index: 9;
+  display: grid; grid-template-rows: repeat(3, auto); align-content: start; gap: calc(var(--bh) * .045); width: calc(var(--bw) * .5);
 }
 .list {
-  margin: 0; padding: .7cqh .9cqh .8cqh; display: grid; gap: .3cqh; text-align: left;
+  margin: 0; padding: .6cqh .9cqh .7cqh; display: grid; gap: .2cqh; text-align: left;
   font: 800 calc(var(--type) * .82)/1.1 var(--body); color: var(--ink); background: #fff; border: .32cqh solid var(--ink); border-radius: 1cqh;
   box-shadow: .3cqh .4cqh 0 rgba(29, 18, 56, .4); opacity: 0; transform: translateY(-30%) scale(.7) rotate(-2deg);
   transition: opacity .3s, transform .45s var(--pop);
 }
 .list:nth-child(2) { rotate: 2deg; }
-.list b { font: 400 1.15em/1 var(--display); letter-spacing: .02em; }
-.list em { font-style: normal; font-size: .82em; opacity: .8; }
+.list b { font: 400 1.15em/1 var(--display); letter-spacing: .02em; white-space: nowrap; }
+.list em { font-style: normal; font-size: .82em; opacity: .8; white-space: nowrap; }
 .stage[data-step="8"] .list { opacity: 1; transform: none; transition-delay: var(--d); }
-@media (max-width: 900px) {
-  .lists { top: calc(var(--holes-y) + var(--holes-w) * .654 + .9cqh); width: var(--holes-w); }
-  .list { font-size: calc(var(--type) * .7); }
-  .list b { white-space: nowrap; }
-}
+@media (max-width: 900px) { .list { font-size: calc(var(--type) * .66); } }
+.strings { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 9; overflow: visible; pointer-events: none; opacity: 0; transition: opacity .3s; }
+.string { fill: none; stroke: #E8434F; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 1.1s ease-in-out; }
+.string-pin { fill: #E8434F; stroke: var(--ink); opacity: 0; transition: opacity .3s; }
+.stage[data-step="8"] .strings { opacity: 1; }
+/* While the lists are up, the board stands in front of the pile, so no letter hides a list or the sign. */
+.stage[data-step="8"] .board { z-index: 8; }
+.stage[data-step="8"] .string { stroke-dashoffset: 0; transition-delay: var(--d); }
+.stage[data-step="8"] .string-pin { opacity: 1; transition-delay: var(--d); }
 
 /* Card 9: Moxie's sign at the door. She puts it up herself; three newsletters tick past it. */
 .door {
@@ -1018,8 +1026,8 @@ svg { display: block; }
 .stage[data-step="10"] .jot .actor { animation: jump .5s ease-in-out infinite alternate; }
 
 /* Card 11: a few old letters have only an envelope */
-.subj { left: calc(var(--holes-x) + var(--holes-h) * 1.1); top: calc(var(--holes-y) + var(--holes-h) + .1cqh); translate: -50% 0; font-size: calc(var(--type) * .88); }
-@media (max-width: 900px) { .subj { left: calc(var(--holes-x) + var(--holes-w) * .72); top: calc(var(--holes-y) + var(--holes-w) * .654 + .9cqh); } }
+.subj { left: calc(var(--board-x) + var(--board-h) * 1.1); top: calc(var(--board-y) + var(--board-h) + .1cqh); translate: -50% 0; font-size: calc(var(--type) * .88); }
+@media (max-width: 900px) { .subj { left: calc(var(--board-x) + var(--board-w) * .72); top: calc(var(--board-y) + var(--board-w) * .654 + .9cqh); } }
 .stage[data-step="11"] .say.say-arch { opacity: 0; transform: scale(.5); }
 .stage[data-step="11"] .subj { opacity: 1; transform: none; transition-delay: .6s; }
 
