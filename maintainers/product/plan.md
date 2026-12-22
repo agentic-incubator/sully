@@ -529,6 +529,57 @@ file with all the suggested filters for Gmail's Import filters. sully never crea
 - **Done when:** nothing a user can read mentions filing as something sully does, the link check
   passes, and the explainer says only what 0.2.0 does plus the roadmap.
 - **Covers:** R-Q-4.
+- **Architecture:** five parts. Thirteen files a person can read still describe filing: the README,
+  `docs/filing.md`, the commands, architecture, bridges, install, privacy and engines guides, the
+  explainer (`docs/index.html`, `docs/assets/site.css`), the architecture picture
+  (`docs/assets/how-it-works.svg`) and the plugin description (`.claude-plugin/plugin.json`).
+  1. **The README** gets the new promise, a "What you get" list led by views and the Inbox guide, the
+     everyday commands without `file` and `unfile`, the rules as they are now ("it only reads"), the
+     guides table, and a short roadmap. Proposed, to decide at the design check: the promise's
+     wording, how Linux and Thunderbird appear while R-Q-4 allows only what 0.2.0 does, and what the
+     roadmap names (step 9 names 0.3.0 and 0.4.0; sections 4 and 5 leave their reader open).
+  2. **Two guides replace `docs/filing.md`.** A new `docs/views.md`: what a view is, the ready-made
+     ones, periods, one-off views, writing your own `[[view]]`, lists such as `@dev`, views in the
+     brief and as a page, and views for agents. `docs/inbox.md` already exists (step 5). The filing
+     guide is deleted. J7 says nothing is kept for old installs, so the install guide gets a short
+     "Coming from 0.1" note: month folders stay, and mail can be dragged back in the mail app.
+  3. **The other guides** lose every filing passage. Commands: the Filing section goes, `sully watch`
+     joins the background jobs, and a Views section collects the view commands. Architecture: three
+     rows become watch, record and answer; the two doors become one reading door. Bridges: both
+     bridges only read, the add-on has three permissions and six requests, "When a move does not
+     work" goes, and the trial records keep only what 0.2.0 does. Install, privacy and engines drop
+     their filing lines.
+  4. **The explainer and the picture.** The filing and archive scenes (cards 8 and 9) are replaced in
+     place, so `data-step` numbers and their `site.css` rules stay. What they become is proposed, to
+     decide at the design check. The middle row of the architecture picture shows the index and
+     views in place of filing and undo. Both are looked at in a browser, at desktop and phone width,
+     before the commit. Three program messages that still say mail is filed are fixed too: the
+     `sully bridge` help, the Thunderbird install message and a `sully sync` line. The year in
+     review's "N filed into M month folders" stays: it reports what an older sully did that year.
+  5. **A test keeps it so.** In `cmd/sully`, where the command table is, over the README, every guide,
+     the explainer's visible text, the picture's text and the plugin descriptions: no retired
+     command, retired setting or link to the filing guide at all, outside a sentence that names a
+     0.1 release; no sentence where sully is the one that moves, files, archives or labels mail;
+     every `sully` command named is a real one; the commands guide lists every command `sully help`
+     prints; and the README carries the roadmap. Planted bad pages prove each check fails.
+     Anchors that leave (`#known-limits`, `#when-a-move-does-not-work`, the archive pass) are
+     searched for, since the link check does not follow them.
+- **Decisions (21 December 2026):**
+  - The README's promise is "Your mail stays put. sully shows you what matters."
+  - The README, badges, install guide and explainer say a Mac with Apple Mail. The bridges guide keeps
+    a short Thunderbird section marked as a preview, not supported in 0.2.0, for testers.
+  - The roadmap lists 0.3.0 for Linux, its reader still to be chosen, and 0.4.0 for Windows.
+  - Explainer scene 8 becomes lists on the wall (views: letters stay where they lie, the pigeonhole
+    art becomes the list board); scene 9 becomes Moxie's sign at the door (the Inbox rule she sets
+    herself from Sully's note of senders; the Archive button art becomes the sign).
+  - Results from the runs on a real mailbox keep rounded sizes only, such as "over 100,000
+    messages", and no finer counts.
+- **Status:** done in 4f8388f. Beyond the plan: Sully's arms in the explainer no longer carry letters
+  to the pigeonholes; at cards 8 and 14 they hold each bundle up to read and put it back. Two tests
+  that checked the add-on's promise now expect "cannot send, delete, move or change mail". Left for
+  step 10: every guide sentence about a real run (views, the Inbox counts, a fresh setup) is checked
+  against the real Mac before release, and the explainer's "views on real mail are checked before
+  0.2.0 is released" line is updated with what that run shows.
 
 ### Step 10. Certify on a real Mac, then release
 
