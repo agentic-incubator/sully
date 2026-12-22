@@ -5,9 +5,9 @@
 //
 //	Thunderbird add-on  <-- stdin/stdout -->  sully host  <-- unix socket -->  sully (this package)
 //
-// The add-on answers eight fixed requests. Six only read; the other two create a month folder and
-// move mail into a folder. There is no request to send, delete, flag, tag or mark mail, and the
-// add-on does not hold the permissions for any of that. The same list is checked three times: here,
+// The add-on answers six fixed requests, and all of them only read. There is no request to send,
+// delete, move, flag, tag or mark mail or to make a folder, and the add-on does not hold the
+// permissions for any of that. The same list is checked three times: here,
 // in the host (wire.Check) and in the add-on.
 //
 // Thunderbird must be open for anything to work: the add-on lives inside it.

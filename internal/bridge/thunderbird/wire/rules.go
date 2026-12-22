@@ -49,9 +49,9 @@ func blank(level string) bool {
 	return strings.TrimFunc(level, func(r rune) bool { return unicode.IsSpace(r) || r == 0xFEFF }) == ""
 }
 
-// IsMonthPath reports whether a folder path looks like one sully files into: a usable path with a
-// four-digit year in it ("2026/12", "2026/12 Dec", "Filed/2026-12"). Every value file.folders may
-// have in sully's settings produces such a path.
+// IsMonthPath reports whether a folder path looks like a month folder, such as the ones sully 0.1
+// filed into: a usable path with a four-digit year in it ("2026/12", "2026/12 Dec", "Filed/2026-12").
+// Every value file.folders could have in sully 0.1's settings produced such a path.
 func IsMonthPath(path string) bool {
 	_, ok := Levels(path)
 	return ok && yearPattern.MatchString(path)

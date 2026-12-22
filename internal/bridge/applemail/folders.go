@@ -69,7 +69,8 @@ func (m mailbox) isMailAccount() bool {
 	return m.scheme != "local" && uuidPattern.MatchString(m.account)
 }
 
-// yearMonthPattern matches the folders sully files into: "2026/12", also "2026/12 Dec".
+// yearMonthPattern matches month folders, such as the ones sully 0.1 filed into: "2026/12", also
+// "2026/12 Dec".
 var yearMonthPattern = regexp.MustCompile(`^\d{4}/(0[1-9]|1[0-2])\b`)
 
 // role works out what a folder is for from its path. Names differ by provider, so the well-known

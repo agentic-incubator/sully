@@ -84,7 +84,7 @@ func parseFolderRef(ref string) (account, path string, ok bool) {
 	return account, path, true
 }
 
-// yearMonthPattern is the shape of the folders sully files into with its usual setting. It is the
+// yearMonthPattern is the shape of a month folder, such as the ones sully 0.1 filed into. It is the
 // same pattern the Apple Mail bridge uses, so both bridges give a folder the same role.
 var yearMonthPattern = regexp.MustCompile(`^\d{4}/(0[1-9]|1[0-2])\b`)
 

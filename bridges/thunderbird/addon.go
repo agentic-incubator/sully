@@ -3,11 +3,12 @@
 //
 // The add-on is three small scripts and a manifest:
 //
-//   - manifest.json asks Thunderbird for five permissions and no others (TestAddonPermissions);
+//   - manifest.json asks Thunderbird for three permissions, all for reading, and no others
+//     (TestAddonPermissions);
 //   - background.js starts the add-on;
-//   - core.js answers sully's eight requests and can change two things only: create a month folder
-//     and move mail into a folder;
-//   - rules.js holds the rules for where mail may go.
+//   - core.js answers sully's six requests, and every one only reads (TestAddonOnlyReads);
+//   - rules.js holds the folder rules: which folder names look like a year and a month, and which
+//     folder a message in several is reported in.
 //
 // TestAddonNeverSends reads the scripts on every build and fails if they could send, delete, tag or
 // mark mail, rename or delete folders, reach the network, or use a Thunderbird function that is not

@@ -1,13 +1,12 @@
 // Package bridge is the one door between sully and a mail client (Apple Mail or Thunderbird).
 //
 // sully never signs in to a mail server. The client holds the sign-in, keeps the local copy and syncs
-// with Gmail or Outlook. A bridge reads that local copy (Source) and asks the client to make the two
-// changes filing needs: create a month folder and move a message into it (Organizer). One more change
-// sits apart from those, in Archiver: on Gmail, take a message sully filed out of the Inbox. Only the
-// archive pass asks for it, and only when the person turned it on.
+// with Gmail or Outlook. A bridge only reads that local copy (Source). Since 0.2.0 it asks the client
+// to change nothing.
 //
-// There is deliberately no method here to send, reply, forward, delete, flag, mark read or change
-// labels in any other way. Do not add one: see AGENTS.md.
+// There is deliberately no method here to send, reply, forward, delete, flag, mark, label, move or
+// archive mail, or to make a folder. Do not add one: see AGENTS.md. TestTheBridgeOnlyReads and
+// TestNoBridgeMethodChangesMail fail the build if one appears.
 package bridge
 
 import (

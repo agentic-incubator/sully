@@ -91,9 +91,9 @@ export function levelsOf(path) {
   return levels;
 }
 
-// isMonthPath says whether a folder path looks like one sully files into: it has a four-digit
-// year in it ("2026/12", "2026/12 Dec", "Filed/2026-12"). Every value file.folders may have in
-// sully's settings produces such a path.
+// isMonthPath says whether a folder path looks like a month folder, such as the ones sully 0.1 filed
+// into: it has a four-digit year in it ("2026/12", "2026/12 Dec", "Filed/2026-12"). Every value
+// file.folders could have in sully 0.1's settings produced such a path.
 export function isMonthPath(path) {
   return levelsOf(path) !== null && YEAR.test(path);
 }

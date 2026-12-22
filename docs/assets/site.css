@@ -482,8 +482,6 @@ svg { display: block; }
 @keyframes rattle { from { transform: rotate(-1.5deg); } to { transform: translateY(-4%) rotate(1.5deg); } }
 
 /* parts of the post office that listen to a property, the same way the faces do */
-.cub-new { opacity: var(--c-new, 0); transition: opacity .4s; }
-.cub-fill { opacity: var(--c-fill, 0); transition: opacity .5s .5s; }
 .cub-glow { opacity: var(--c-glow, 0); transition: opacity .4s; }
 .ib-full { opacity: var(--ib-full, 0); transition: opacity .4s; }
 .ib-one { opacity: calc(1 - var(--ib-full, 0)); transition: opacity .4s; }
@@ -537,10 +535,7 @@ svg { display: block; }
 .stage[data-step="7"] .holes, .stage[data-step="10"] .holes, .stage[data-step="12"] .holes, .stage[data-step="13"] .holes { opacity: 0; }
 .clock { position: absolute; left: var(--clock-x); top: var(--clock-y); width: var(--clock-w); aspect-ratio: 1; z-index: 1; }
 .holes svg, .clock svg, .drawer svg, .sack svg, .feet svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.ge8 .holes { --c-fill: 1; }
-.stage[data-step="8"] .holes { --c-new: 1; }
 .stage[data-step="11"] .holes { --c-glow: 1; }
-.stage[data-step="8"] .clock { --sec: 3s; }
 /* The day at the post office: it opens at 8:30, lunchtime is 12:30, Sully comes in at 4:00 and files the
    pile at 4:15; the note is ready at 6:00 the next morning, and it is feet up at 5:00. */
 .stage { --clk: 510; }
@@ -571,7 +566,7 @@ svg { display: block; }
 .drawer { position: absolute; left: var(--drawer-x); bottom: calc(var(--counter-h) * .16); height: var(--drawer-h); aspect-ratio: 240 / 150; z-index: 8; transform-origin: 50% 100%; }
 .ge4 .drawer { --ib-full: 1; }
 .stage[data-step="4"] .drawer { animation: rattle .28s ease-in-out infinite alternate; }
-.stage.ge8 .drawer { --ib-full: 0; }
+.stage.ge9 .drawer { --ib-full: 0; }
 
 .sack {
   position: absolute; bottom: .8cqh; height: var(--sack-h); aspect-ratio: 120 / 140; translate: -50% 0; z-index: 9; opacity: 0;
@@ -582,7 +577,7 @@ svg { display: block; }
 .sack-3 { left: var(--sack-3); --d: .24s; }
 .sack-new { left: calc(var(--jot-x) + var(--jot-h) * .62); }
 .ge2 .sack:not(.sack-new) { opacity: 1; transform: none; }
-.stage.ge8 .sack:not(.sack-new) { opacity: 0; transform: translateY(30%) scale(.6); transition-delay: 0s; }
+.stage.ge9 .sack:not(.sack-new) { opacity: 0; transform: translateY(30%) scale(.6); transition-delay: 0s; }
 .stage[data-step="14"] .sack-new { opacity: 1; transform: none; transition-delay: .3s; }
 
 /* the pile of letters on the counter (built by site.js) */

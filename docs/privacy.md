@@ -102,8 +102,9 @@ While it is on:
 sully has no usage tracking and does not check in with anyone.
 
 One thing still uses the network, and it is not sully: your mail program keeps syncing with Gmail and
-Outlook, as it always has. sully only reads the copy it keeps, so nothing sully does reaches Gmail or
-Outlook.
+Outlook, as it always has. sully only reads, so nothing sully does changes anything at Gmail or
+Outlook. When Mail holds only part of a message, asking Mail for its words can make Mail download the
+rest, as it would if you opened the message yourself.
 
 ### The whole picture, engine by engine
 
