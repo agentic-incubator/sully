@@ -131,19 +131,17 @@
     rain.replaceChildren(frag);
   }
 
-  /* ── Sully's arms: she carries the mail to its month ─────────── */
-  // At cards 8, 9 and 14 three of her tentacles take turns. Each reaches into the gap beside her, picks
-  // up a bundle, stretches up to a pigeonhole and puts it in. They are drawn on the stage, not in her
-  // picture, so they can reach that far; each starts behind her head.
-  const SORTING = [8, 9, 14];
+  /* ── Sully's arms: she reads the mail where it lies ─────────── */
+  // At cards 8 and 14 three of her tentacles take turns. Each reaches into the gap beside her, picks
+  // up a bundle, holds it up to her eye to read the outside, and puts it back down where it was: the
+  // letters stay put. They are drawn on the stage, not in her picture, so they can reach that far;
+  // each starts behind her head.
+  const SORTING = [8, 14];
   const reach = $('.reach');
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const SHOULDERS = [[64, 150], [58, 170], [62, 190]]; // in her picture (240 by 330)
-  const COLS = [78.5, 199.5, 320.5, 441.5]; // the pigeonholes' middles in theirs (520 by 340)
-  const ROWS = [62, 163, 264];
-  const BIN_ORDER = [10, 3, 7, 0, 11, 5, 8, 1, 6, 2, 9, 4];
-  const ERRAND_MS = 2100; // one trip: reach, pick up, carry, put in, back
-  const TAKE = 6; // letters taken from the pile in one bundle
+  const LOOKS = [[22, 128], [14, 152], [24, 176]]; // where each arm holds a bundle up to her eye, in her picture
+  const ERRAND_MS = 2600; // one trip: reach, pick up, hold it up to read, put it back, back
   const BUNDLE =
     '<use href="#env" x="-26" y="-22" width="44" height="31" transform="rotate(-10)" style="--env:#C4F5F8"/>' +
     '<use href="#env" x="-20" y="-14" width="44" height="31" transform="rotate(6)" style="--env:#FFF6E0"/>';
@@ -153,7 +151,6 @@
   let arms = [];
   let sortFrame = 0;
   let sortStart = 0;
-  let binTurn = 0;
   let arrived = true; // false while Sully is still walking to her place
 
   // Where things are, in stage pixels. Measured from layout (offsetLeft and friends), so a walk or a
@@ -162,11 +159,9 @@
     if (!stage || !reach) return;
     const sully = $('.sully', stage);
     const moxie = $('.moxie', stage);
-    const holes = $('.holes', stage);
     const counter = $('.counter', stage);
     const k = sully.offsetWidth / 240;
     const left = sully.offsetLeft - sully.offsetWidth / 2;
-    const hk = holes.offsetWidth / 520;
     const H = stage.clientHeight;
     // the gap between Moxie's side and Sully's, where new mail lands and her arms pick it up
     const gapL = moxie.offsetLeft + moxie.offsetWidth * 0.42;
@@ -178,7 +173,7 @@
       pickW: Math.max(gapR - gapL, 24 * k),
       pickY: counter.offsetTop - 0.016 * H,
       shoulders: SHOULDERS.map(([x, y]) => [left + x * k, sully.offsetTop + y * k]),
-      bins: ROWS.flatMap((y) => COLS.map((x) => [holes.offsetLeft + x * hk, holes.offsetTop + y * hk])),
+      looks: LOOKS.map(([x, y]) => [left + x * k, sully.offsetTop + y * k]),
     };
     reach.setAttribute('viewBox', `0 0 ${stage.clientWidth} ${H}`);
     stage.style.setProperty('--pick-x', `${geo.pickX.toFixed(1)}px`);
@@ -200,60 +195,48 @@
       bundle.innerHTML = BUNDLE;
       const g = make('g', 'arm');
       g.append(ink, skin, ...dots, bundle);
-      return { g, ink, skin, dots, bundle, errand: -1, pick: null, bin: null, took: false };
+      return { g, ink, skin, dots, bundle, errand: -1, pick: null, look: null };
     });
     reach.replaceChildren(...arms.map((arm) => arm.g));
   }
 
   function newErrand(arm, i, errand) {
     arm.errand = errand;
-    arm.took = false;
-    arm.bin = geo.bins[BIN_ORDER[binTurn++ % BIN_ORDER.length]];
+    arm.look = geo.looks[i];
     const along = ((errand * 0.618 + i * 0.37) % 1) - 0.5; // a different spot in the gap each time
     arm.pick = [geo.pickX + along * geo.pickW * 0.6, geo.pickY];
   }
 
   // Where the tip of an arm is, u of the way through a trip, and how much of a bundle it holds.
   function tripAt(arm, u, rest) {
-    const { pick, bin } = arm;
+    const { pick, look } = arm;
     const H = geo.H;
-    if (u < 0.26) { // reach down into the gap
-      const v = ease(u / 0.26);
+    if (u < 0.2) { // reach down into the gap
+      const v = ease(u / 0.2);
       return [lerp(rest[0], pick[0], v), lerp(rest[1], pick[1], v) - Math.sin(Math.PI * v) * 0.04 * H, 0];
     }
-    if (u < 0.36) { // pick a bundle up
-      const v = (u - 0.26) / 0.1;
+    if (u < 0.28) { // pick a bundle up
+      const v = (u - 0.2) / 0.08;
       return [pick[0], pick[1] + Math.sin(Math.PI * v) * 0.012 * H, clamp((v - 0.3) / 0.5)];
     }
-    if (u < 0.72) { // carry it up to its pigeonhole
-      const v = ease((u - 0.36) / 0.36);
-      return [lerp(pick[0], bin[0], v), lerp(pick[1], bin[1], v) - Math.sin(Math.PI * v) * 0.08 * H, 1];
+    if (u < 0.46) { // lift it up to her eye
+      const v = ease((u - 0.28) / 0.18);
+      return [lerp(pick[0], look[0], v), lerp(pick[1], look[1], v), 1];
     }
-    if (u < 0.8) { // put it in
-      const v = (u - 0.72) / 0.08;
-      return [bin[0], bin[1] + Math.sin(Math.PI * v) * 0.015 * H, 1 - clamp((v - 0.2) / 0.6)];
+    if (u < 0.6) { // read the outside
+      const v = (u - 0.46) / 0.14;
+      return [look[0] + Math.sin(Math.PI * 2 * v) * 0.006 * H, look[1], 1];
     }
-    const v = ease((u - 0.8) / 0.2); // and back
-    return [lerp(bin[0], rest[0], v), lerp(bin[1], rest[1], v) - Math.sin(Math.PI * v) * 0.03 * H, 0];
-  }
-
-  // At card 8 the bundle is real: the letters nearest the arm leave the pile and fly into its tip.
-  function takeFromPile(tip) {
-    if (step !== 8) return;
-    const pile = $('.pile', stage);
-    const near = $$('.pe:not(.taken)', pile)
-      .map((el) => {
-        const x = pile.offsetLeft + el.offsetLeft;
-        const y = pile.offsetTop + el.offsetTop + el.offsetHeight / 2;
-        return { el, x, y, d: Math.hypot(tip[0] - x, tip[1] - y) };
-      })
-      .sort((a, b) => a.d - b.d)
-      .slice(0, TAKE);
-    for (const { el, x, y } of near) {
-      el.style.setProperty('--tx', `${(tip[0] - x).toFixed(0)}px`);
-      el.style.setProperty('--ty', `${(tip[1] - y).toFixed(0)}px`);
-      el.classList.add('taken');
+    if (u < 0.78) { // and put it back where it was
+      const v = ease((u - 0.6) / 0.18);
+      return [lerp(look[0], pick[0], v), lerp(look[1], pick[1], v), 1];
     }
+    if (u < 0.84) { // let go
+      const v = (u - 0.78) / 0.06;
+      return [pick[0], pick[1], 1 - clamp(v)];
+    }
+    const v = ease((u - 0.84) / 0.16); // and back
+    return [lerp(pick[0], rest[0], v), lerp(pick[1], rest[1], v) - Math.sin(Math.PI * v) * 0.03 * H, 0];
   }
 
   function drawArm(arm, i, from, tip, t) {
@@ -311,10 +294,6 @@
         const u = (local % ERRAND_MS) / ERRAND_MS;
         if (errand !== arm.errand) newErrand(arm, i, errand);
         tip = tripAt(arm, u, rest);
-        if (u >= 0.3 && !arm.took) {
-          arm.took = true;
-          takeFromPile(tip);
-        }
       }
       drawArm(arm, i, from, tip, t);
     });
@@ -352,8 +331,6 @@
         syncSorting();
       }, motion ? WALK_MS : 0);
     }
-    // Scrolled back before the sorting: the pile is whole again.
-    if (n < 8) $$('.pe.taken', stage).forEach((el) => el.classList.remove('taken'));
     syncSorting();
   }
 

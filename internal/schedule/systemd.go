@@ -79,7 +79,7 @@ func (j job) envLines() string {
 func (j job) watchUnit() string {
 	return unitNote + `
 [Unit]
-Description=sully: watch for new mail, index it and file it into month folders
+Description=sully: watch for new mail and index it
 
 [Service]
 ExecStart=` + quoteExec(j.watchArgs()) + "\n" + j.envLines() + `Restart=on-failure

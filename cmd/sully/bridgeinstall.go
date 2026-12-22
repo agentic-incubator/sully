@@ -148,6 +148,6 @@ func bridgeUninstall(a *app, dryRun bool) error {
 		a.out("Removed the saved add-on file %s\n", xpi)
 	}
 	a.out("\nThe add-on is still in Thunderbird until you remove it there: open the menu, choose\n" +
-		"\"Add-ons and Themes\", find sully, and choose Remove. Your mail and its month folders stay as they are.\n")
+		"\"Add-ons and Themes\", find sully, and choose Remove. Your mail stays as it is.\n")
 	return nil
 }

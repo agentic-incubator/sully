@@ -136,8 +136,8 @@ A weekly brief marks a "Needs you" item that came in before your last daily brie
 your last brief)*, so you can skip what you have seen.
 
 Before 0.2.0 the brief had a Filed section, which said what sully had filed. sully no longer moves mail,
-so it is gone. A settings file that still names `filed` in `brief.skip` or `brief.order` works: sully
-leaves it out and says once that you can delete it.
+so it is gone. A settings file from 0.1 that still names `filed` in `brief.skip` or `brief.order` works:
+sully leaves it out and says once that you can delete it.
 
 ### All of it: the full view
 

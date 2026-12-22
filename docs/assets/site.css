@@ -632,11 +632,10 @@ svg { display: block; }
   100% { transform: translate(0, var(--land)) rotate(var(--rr, 0deg)); opacity: 0; }
 }
 .no-motion .rain { display: none; }
-/* With motion, Sully's arms take the pile away bundle by bundle at card 8 (site.js marks each letter
-   .taken and aims it at the arm); whatever is left goes all at once after that, or with motion off. */
-.stage .pile .pe.taken { opacity: 0; transform: translate(var(--tx, 0), var(--ty, 0)) scale(.35); transition: transform .45s ease-in, opacity .2s ease .3s; }
-.no-motion .stage.ge8 .pe, .stage.ge9 .pe {
-  opacity: 0; transform: translate(-12cqw, -45cqh) scale(.25);
+/* At card 8 Sully only reads the pile, so it stays. At card 9 Moxie's sign at the door sends the bulk
+   mail to the back room, off to the side, and the counter is clear. */
+.stage.ge9 .pe {
+  opacity: 0; transform: translate(45cqw, -8cqh) scale(.4);
   transition: transform .8s cubic-bezier(.5, 0, .7, .4) var(--delay, 0ms), opacity .3s ease calc(var(--delay, 0ms) + 450ms);
 }
 
@@ -947,26 +946,45 @@ svg { display: block; }
 
 /* ─────────── 0.2.0 scenes ─────────── */
 
-/* Card 9: Sully presses Archive, one letter at a time. Moxie doubts it, then watches the ticks and comes round. */
-.archive {
-  position: absolute; left: calc(var(--clock-x) - .5cqw); top: calc(var(--clock-y) + var(--clock-w) + .8cqh); width: calc(var(--clock-w) * 1.12); z-index: 6;
-  display: grid; justify-items: center; gap: .7cqh; padding: 1cqh .8cqh 1.1cqh; text-align: center;
+/* Card 8: Sully's lists, pinned on the pigeonholes. The letters stay where they lie. */
+.lists {
+  position: absolute; left: var(--holes-x); top: calc(var(--holes-y) + var(--holes-h) + 1.2cqh); z-index: 6;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: .9cqh; width: calc(var(--holes-h) * 520 / 340);
+}
+.list {
+  margin: 0; padding: .7cqh .9cqh .8cqh; display: grid; gap: .3cqh; text-align: left;
+  font: 800 calc(var(--type) * .82)/1.1 var(--body); color: var(--ink); background: #fff; border: .32cqh solid var(--ink); border-radius: 1cqh;
+  box-shadow: .3cqh .4cqh 0 rgba(29, 18, 56, .4); opacity: 0; transform: translateY(-30%) scale(.7) rotate(-2deg);
+  transition: opacity .3s, transform .45s var(--pop);
+}
+.list:nth-child(2) { rotate: 2deg; }
+.list b { font: 400 1.15em/1 var(--display); letter-spacing: .02em; }
+.list em { font-style: normal; font-size: .82em; opacity: .8; }
+.stage[data-step="8"] .list { opacity: 1; transform: none; transition-delay: var(--d); }
+@media (max-width: 900px) {
+  .lists { top: calc(var(--holes-y) + var(--holes-w) * .654 + .9cqh); width: var(--holes-w); }
+  .list { font-size: calc(var(--type) * .7); }
+  .list b { white-space: nowrap; }
+}
+
+/* Card 9: Moxie's sign at the door. She puts it up herself; three newsletters tick past it. */
+.door {
+  position: absolute; left: calc(var(--clock-x) - .5cqw); top: calc(var(--clock-y) + var(--clock-w) + .8cqh); width: calc(var(--clock-w) * 1.3); z-index: 6;
+  display: grid; justify-items: center; gap: .6cqh; padding: 1cqh .8cqh 1.1cqh; text-align: center;
   font: 800 var(--type)/1.1 var(--body); color: var(--ink); background: var(--gold); border: .38cqh solid var(--ink); border-radius: 1.6cqh;
   box-shadow: .4cqh .5cqh 0 rgba(29, 18, 56, .4); opacity: 0; transform: translateY(-25%) scale(.6) rotate(2deg);
   transition: opacity .3s, transform .5s var(--pop);
 }
-.archive b { font: 400 1.2em/1 var(--display); letter-spacing: .02em; }
-.archive em { font-style: normal; font-size: .78em; opacity: .85; }
-.a-btn { display: block; width: 4.4cqh; height: 4.4cqh; border-radius: 50%; background: var(--crimson); border: .38cqh solid var(--ink); box-shadow: 0 .6cqh 0 var(--ink); }
+.door b { font: 400 1.2em/1 var(--display); letter-spacing: .02em; }
+.door em { font-style: normal; font-size: .78em; opacity: .85; }
 .a-ticks { display: flex; gap: .6cqh; }
 .a-ticks s {
   text-decoration: none; display: grid; place-items: center; width: 2.3cqh; height: 2.3cqh; border-radius: 50%; background: #fff;
   border: .3cqh solid var(--ink); font: 900 1.3cqh/1 var(--body); color: transparent;
 }
-.stage[data-step="9"] .archive { opacity: 1; transform: rotate(2deg); transition-delay: .7s; }
-.stage[data-step="9"] .a-btn { animation: press 2.1s ease-in-out 1.6s infinite; }
+.stage[data-step="9"] .door { opacity: 1; transform: rotate(2deg); transition-delay: .7s; }
+@media (max-width: 900px) { .door { left: auto; right: 2cqw; width: 30cqw; font-size: calc(var(--type) * .82); } }
 .stage[data-step="9"] .a-ticks s { animation: tick-on .3s ease-out var(--d) both; }
-@keyframes press { 0%, 66%, 100% { transform: none; box-shadow: 0 .6cqh 0 var(--ink); } 74%, 88% { transform: translateY(.5cqh); box-shadow: 0 .1cqh 0 var(--ink); } }
 @keyframes tick-on { from { background: #fff; color: transparent; } to { background: #5ee6b5; color: var(--ink); } }
 
 .say-arch { left: calc(var(--mox-x) + 3cqw); }
@@ -1022,8 +1040,8 @@ svg { display: block; }
 }
 
 /* motion off, or reduced: the same moods as still poses */
-.no-motion .stage[data-step="9"] .moxie, .no-motion .stage[data-step="9"] .say-arch, .no-motion .stage[data-step="9"] .tag-sully-arch,
-.no-motion .stage[data-step="9"] .a-btn, .no-motion .stage[data-step="9"] .a-ticks s, .no-motion .stage[data-step="9"] .jot .actor,
+.no-motion .stage[data-step="8"] .list, .no-motion .stage[data-step="9"] .moxie, .no-motion .stage[data-step="9"] .say-arch, .no-motion .stage[data-step="9"] .tag-sully-arch,
+.no-motion .stage[data-step="9"] .a-ticks s, .no-motion .stage[data-step="9"] .jot .actor,
 .no-motion .stage[data-step="10"] .cal i, .no-motion .stage[data-step="10"] .jot .actor { animation: none; }
 .no-motion .stage[data-step="9"] .moxie { --msmile: 0; --m-arms: 0; --m-cross: 1; }
 .no-motion .stage[data-step="9"] .say-arch { opacity: 1; transform: none; }

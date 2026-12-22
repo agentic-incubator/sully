@@ -28,8 +28,8 @@ var bridgeCommand = command{
 		"sully works through, and exits with 1 when a check fails.\n\n" +
 		"`bridge install` is for Thunderbird: `sully bridge install --client thunderbird`. It writes a small\n" +
 		"helper file that lets Thunderbird start sully, saves the sully add-on into your Downloads folder, and\n" +
-		"lists the few clicks that add it to Thunderbird. The add-on can't send, delete or change mail: it can\n" +
-		"only create month folders and move mail into them. --dry-run shows what would be written. Apple Mail\n" +
+		"lists the few clicks that add it to Thunderbird. The add-on can only read: it can't send, delete, move or\n" +
+		"change mail. --dry-run shows what would be written. Apple Mail\n" +
 		"needs nothing installed, only two permissions, and `bridge install` says which.\n\n" +
 		"`bridge probe` helps sully support a new macOS version: the report lists table and column names only.\n" +
 		"Without --out it is written to sully-probe.txt in your home folder.\n",

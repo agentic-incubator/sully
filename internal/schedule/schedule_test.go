@@ -126,7 +126,7 @@ const wantNote = "# Written by `sully schedule install`. Change the schedule in 
 
 const wantWatchUnit = wantNote + `
 [Unit]
-Description=sully: watch for new mail, index it and file it into month folders
+Description=sully: watch for new mail and index it
 
 [Service]
 ExecStart=/opt/homebrew/bin/sully watch

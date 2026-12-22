@@ -67,7 +67,7 @@ homebrew_casks:
       # release workflow always sets the variable, empty when the secret is missing.
       token: '{{ .Env.HOMEBREW_TAP_TOKEN }}'
     homepage: https://github.com/agentic-incubator/sully
-    description: "Reads, briefs and files your mail through Apple Mail or Thunderbird; never sends"
+    description: "Reads and briefs your mail through Apple Mail, and shows it in views; never sends or moves mail"
     caveats: |
       Next: ask your agent to "set up sully". If it does not know how yet, run
         sully skills install --agent all

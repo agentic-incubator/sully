@@ -15,11 +15,12 @@ The short version:
 
 > **Where sully stands today (December 2026).** sully is a public preview. Every part this page
 > describes is built and has a command: the index, search, views, questions, subscriptions, the
-> brief, the receipts and the yearly review, the connection for other agents, and both mail programs
-> (Apple Mail on a Mac, Thunderbird on a Mac or on Linux). sully has been run once with the real Apple
-> Mail on macOS 27 ([tried on a real Mac](bridges.md#tried-on-a-real-mac)). Everything else, Thunderbird
-> and live models included, was tested against made-up mail only: see
-> [not yet tried for real](bridges.md#not-yet-tried-for-real).
+> brief, the receipts and the yearly review, and the connection for other agents. sully 0.2.0 is for
+> Apple Mail on a Mac, and has been run with the real Apple Mail on macOS 27
+> ([tried on a real Mac](bridges.md#tried-on-a-real-mac)). Thunderbird is a preview, tested against
+> made-up mail only, as are live models other than Ollama: see
+> [not yet tried for real](bridges.md#not-yet-tried-for-real). The Thunderbird column below says
+> what the preview does.
 
 ## What sully reads
 
@@ -53,7 +54,7 @@ sully keeps one file of its own, called the index.
 
 | Kept | For example | Why |
 | --- | --- | --- |
-| Facts about each message | "From Dana Reyes, 3 December, subject Venue deposit, in 2026/12, one PDF named quote.pdf" | To search, to show views, to know who is waiting on whom |
+| Facts about each message | "From Dana Reyes, 3 December, subject Venue deposit, in the Inbox, one PDF named quote.pdf" | To search, to show views, to know who is waiting on whom |
 | A search fingerprint per message | A row of a few hundred small numbers | To find mail by meaning. It is not readable text, but it is made from the text, so sully treats it as private |
 | Purchase rows | "3 April, Contoso Air, 1,420.00 USD, Travel, order AB123, two return flights" | For the yearly review |
 | The filing log, only in an index from sully 0.1.x | "Moved from Inbox to 2026/12 at 09:14" | Kept so an older index still opens. sully 0.2.0 no longer moves mail and writes nothing to it |
@@ -101,8 +102,8 @@ While it is on:
 sully has no usage tracking and does not check in with anyone.
 
 One thing still uses the network, and it is not sully: your mail program keeps syncing with Gmail and
-Outlook, as it always has. When sully asks it to move a message, it syncs that move, exactly as if you
-had dragged the message yourself.
+Outlook, as it always has. sully only reads the copy it keeps, so nothing sully does reaches Gmail or
+Outlook.
 
 ### The whole picture, engine by engine
 
@@ -195,11 +196,11 @@ What has not been checked yet is how the real Mail behaves here; see
 | --- | --- |
 | Everything about one sender gone from the index | `sully forget --sender news@example.com` |
 | Everything about a whole domain gone | `sully forget --sender "*@example.com"` |
-| Everything about the mail in one folder gone | `sully forget --folder 2026/12` |
+| Everything about the mail in one folder gone | `sully forget --folder Newsletters` |
 | The whole index emptied | `sully forget --all` |
 
-`sully forget` asks before it removes anything. It removes the facts, the search fingerprints, the
-purchase rows and any old filing log rows for those messages, and overwrites the space they used. If the
+`sully forget` asks before it removes anything. It removes the facts, the search fingerprints, the purchase rows and any filing log rows left
+from sully 0.1 for those messages, and overwrites the space they used. If the
 background watcher is running at that moment, sully tells you to stop it and run the same command once
 more, so that nothing lingers in SQLite's working file.
 
@@ -217,10 +218,10 @@ Tests: `TestForgetBySender`, `TestForgetByDomain`, `TestForgetByFolder` and `Tes
 
 `sully forget` never touches your mail. To leave sully completely:
 
-1. `sully unfile --all`, if you want filed mail back in the Inbox. The month folders stay in your
-   mailbox until you remove them in your mail program.
-2. `sully schedule remove`, to stop the background jobs.
-3. `sully skills uninstall --agent all`, to take sully's skills away from your agents.
+1. `sully schedule remove`, to stop the background jobs.
+2. `sully skills uninstall --agent all`, to take sully's skills away from your agents.
+3. If you set up a Gmail filter or an Outlook rule to keep list mail out of the Inbox, keep it or
+   delete it there: it is yours, and works without sully ([undoing it](inbox.md#undoing-it)).
 4. With Thunderbird: `sully bridge uninstall --client thunderbird` removes the helper file and the saved
    add-on file. Then remove the add-on in Thunderbird: Add-ons and Themes, find sully, Remove.
 5. Delete `~/.local/share/sully` and `~/.config/sully`.

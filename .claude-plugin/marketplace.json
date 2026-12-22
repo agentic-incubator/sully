@@ -5,7 +5,7 @@
     {
       "name": "sully",
       "source": "./",
-      "description": "Reads, briefs and organizes your Gmail and Outlook mail through Apple Mail or Thunderbird. Never sends."
+      "description": "Reads and briefs your Gmail and Outlook mail through Apple Mail, and shows it in views. Never sends or moves mail."
     }
   ]
 }

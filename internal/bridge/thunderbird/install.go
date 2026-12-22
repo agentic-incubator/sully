@@ -185,7 +185,7 @@ func InstallSteps(xpiPath string) string {
 		"Open the menu (the three lines at the top right) and choose \"Add-ons and Themes\".",
 		"Click the gear at the top of that page and choose \"Install Add-on From File...\".",
 		"Pick this file: " + xpiPath,
-		"Thunderbird lists what the add-on may do: see your accounts and folders, read your mail, move mail, and talk to the sully program on this computer. Click \"Add\".",
+		"Thunderbird lists what the add-on may do: see your accounts and folders, read your mail, and talk to the sully program on this computer. Click \"Add\".",
 		"Leave Thunderbird open. Then run `sully doctor` to check that sully and Thunderbird can talk.",
 	}
 	var b strings.Builder
@@ -193,7 +193,7 @@ func InstallSteps(xpiPath string) string {
 	for i, s := range steps {
 		fmt.Fprintf(&b, "  %d. %s\n", i+1, s)
 	}
-	b.WriteString("\nThe add-on cannot send, delete or change mail. It can only create month folders and move mail into them.\n")
+	b.WriteString("\nThe add-on only reads. It cannot send, delete, move or change mail.\n")
 	b.WriteString("Thunderbird installed from Flatpak or Snap is not supported yet: there the add-on cannot reach sully.\n")
 	return b.String()
 }

@@ -33,7 +33,7 @@ evidence, not a guide. [Engines](engines.md) is the guide to choosing a model.
 
 ### The mail
 
-All runs read **the same frozen copy** of one person's sully index: 140,109 messages from Gmail and
+All runs read **the same frozen copy** of one person's sully index: over 100,000 messages from Gmail and
 Outlook, as Apple Mail keeps them. The copy was made read-only before the first run, so every model
 saw exactly the same mail. The mail itself is private and is not part of this page or the repository.
 Only counts and scores are reported here.
@@ -42,9 +42,9 @@ Each run wrote the briefs a person can ask for:
 
 | Brief | Period | Messages in the period | Messages sully handed the model | Read in full |
 |---|---|---|---|---|
-| Daily | 1 day | 123 | 21 | 16 |
-| Weekly | 1 week | 874 | 152 | 72 |
-| Monthly | November 2026 | 3,383 | 267 | 61 |
+| Daily | 1 day | about 100 | about 20 | about 15 |
+| Weekly | 1 week | about 900 | about 150 | about 70 |
+| Monthly | November 2026 | over 3,000 | about 270 | about 60 |
 
 "Handed" means the messages sully picked by its own rules as worth a look. The model chooses from
 those and writes the brief. Step 2 also made the 2026 yearly review, the subscriptions page and the

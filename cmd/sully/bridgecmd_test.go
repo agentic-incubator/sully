@@ -123,7 +123,7 @@ func TestBridgeInstallAndUninstall(t *testing.T) {
 	// The real thing, twice: the second run replaces what the first wrote.
 	for range 2 {
 		res := w.ok("bridge", "install", "--client", "thunderbird")
-		for _, want := range []string{manifest, xpi, "Install Add-on From File", "sully doctor", "cannot send, delete or change mail"} {
+		for _, want := range []string{manifest, xpi, "Install Add-on From File", "sully doctor", "cannot send, delete, move or change mail"} {
 			if !strings.Contains(res.stdout, want) {
 				t.Errorf("bridge install for Thunderbird does not say %q:\n%s", want, res.stdout)
 			}

@@ -1,6 +1,7 @@
 # Engines: which model reads and writes for sully
 
-sully files your mail with fixed rules and no model at all. A language model comes in for four jobs:
+Recording your mail, views and search by words need no model at all. A language model comes in for
+four jobs:
 
 - **Answering.** With `sully ask`, it looks things up in your mail and answers a question.
 - **Writing.** It writes your brief, and the few sentences around the numbers in your yearly review.
@@ -187,8 +188,8 @@ its sender, its subject and the names of attached PDFs. The engine reads up to 6
 each one and fills in one row: date, merchant, amount, currency and category. sully checks every row
 (the amount has to be in the mail) and removes card numbers before it keeps it.
 
-- **The watcher** reads at most 5 new receipts per check. It does this last, after filing and after
-  preparing mail for search by meaning, and only when the engine may read message text.
+- **The watcher** reads at most 5 new receipts per check. It does this last, after recording new mail
+  and preparing it for search by meaning, and only when the engine may read message text.
 - **`sully extract --year 2025`** reads the receipts of a year that came before sully, or catches up.
   It can be stopped and run again. With an engine that is not on this computer, it refuses unless
   `engine.tools` is on.
@@ -199,11 +200,11 @@ did not add up is taken out. With `--no-model`, or with an engine that may not r
 sully writes those words itself and says so. You can run the review by hand, or switch on
 `rhythms.yearly` to have it written on 1 January (see [brief.md](brief.md#weekly-and-monthly-briefs-and-the-yearly-review)).
 
-**How well the checks work, from a real year.** On a real mailbox, a model read 1,512 receipt-like
-messages from one year and wrote a row for most of them. sully threw away 367 of those rows: 261
-because the amount could not be read as money, 105 because they paid off a card, a loan or a
-pay-later plan, and 1 because the amount was not in the message. It also counted 40 repeats (an order
-and its shipping notice) once. That left 351 receipts from 99 merchants. The checks are why you can
+**How well the checks work, from a real year.** On a real mailbox, a model read about 1,500 receipt-like
+messages from one year and wrote a row for most of them. sully threw away about a quarter of those
+rows, most because the amount could not be read as money, many because they paid off a card, a loan
+or a pay-later plan, and a few because the amount was not in the message. It also counted repeats (an
+order and its shipping notice) once. That left about 350 receipts from about 100 merchants. The checks are why you can
 trust the totals even when the model is not perfect.
 
 **How fast receipts are read.** With the model's thinking off and its answer held to the purchase
@@ -416,7 +417,7 @@ With Ollama, fetch the model once: `ollama pull nomic-embed-text`.
 **Who does the work.** `sully sync` only records your mail. When search by meaning is on, it says in
 one line how many messages wait to be prepared. The preparing happens in the background:
 
-- The watcher prepares new mail, 100 messages at a time, after it files.
+- The watcher prepares new mail, 100 messages at a time, after it records them.
 - A nightly job, `sully embed --scheduled`, prepares everything else that waits. It starts at
   `embed.at` (02:00) and stops at `embed.until` (06:00), then carries on the next night. It does
   nothing when nothing waits. `sully schedule install` sets it up when search by meaning is on;
@@ -436,8 +437,9 @@ sully embed --limit 2000 # or only this many
 
 It reads the next messages while the model works on the ones before, and stores each batch in one
 step, so it keeps the model busy. When it is done it says how long it took and how many messages a
-second that was. On a real Mac with about 140,000 messages, 23,306 messages took 12 minutes (31.6 a
-second) with `nomic-embed-text` at 5,000 characters, so 200,000 would take about 1 hour 45 minutes.
+second that was. On a real Mac with over 100,000 messages, preparing about 23,000 took 12 minutes
+(about 30 a second) with `nomic-embed-text` at 5,000 characters, so 200,000 would take about 1 hour
+45 minutes.
 `sully embed --check` itself took 13 seconds.
 
 You can stop it with Ctrl-C and run it again. It carries on where it stopped. When the search model

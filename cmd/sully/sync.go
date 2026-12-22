@@ -162,7 +162,7 @@ func searchWaitingLine(waiting int, startOver bool) string {
 
 // howSearchCatchesUp says how the mail waiting for search by meaning gets prepared.
 func howSearchCatchesUp(cfg config.Config) string {
-	return "the background jobs prepare them (new mail as it is filed, the rest each night from " + cfg.Embed.At +
+	return "the background jobs prepare them (new mail as it arrives, the rest each night from " + cfg.Embed.At +
 		" once `sully schedule install` set that up), or `sully embed` does them all now"
 }
 

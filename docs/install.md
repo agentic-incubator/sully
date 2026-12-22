@@ -1,13 +1,14 @@
 # Installing sully
 
 sully comes ready to run. Each [release](https://github.com/agentic-incubator/sully/releases/latest)
-has one file for each kind of computer: a Mac with an Apple chip or an Intel chip, and Linux on x64 or
-arm64. There is nothing to build, and you do not need Go.
+has a file for a Mac with an Apple chip and one for an Intel Mac. There is nothing to build, and you do
+not need Go.
 
 ## You need
 
-- **Apple Mail** on a Mac with macOS 15, 26 or 27, **or Thunderbird** 153 or newer on a Mac or on
-  Linux (not the Flatpak or Snap kind). Either one signed in to your Gmail or Outlook account.
+- **Apple Mail** on a Mac with macOS 15, 26 or 27, signed in to your Gmail or Outlook account.
+  (Thunderbird and Linux are a preview in 0.2.0, for testers: see [bridges.md](bridges.md#thunderbird-a-preview)
+  and the [roadmap](../README.md#coming-next).)
 - An AI agent that can run commands on your computer: Claude Code, Codex or the ChatGPT desktop app,
   OpenCode, Grok Build, Antigravity or Hermes Agent. ChatGPT on the web and on phones cannot run a
   program on your computer, so it cannot run sully.
@@ -39,18 +40,15 @@ your agent.
   ```
 
 Setup checks what is on your computer, installs only what is missing, finds your accounts, connects
-your mail program (two permissions in System Settings for Apple Mail, a third for Outlook folders, a
-small add-on for Thunderbird), shows you what filing would do before anything moves, lets you shape
-the brief, tests the model, and writes a sample brief from a made-up mailbox before a real one.
-
-> Use 0.1.1 or newer. Before you turn on filing or the watcher, read the
-> [known limits](filing.md#known-limits).
+Apple Mail (two permissions in System Settings), offers to keep list mail out of your Inbox, lets you
+shape the brief, tests the model, writes a sample brief from a made-up mailbox before a real one, and
+ends with your first view.
 
 ## Without Homebrew
 
-Each release has one file for each kind of computer: `darwin_arm64` for a Mac with an Apple chip,
-`darwin_amd64` for an Intel Mac, `linux_amd64` and `linux_arm64` for Linux. In a terminal, set `f` to
-yours, then run the rest:
+Each release has one file for each kind of Mac: `darwin_arm64` for an Apple chip, `darwin_amd64` for
+Intel. (`linux_amd64` and `linux_arm64` are there too, for testers of the Linux preview.) In a
+terminal, set `f` to yours, then run the rest:
 
 <!-- x-release-please-start-version -->
 ```sh
@@ -105,18 +103,31 @@ tools: every step is a `sully` command or a question for you.
 3. **Check it.** `sully version` shows the new version and `sully doctor` checks everything. Your
    settings, your index and the background jobs carry over.
 
+### Coming from 0.1
+
+sully 0.1 filed new mail into month folders such as `2026/12`. sully 0.2.0 only reads, so:
+
+- **Your month folders from 0.1 stay as they are**, with their mail. sully does not move anything
+  back. To bring mail back to the Inbox, drag it there in Apple Mail.
+- **Old settings for 0.1's filing do not stop sully.** It says once, in plain words, which lines to
+  delete from the settings file.
+- **The background archive job from 0.1 is taken away** the next time you run
+  `sully schedule install`. `sully doctor` says if one is still there.
+- **To keep newsletters out of the Inbox now**, set up a Gmail filter or an Outlook rule yourself:
+  [Keeping list mail out of the Inbox](inbox.md).
+
 ## Good to know
 
-- **The mail program has to be running for moves.** sully opens Apple Mail in the background when it
-  needs to. It never opens Thunderbird: until you do, Thunderbird's mail waits.
-- **Your computer has to be on.** Mail is filed and briefs are written while you are signed in. A
-  brief that was missed while the computer slept is written when it wakes.
+- **Apple Mail does not have to be open.** sully reads Mail's own files. Only for a message whose words
+  Mail has not saved to disk does it ask Mail, and only while Mail is open: sully never opens it.
+- **Your computer has to be on.** New mail is recorded and briefs are written while you are signed
+  in. A brief that was missed while the computer slept is written when it wakes.
 - **Only Gmail and Outlook (Hotmail included).** Other mail accounts are listed and left alone.
 - **A computer with no screen is not supported.** sully never signs in to a mail provider itself, so
   it needs a mail program that is signed in.
 
 ## Removing sully
 
-`sully schedule remove` stops the background jobs, `sully unfile --all` moves everything sully filed
-back, and `sully forget --all` empties sully's index; your mail stays where it is. Every step, and
+`sully schedule remove` stops the background jobs, and `sully forget --all` empties sully's index;
+your mail stays where it is, as it always was. Every step, and
 where each file lives, is in [leaving sully completely](privacy.md#leaving-sully-completely).

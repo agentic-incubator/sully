@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 720" width="880" height="720" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
   <title id="t">How sully works</title>
-  <desc id="d">Gmail and Outlook stay signed in to your mail program, Apple Mail or Thunderbird, which keeps a copy on your computer. All day, sully watches that copy, read-only, and writes down only facts about each new message in its own index: who, when, subject, and a search fingerprint, never the words. About a minute later it files the message by fixed rules, never by the AI, asking the mail program for only two things: create this month's folder, and move this message. Every move is logged, so sully unfile puts it all back. When you ask with sully ask, or your own agent asks through sully mcp, an AI model answers through read-only tools; each morning one writes the brief with no tools at all. sully's own model runs on your computer by default. Answers come with links, and the brief arrives as Markdown, HTML, an Obsidian note or a Notion page. sully never sends, needs no password and keeps no message text.</desc>
+  <desc id="d">Gmail and Outlook stay signed in to Apple Mail, which keeps a copy on your Mac. All day, sully watches that copy, read-only, and writes down only facts about each new message in its own index: who, when, subject, and a search fingerprint, never the words. Views show that mail by month, by sender or by kind, wherever it sits, by fixed rules, never by the AI, and nothing is moved. If you want a quieter Inbox, you set up a Gmail filter or an Outlook rule yourself. When you ask with sully ask, or your own agent asks through sully mcp, an AI model answers through read-only tools; each morning one writes the brief with no tools at all. sully's own model runs on your computer by default. Answers come with links, and the brief arrives as Markdown, HTML, an Obsidian note or a Notion page. sully never sends or moves mail, needs no password and keeps no message text.</desc>
   <style>
     :root {
       --bg: #ffffff; --card: #f6f8fa; --edge: #d0d7de; --text: #1f2328; --muted: #59636e;
@@ -57,7 +57,7 @@
 
   <!-- Row labels -->
   <text class="tiny s s1" x="40" y="34">All day, in the background</text>
-  <text class="tiny s s5" x="40" y="250">Recorded at once, filed a minute later</text>
+  <text class="tiny s s5" x="40" y="250">Shown your way</text>
   <text class="tiny s s8" x="40" y="466">When you ask, and every morning</text>
 
   <!-- ① Gmail and Outlook -->
@@ -83,9 +83,9 @@
     <rect class="soft" x="348" y="76" width="36" height="26" rx="4" stroke-width="1.4"/>
     <path d="M351 80l15 11 15-11" style="fill: none; stroke: var(--green); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"/>
     <text class="title" x="396" y="84">Mail program</text>
-    <text class="sub" x="396" y="104">Apple Mail or</text>
-    <text class="sub" x="396" y="122">Thunderbird. Holds</text>
-    <text class="sub" x="396" y="140">the sign-in and a copy</text>
+    <text class="sub" x="396" y="104">Apple Mail keeps</text>
+    <text class="sub" x="396" y="122">the sign-in and a</text>
+    <text class="sub" x="396" y="140">copy on your Mac</text>
   </g>
 
   <!-- wire: sully reads the copy -->
@@ -126,46 +126,50 @@
     <text class="sub" x="686" y="354">Never the words.</text>
   </g>
 
-  <!-- wire: index to filer -->
+  <!-- wire: index to the views -->
   <g class="s s5">
     <path pathLength="100" class="wire draw s5" d="M618 317 H 552"/>
     <circle class="dot-g mover" r="3.5"><animateMotion dur="1.6s" repeatCount="indefinite" path="M618 317 H 552"/></circle>
   </g>
 
-  <!-- ⑤ Files it -->
+  <!-- ⑤ Views: lists, not places -->
   <g class="s s5 g-green">
     <rect class="card" x="330" y="262" width="220" height="110" rx="12"/>
-    <path class="soft" d="M348 288h12l4 4h18v22h-34z" stroke-width="1.4"/>
-    <path class="accent" d="M348 296h34v2h-34z" opacity=".7"/>
-    <text class="title" x="396" y="298">Files it</text>
-    <text class="sub" x="396" y="318">into its month folder,</text>
-    <text class="sub" x="396" y="336">by fixed rules, never</text>
-    <text class="sub" x="396" y="354">by the AI</text>
+    <rect class="soft" x="348" y="284" width="34" height="40" rx="5" stroke-width="1.4"/>
+    <path d="M355 295h20M355 304h20M355 313h13" style="fill: none; stroke: var(--green); stroke-width: 2; stroke-linecap: round"/>
+    <text class="title" x="396" y="298">Views</text>
+    <text class="sub" x="396" y="318">By month, sender or</text>
+    <text class="sub" x="396" y="336">kind, wherever it is,</text>
+    <text class="sub" x="396" y="354">by fixed rules</text>
   </g>
 
-  <!-- wire: the only two requests, back up to the mail program -->
-  <g class="s s6">
-    <path pathLength="100" class="wire draw s6" d="M440 260 V 160"/>
-    <circle class="dot-g mover" r="3.5"><animateMotion dur="1.6s" repeatCount="indefinite" path="M440 260 V 160"/></circle>
-    <rect class="tag" x="365" y="198" width="150" height="24" rx="12" style="stroke: var(--green)"/>
-    <text class="pilltext t-green" x="440" y="214" text-anchor="middle">create folder · move</text>
+  <!-- the mail program gets nothing back: the views never move a message -->
+  <g class="s s6 g-green">
+    <rect class="tag" x="380" y="198" width="120" height="24" rx="12" style="stroke: var(--green)"/>
+    <text class="pilltext t-green" x="440" y="214" text-anchor="middle">nothing moves</text>
   </g>
 
-  <!-- wire: every move into the log -->
+  <!-- wire: the senders behind the bulk mail, for a rule of your own -->
   <g class="s s7">
     <path pathLength="100" class="wire draw s7" d="M328 317 H 262"/>
     <circle class="dot-o mover" r="3.5"><animateMotion dur="1.6s" begin=".5s" repeatCount="indefinite" path="M328 317 H 262"/></circle>
   </g>
 
-  <!-- ⑥ Undo anytime -->
+  <!-- ⑥ A quieter Inbox, if you want one -->
   <g class="s s7 g-orange">
     <rect class="card" x="40" y="262" width="220" height="110" rx="12"/>
-    <path d="M66 297a11 11 0 1 1 3 11" style="fill: none; stroke: var(--orange); stroke-width: 2.4; stroke-linecap: round"/>
-    <path class="accent" d="M61 291l6 7-8 2z"/>
-    <text class="title" x="106" y="298">Undo anytime</text>
-    <text class="sub" x="106" y="318">Every move is logged.</text>
-    <text class="sub" x="106" y="336">sully unfile puts</text>
-    <text class="sub" x="106" y="354">it all back</text>
+    <path class="soft" d="M56 286h36l-13 15v13l-10 5v-18z" stroke-width="1.4"/>
+    <text class="title" x="106" y="298">Quieter Inbox</text>
+    <text class="sub" x="106" y="318">If you want one: a</text>
+    <text class="sub" x="106" y="336">Gmail filter or an</text>
+    <text class="sub" x="106" y="354">Outlook rule, yours</text>
+  </g>
+
+  <!-- wire: you set that rule up at Gmail or Outlook yourself -->
+  <g class="s s7">
+    <path pathLength="100" class="wire draw s7" d="M210 260 V 160" style="stroke-dasharray: 5 5"/>
+    <rect class="tag" x="152" y="198" width="116" height="24" rx="12" style="stroke: var(--orange)"/>
+    <text class="pilltext t-orange" x="210" y="214" text-anchor="middle">you set it up</text>
   </g>
 
   <!-- ⑦ You ask -->
@@ -230,7 +234,7 @@
     <rect class="card" x="40" y="642" width="800" height="58" rx="12" style="stroke: var(--green)"/>
     <path d="M72 656l12 4.5v8.5c0 7-5.2 11.5-12 14-6.8-2.5-12-7-12-14v-8.5z" style="fill: var(--green-soft); stroke: var(--green); stroke-width: 1.4"/>
     <path d="M66.5 669.5l4 4 7.5-8" style="fill: none; stroke: var(--green); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"/>
-    <text class="title" x="100" y="668">Never sends</text>
+    <text class="title" x="100" y="668">Never sends or moves mail</text>
     <text class="sub" x="100" y="687">No password, no message text kept, and with a model on your computer nothing leaves it.</text>
   </g>
 </svg>

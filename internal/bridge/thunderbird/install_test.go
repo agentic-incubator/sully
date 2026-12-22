@@ -236,7 +236,7 @@ func TestInstallSteps(t *testing.T) {
 		"Install Add-on From File",
 		"sully doctor",
 		MinThunderbird(),
-		"cannot send, delete or change mail",
+		"cannot send, delete, move or change mail",
 		"Flatpak or Snap",
 	} {
 		if !strings.Contains(steps, want) {

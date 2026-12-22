@@ -68,7 +68,7 @@ To import, in Gmail on the web:
 1. Open **Settings** (the gear), then **See all settings**, then **Filters and Blocked Addresses**.
 2. At the bottom, choose **Import filters**, pick the file, and choose **Open file**.
 3. Untick any filter whose family you want to keep in the Inbox.
-4. To move mail that is already in the Inbox too, tick **Apply new filters to existing email**. The
+4. To move the list mail already in your Inbox too, tick **Apply new filters to existing email**. The
    command printed how many messages in the Inbox now each family would move.
 5. Choose **Create filters**.
 
@@ -89,7 +89,7 @@ Outlook's rules can look at the hidden lines, so one rule does it for everyone:
    `mention@noreply.github.com`, `team_mention@noreply.github.com`, `assign@noreply.github.com` and
    `security_alert@noreply.github.com`, so GitHub requests that need you still reach the Inbox.
 6. Tick **Stop processing more rules**, then **Save**.
-7. To move mail that is already in the Inbox, choose **Run rule now** next to it.
+7. To move the list mail already in your Inbox, choose **Run rule now** next to it.
 
 This rule catches every message with those lines, a little more than sully's own "safe to hide"
 set: a receipt that offers a way to unsubscribe goes to Archive too. Your views and briefs still
