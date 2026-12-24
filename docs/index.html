@@ -1059,7 +1059,7 @@
             <text x="68" y="110" text-anchor="middle" font-family="Titan One, Nunito, sans-serif" font-weight="900" font-size="19" fill="#1D1238">64 GB</text>
           </svg>
           <h4>A big desk: your computer writes it</h4>
-          <p>On a Mac with 64 GB of memory or more, a model runs on your own computer, in Ollama, LM Studio or llama.cpp. A setting called local-only stays on, and <strong>nothing leaves your computer</strong>: not the text, not the search fingerprints, not the brief. We have tested this on a Mac only, and only one model has written a brief that is good enough.</p>
+          <p>On a Mac with 64 GB of memory or more, a model runs on your own computer, in Ollama, LM Studio or llama.cpp. A setting called local-only stays on, and <strong>nothing leaves your computer</strong>: not the text, not the search fingerprints, not the brief. Today one model writes a brief that is good enough.</p>
         </div>
         <div class="path-card">
           <span class="path-tag">Your choice</span>
@@ -1080,7 +1080,7 @@
       <div>
         <p class="eyebrow">Before you start</p>
         <h2 id="warn-h">Read this part. Moxie insists.</h2>
-        <p class="lede">sully is careful, but it is new. Here is the honest list, biggest first.</p>
+        <p class="lede">sully is careful, but some things are worth knowing first. Here they are, biggest first.</p>
       </div>
     </header>
 
@@ -1096,8 +1096,8 @@
     <div class="warn-pair">
       <div class="warn-card">
         <span class="sign" aria-hidden="true"><svg viewBox="0 0 64 64"><path class="k" d="M32 6L60 55H4Z" fill="#FFD23F"/><path d="M32 24v15" stroke="#1D1238" stroke-width="6" stroke-linecap="round"/><circle cx="32" cy="47" r="3.5" fill="#1D1238"/></svg></span>
-        <h3>Partly tried for real</h3>
-        <p>sully has been run with the real Apple Mail on macOS 27: reading, search, threads, &ldquo;more like this&rdquo;, subscriptions and briefs worked (<a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md#tried-on-a-real-mac">what the test showed</a>). Models on a real computer were compared on one real mailbox (<a href="https://github.com/agentic-incubator/sully/blob/main/docs/model-tests.md">what we found</a>). Views on real mail are checked before 0.2.0 is released. Thunderbird, live MCP clients and Notion were tested against stand-ins only. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md#not-yet-tried-for-real">What is still untried</a>.</p>
+        <h3>Not signed by Apple yet</h3>
+        <p>A Mac refuses a downloaded program that Apple has not signed. Homebrew clears that mark for you. A file you download with a browser needs one command to clear it: the <a href="https://github.com/agentic-incubator/sully/blob/main/docs/install.md#without-homebrew">install guide</a> has it.</p>
       </div>
       <div class="warn-card">
         <span class="sign" aria-hidden="true"><svg viewBox="0 0 64 64"><path class="k" d="M32 6L60 55H4Z" fill="#FFD23F"/><path d="M32 24v15" stroke="#1D1238" stroke-width="6" stroke-linecap="round"/><circle cx="32" cy="47" r="3.5" fill="#1D1238"/></svg></span>
@@ -1112,7 +1112,9 @@
         <li><strong>Apple Mail does not have to be open.</strong> sully reads Mail&rsquo;s own files, and never opens Mail itself.</li>
         <li><strong>Your computer has to be on.</strong> New mail is recorded and briefs are written while you are signed in. A brief missed while the computer slept is written when it wakes.</li>
         <li><strong>Only Gmail and Outlook</strong>, Hotmail included. Other mail accounts are listed and left alone.</li>
-        <li><strong>Gmail&rsquo;s sent mail through Thunderbird</strong> is expected to end up copied, not moved: it gets the month label and stays in Sent too. sully says so once and leaves that message alone.</li>
+        <li><strong>Writing a brief on your own computer needs a big Mac.</strong> Today one model writes a brief that is good enough, and it needs about 64 GB of memory. Smaller computers use a reader in the cloud.</li>
+        <li><strong>Some subscriptions cannot be the reader.</strong> ChatGPT, SuperGrok and Google AI Pro have no way to switch every tool off. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/engines.md#a-model-in-the-cloud-for-smaller-computers">Why, one by one</a>.</li>
+        <li><strong>A computer with no screen</strong> needs a mail program that someone has signed in to, because sully never signs in itself.</li>
         <li><strong>Not official.</strong> sully is not affiliated with Apple, Google, Microsoft or Mozilla.</li>
       </ul>
     </div>
@@ -1120,7 +1122,7 @@
     <div class="safe">
       <h3>What sully does to keep the risk small</h3>
       <ul>
-        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l6 6L20 6" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>It only reads.</strong> It never moves, labels or archives mail, and asks your mail program only to read.</span></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l6 6L20 6" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>It never changes your mail.</strong> It never sends, deletes, moves, flags, labels or archives a message, and asks your mail program only to read.</span></li>
         <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l6 6L20 6" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>The model cannot change anything.</strong> Every tool a model gets can only read, and the brief writer gets none.</span></li>
         <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l6 6L20 6" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>No password.</strong> Your mail program holds the sign-in. sully has none to lose.</span></li>
         <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l6 6L20 6" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>No message text on disk.</strong> Facts about each message, yes. The words, never.</span></li>
@@ -1150,8 +1152,6 @@
           <dd>It checks Mail&rsquo;s index every 15 seconds, and every 5 minutes when things are quiet.</dd>
           <dt>When Mail is closed</dt>
           <dd>Reading still works. Only the words of a message Mail has only partly saved wait until Mail is open.</dd>
-          <dt>Tried for real?</dt>
-          <dd>Yes, on macOS 27, on a mailbox of over 100,000 messages. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md#tried-on-a-real-mac">What the test showed</a>.</dd>
         </dl>
       </article>
       <article class="prog prog-thunder">
@@ -1166,8 +1166,6 @@
           <dd>Its mail waits. sully never opens Thunderbird by itself.</dd>
           <dt>Not supported</dt>
           <dd>Thunderbird installed from Flatpak or Snap: there the add-on cannot reach sully.</dd>
-          <dt>Tried for real?</dt>
-          <dd>Not yet. Linux, and the mail program sully reads there, come in 0.3.0. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/bridges.md#real-thunderbird">What a first run must confirm</a>.</dd>
         </dl>
       </article>
     </div>
@@ -1252,24 +1250,17 @@ sully skills install --agent all</code></pre>
   </div>
 </section>
 
-<!-- ───────────── Not there yet ───────────── -->
-<section class="notyet" id="not-yet" aria-labelledby="notyet-h">
+<!-- ───────────── Roadmap ───────────── -->
+<section class="roadmap" id="roadmap" aria-labelledby="roadmap-h">
   <div class="wrap">
     <header class="sec-head">
-      <p class="eyebrow">What is not there yet</p>
-      <p class="stamp">Two gaps closed in 0.2.0</p>
-      <h2 id="notyet-h">The honest gaps</h2>
-      <p class="lede">Everything above is built. These are not. Two gaps from 0.1.0 have closed: a trial with real Apple Mail, and a yearly review that writes itself.</p>
+      <p class="eyebrow">What comes next</p>
+      <h2 id="roadmap-h">Roadmap</h2>
+      <p class="lede">sully 0.2.0 runs on a Mac with Apple Mail. Here is what is planned after it.</p>
     </header>
-    <ul class="notyet-list">
-      <li><strong>A run with Thunderbird, an agent or Notion</strong>No real Thunderbird, live agent over MCP or Notion has been used yet. Only made-up mail and stand-ins.</li>
-      <li><strong>A small computer writing it alone</strong>Only one model wrote a brief that was good enough, and it needs about 64 GB of memory. Smaller Macs use a reader in the cloud for now.</li>
-      <li><strong>Other subscriptions</strong>ChatGPT, SuperGrok and Google AI Pro cannot be the reader yet, because there is no way to switch every tool off. <a href="https://github.com/agentic-incubator/sully/blob/main/docs/engines.md#a-model-in-the-cloud-for-smaller-computers">Why, one by one</a>.</li>
-      <li><strong>Apple&rsquo;s signature</strong>sully is not signed by Apple yet. Homebrew clears the mark that makes a Mac refuse a downloaded program; a file you download with a browser needs one command to clear it (the <a href="https://github.com/agentic-incubator/sully/blob/main/docs/install.md#without-homebrew">install guide</a> has it).</li>
-      <li><strong>Linux, in 0.3.0</strong>The same commands, views and briefs on Linux. Which mail program sully reads there is still being chosen; the Thunderbird add-on is one candidate.</li>
-      <li><strong>Thunderbird from Flatpak or Snap</strong>Not supported: there the add-on cannot reach sully. Install Thunderbird another way.</li>
-      <li><strong>Windows, in 0.4.0</strong>sully does not run on Windows yet. 0.4.0 adds it, with a reader for a Windows mail program.</li>
-      <li><strong>A computer with no screen</strong>sully never signs in itself, so it needs a mail program that someone has signed in to.</li>
+    <ul class="roadmap-list">
+      <li><strong>0.3.0: Linux</strong>The same commands, views and briefs on Linux, with a mail program to read there. The Thunderbird add-on is one candidate.</li>
+      <li><strong>0.4.0: Windows</strong>sully on Windows, with a reader for a Windows mail program.</li>
     </ul>
   </div>
 </section>

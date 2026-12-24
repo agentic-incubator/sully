@@ -277,8 +277,8 @@ svg { display: block; }
 .punch { font: 400 1.22rem/1.25 var(--display); color: #6a35d6; }
 
 /* ─────────── shared section furniture ─────────── */
-.gets, .route, .warn, .progs, .install, .notyet, .foot { position: relative; padding: clamp(4.5rem, 10vw, 8rem) 0 clamp(5rem, 11vw, 9rem); background: var(--sec-bg); isolation: isolate; }
-.gets::before, .route::before, .warn::before, .progs::before, .install::before, .notyet::before, .foot::before {
+.gets, .route, .warn, .progs, .install, .roadmap, .foot { position: relative; padding: clamp(4.5rem, 10vw, 8rem) 0 clamp(5rem, 11vw, 9rem); background: var(--sec-bg); isolation: isolate; }
+.gets::before, .route::before, .warn::before, .progs::before, .install::before, .roadmap::before, .foot::before {
   content: ""; position: absolute; left: 0; right: 0; bottom: calc(100% - 1px); height: clamp(26px, 5vw, 72px); background: var(--sec-bg); z-index: 3; pointer-events: none;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 80' preserveAspectRatio='none'%3E%3Cpath d='M0 46C200 6 420 0 660 30S1100 72 1300 32S1520 14 1600 36V80H0Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 80' preserveAspectRatio='none'%3E%3Cpath d='M0 46C200 6 420 0 660 30S1100 72 1300 32S1520 14 1600 36V80H0Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
@@ -824,7 +824,7 @@ svg { display: block; }
 .rb-wrap { background: #f6f5f1; border: 3px solid var(--ink); border-radius: 16px; padding: 14px; box-shadow: 8px 9px 0 rgba(29, 18, 56, .55); }
 .rb-cap { margin-top: .9rem; font-size: .95rem; font-weight: 700; color: #5a4d7c; }
 .gets-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 1.3rem; }
-.get p code, .stop p code, .card code, .notyet-list code, .warn-big code { background: rgba(29, 18, 56, .09); padding: .1em .35em; border-radius: 6px; overflow-wrap: anywhere; }
+.get p code, .stop p code, .card code, .roadmap-list code, .warn-big code { background: rgba(29, 18, 56, .09); padding: .1em .35em; border-radius: 6px; overflow-wrap: anywhere; }
 .stop p code { background: rgba(255, 246, 224, .16); }
 .chips { grid-column: 2; list-style: none; padding: 0; margin: .65rem 0 0; display: flex; flex-wrap: wrap; gap: .35rem; }
 .chips li { font: 800 .8rem/1 var(--body); background: #fff3d6; border: 2px solid var(--ink); border-radius: 99px; padding: .38em .7em; }
@@ -844,10 +844,10 @@ svg { display: block; }
 .progs-note { max-width: 46rem; margin: 1.6rem auto 0; text-align: center; }
 
 /* ─────────── not there yet ─────────── */
-.notyet { --sec-bg: #ffe3d0; }
-.notyet-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 1.4rem; max-width: 62rem; }
-.notyet-list li { background: #fff; border: 3px solid var(--ink); border-radius: 18px; padding: 1rem 1.2rem 1.1rem; box-shadow: 4px 5px 0 var(--ink); min-width: 0; }
-.notyet-list strong { display: block; font: 400 1.18rem/1.2 var(--display); margin-bottom: .3rem; }
+.roadmap { --sec-bg: #ffe3d0; }
+.roadmap-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 1.4rem; max-width: 62rem; }
+.roadmap-list li { background: #fff; border: 3px solid var(--ink); border-radius: 18px; padding: 1rem 1.2rem 1.1rem; box-shadow: 4px 5px 0 var(--ink); min-width: 0; }
+.roadmap-list strong { display: block; font: 400 1.18rem/1.2 var(--display); margin-bottom: .3rem; }
 
 /* ─────────── footer ─────────── */
 .foot-scene .a-sully { height: 56%; left: 50%; bottom: 11%; translate: -50% 0; }
@@ -882,7 +882,7 @@ svg { display: block; }
   .step { min-height: 72vh; min-height: 72svh; align-items: flex-start; padding: 1.3rem 1rem 0; }
   .card, .step:nth-child(even) .card { width: 100%; transform: none; box-shadow: 5px 6px 0 #000; }
 
-  .gets-grid, .ways, .after, .warn-pair, .paths-grid, .prog-grid, .notyet-list { grid-template-columns: 1fr; }
+  .gets-grid, .ways, .after, .warn-pair, .paths-grid, .prog-grid, .roadmap-list { grid-template-columns: 1fr; }
   .gets-sample { position: static; }
   .prog-apple, .prog-thunder { transform: none; }
   .safe ul { grid-template-columns: 1fr; }
@@ -1033,14 +1033,6 @@ svg { display: block; }
 
 /* Two ways to write the brief: Jot and the heavy parcel */
 .path-art { float: right; width: min(34%, 8.5rem); height: auto; margin: -.1rem -.2rem .2rem .5rem; }
-
-/* The honest gaps: the stamp */
-.notyet .eyebrow { display: inline-block; }
-.stamp {
-  display: inline-block; margin: 0 0 .5rem 1.1rem; padding: .3rem .8rem .25rem; transform: rotate(-4deg); vertical-align: middle;
-  font: 400 clamp(.95rem, 2vw, 1.25rem)/1 var(--display); letter-spacing: .04em; text-transform: uppercase; color: var(--crimson);
-  border: .25rem solid var(--crimson); border-radius: .6rem; opacity: .88;
-}
 
 /* motion off, or reduced: the same moods as still poses */
 .no-motion .stage[data-step="8"] .list, .no-motion .stage[data-step="9"] .moxie, .no-motion .stage[data-step="9"] .say-arch, .no-motion .stage[data-step="9"] .tag-sully-arch,
